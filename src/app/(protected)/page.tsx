@@ -136,7 +136,7 @@ export default async function TodayPage() {
           </div>
         </div>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-100 bg-rose-50/60 px-3.5 py-3">
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-200/60 bg-gradient-to-br from-rose-50/80 via-amber-50/40 to-white px-4 py-3.5">
           <Heart className="mt-0.5 h-4 w-4 shrink-0 fill-rose-400 text-rose-400" />
           <p className="text-sm leading-relaxed text-stone-700">{dailyLoveMessage}</p>
         </div>
@@ -185,8 +185,8 @@ export default async function TodayPage() {
                     <BoxingGloveIcon className="h-5 w-5 shrink-0" />
                   ) : null}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-stone-800">{ev.title}</p>
-                    <p className="text-xs text-stone-500">
+                    <p className="truncate text-sm font-semibold text-[#1C1917]">{ev.title}</p>
+                    <p className="text-xs text-[#6B7280] tabular-nums">
                       {formatTimeInZone(ev.start_time, timeZone)} -{' '}
                       {formatTimeInZone(ev.end_time, timeZone)}
                       {cal ? ` · ${cal.name}` : ''}
@@ -249,14 +249,14 @@ export default async function TodayPage() {
           </Link>
         </div>
 
-        <p className="mt-3 text-3xl font-bold tracking-tight text-white">
+        <p className="mt-3 text-3xl font-bold tracking-tight text-white tabular-nums">
           {netMinutes > 0 ? '+' : ''}
           {formatMinutesToHoursMinutes(netMinutes)}
         </p>
 
         <Link
           href="/overtime?new=true"
-          className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#FAF8F5] px-4 text-sm font-semibold text-[#2D6A4F] transition hover:bg-white"
+          className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#F7F5F2] px-4 text-sm font-semibold text-[#2D6A4F] transition-all duration-150 select-none hover:bg-white active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" />
           Apuntar horas extras

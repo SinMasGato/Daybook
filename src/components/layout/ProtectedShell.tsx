@@ -56,22 +56,25 @@ export function ProtectedShell({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#FAF8F5]">
-      <header className="sticky top-0 z-20 border-b border-stone-200/80 bg-[#FAF8F5]/90 backdrop-blur-md">
+    <div className="flex min-h-dvh flex-col bg-[#F7F5F2]">
+      <header className="sticky top-0 z-20 border-b border-stone-200/60 bg-[#F7F5F2]/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <Link href="/" className="inline-flex items-center gap-1.5 text-base font-bold tracking-tight text-stone-800">
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center gap-2 text-base font-bold tracking-tight text-[#1C1917] select-none"
+            >
               <PuppyIcon className="h-6 w-6 shrink-0" />
               Guerreando mi amor
             </Link>
-            <p className="truncate text-xs text-stone-500">{userEmail}</p>
+            <p className="-mt-2 truncate text-xs text-[#6B7280]">{userEmail}</p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setImportOpen(true)}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-2xl bg-[#2D6A4F] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-800"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-[#2D6A4F] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all duration-150 select-none hover:bg-emerald-800 active:scale-[0.98]"
             >
               <Upload className="h-3.5 w-3.5" />
               Importar
@@ -80,7 +83,7 @@ export function ProtectedShell({
             <Link
               href="/settings"
               aria-label="Ajustes"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-stone-200/80 bg-white/90 text-stone-600 transition hover:bg-emerald-50 hover:text-[#2D6A4F]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-stone-200/70 bg-white/85 text-stone-600 transition-all duration-150 select-none hover:bg-emerald-50 hover:text-[#2D6A4F] active:scale-[0.98]"
             >
               <Settings className="h-4 w-4" />
             </Link>
@@ -90,7 +93,7 @@ export function ProtectedShell({
               onClick={handleSignOut}
               disabled={signingOut}
               aria-label="Cerrar sesión"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-stone-200/80 bg-white/90 text-stone-600 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-stone-200/70 bg-white/85 text-stone-600 transition-all duration-150 select-none hover:bg-rose-50 hover:text-rose-600 active:scale-[0.98] disabled:opacity-50"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -98,11 +101,11 @@ export function ProtectedShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 pb-28">{children}</main>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 pb-32">{children}</main>
 
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200/80 bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200/70 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
       >
         <div className="mx-auto grid max-w-3xl grid-cols-4 gap-1 px-2 py-1.5">
           {NAV_ITEMS.map((item) => {
@@ -113,10 +116,10 @@ export function ProtectedShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-1.5 text-xs font-medium transition ${
+                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-medium transition-all duration-150 select-none active:scale-[0.98] ${
                   active
                     ? 'bg-emerald-50/90 text-[#2D6A4F]'
-                    : 'text-stone-500 hover:bg-stone-100/70 hover:text-stone-800'
+                    : 'text-[#6B7280] hover:bg-stone-100/70 hover:text-[#1C1917]'
                 }`}
               >
                 <Icon className={`h-5 w-5 ${active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />

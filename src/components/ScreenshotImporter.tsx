@@ -540,9 +540,10 @@ export function ScreenshotImporter({
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-dialog-title"
-      className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/40 p-3 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/40 backdrop-blur-sm sm:items-center sm:p-4"
     >
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-xl">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-stone-200/80 bg-white/95 p-5 shadow-xl sm:rounded-3xl">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300/80 sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
           <h2 id="import-dialog-title" className="text-base font-bold text-stone-800">
             Importar desde captura o foto
@@ -738,9 +739,11 @@ export function ScreenshotImporter({
                     <div
                       key={row.id}
                       className={`space-y-2 rounded-2xl border p-3 transition ${
-                        row.selected
-                          ? 'border-stone-200 bg-[#FAF8F5]'
-                          : 'border-stone-200/60 bg-stone-100/60 opacity-60'
+                        !row.selected
+                          ? 'border-stone-200/60 bg-stone-100/60 opacity-60'
+                          : row.confidence !== 'high'
+                            ? 'border-amber-200 bg-amber-50/70'
+                            : 'border-stone-200 bg-[#FAF8F5]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
