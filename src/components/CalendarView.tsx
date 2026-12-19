@@ -12,7 +12,7 @@ import { BoxingGloveIcon, ChefKnifeIcon } from '@/components/icons/FriendlyIcons
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 type EventRow = Database['public']['Tables']['events']['Row'];
 
-type ViewMode = 'week' | 'month';
+type ViewMode = 'day' | 'week' | 'month';
 
 interface CalendarViewProps {
   userId: string;
@@ -46,6 +46,17 @@ function formatDateHeading(dateStr: string): string {
   }).format(dt);
 }
 
+function formatFullDateHeading(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return new Intl.DateTimeFormat('es-ES', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
 function toLocalDateTimeInput(isoString: string, timeZone: string): string {
   const { dateStr, timeStr } = getLocalDateParts(new Date(isoString), timeZone);
   return `${dateStr}T${timeStr}`;
@@ -61,7 +72,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
 
-  const [viewMode, setViewMode] = useState<ViewMode>('week');
+  const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [anchorDate, setAnchorDate] = useState(todayStr);
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [visibleCalendarIds, setVisibleCalendarIds] = useState<Set<string>>(
@@ -159,6 +170,12 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
   }
 
   function shiftRange(direction: -1 | 1) {
+    if (viewMode === 'day') {
+      const next = addDays(selectedDate, direction);
+      setSelectedDate(next);
+      setAnchorDate(next);
+      return;
+    }
     if (viewMode === 'week') {
       setAnchorDate((prev) => addDays(prev, direction * 7));
       return;
@@ -306,6 +323,15 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
         <div className="flex rounded-xl bg-stone-100 p-1">
           <button
             type="button"
+            onClick={() => setViewMode('day')}
+            className={`min-h-9 rounded-lg px-3 text-sm font-semibold transition ${
+              viewMode === 'day' ? 'bg-white text-stone-800 shadow-xs' : 'text-stone-500'
+            }`}
+          >
+            Día
+          </button>
+          <button
+            type="button"
             onClick={() => setViewMode('week')}
             className={`min-h-9 rounded-lg px-3 text-sm font-semibold transition ${
               viewMode === 'week' ? 'bg-white text-stone-800 shadow-xs' : 'text-stone-500'
@@ -425,7 +451,17 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
           <div className="grid grid-cols-7 gap-1">
             {monthInfo.days.map((dateStr, idx) => {
               if (!dateStr) return <div key={`empty-${idx}`} />;
-              const count = eventsByDate.get(dateStr)?.length ?? 0;
+              const dayEvents = eventsByDate.get(dateStr) ?? [];
+              const distinctCalendars = Array.from(
+                new Map(
+                  dayEvents
+                    .map((ev) => calendarMap.get(ev.calendar_id))
+                    .filter((cal): cal is CalendarRow => Boolean(cal))
+                    .map((cal) => [cal.id, cal]),
+                ).values(),
+              );
+              const visibleDots = distinctCalendars.slice(0, 4);
+              const extraCount = distinctCalendars.length - visibleDots.length;
               const isSelected = dateStr === selectedDate;
               const isToday = dateStr === todayStr;
 
@@ -434,7 +470,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   key={dateStr}
                   type="button"
                   onClick={() => setSelectedDate(dateStr)}
-                  className={`flex min-h-11 flex-col items-center justify-center rounded-xl text-sm font-medium transition ${
+                  className={`flex min-h-14 flex-col items-center justify-start rounded-xl px-1 pt-1.5 pb-1 text-sm font-medium transition ${
                     isSelected
                       ? 'bg-[#2D6A4F] text-white'
                       : isToday
@@ -443,12 +479,25 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   }`}
                 >
                   <span>{Number(dateStr.slice(8, 10))}</span>
-                  {count > 0 ? (
-                    <span
-                      className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
-                        isSelected ? 'bg-white' : 'bg-blue-600'
-                      }`}
-                    />
+                  {visibleDots.length > 0 ? (
+                    <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-0.5">
+                      {visibleDots.map((cal) => (
+                        <span
+                          key={cal.id}
+                          className={`h-1.5 w-2.5 rounded-full ${isSelected ? 'ring-1 ring-white/80' : ''}`}
+                          style={{ backgroundColor: cal.color }}
+                        />
+                      ))}
+                      {extraCount > 0 ? (
+                        <span
+                          className={`text-[9px] leading-none font-semibold ${
+                            isSelected ? 'text-emerald-100' : 'text-stone-500'
+                          }`}
+                        >
+                          +{extraCount}
+                        </span>
+                      ) : null}
+                    </div>
                   ) : null}
                 </button>
               );
@@ -458,62 +507,143 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
       ) : null}
 
       {/* Lista de eventos */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-stone-700">
-            {viewMode === 'week'
-              ? `Semana del ${formatDateHeading(weekDates[0])}`
-              : `Eventos del ${formatDateHeading(selectedDate)}`}
-          </h2>
-          <span className="text-xs text-stone-500">{displayedEvents.length} eventos</span>
-        </div>
-
-        {displayedEvents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
-            <CalendarDays className="mb-2 h-8 w-8 text-slate-300" />
-            <p className="text-sm font-medium text-stone-700">No hay eventos visibles</p>
-            <p className="mt-1 text-xs text-stone-500">
-              Pulsa &ldquo;Nuevo evento&rdquo; o activa un calendario arriba.
-            </p>
+      {viewMode === 'week' ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-stone-700">
+              Semana del {formatDateHeading(weekDates[0])}
+            </h2>
+            <span className="text-xs text-stone-500">{displayedEvents.length} eventos</span>
           </div>
-        ) : (
-          <ul className="space-y-2">
-            {displayedEvents.map(({ dateStr, event }) => {
-              const cal = calendarMap.get(event.calendar_id);
-              const color = cal?.color ?? '#3B82F6';
-              const startLabel = formatTimeInZone(event.start_time, timeZone);
-              const endLabel = formatTimeInZone(event.end_time, timeZone);
+
+          <div className="space-y-2.5">
+            {weekDates.map((dateStr) => {
+              const dayEvents = eventsByDate.get(dateStr) ?? [];
+              const isToday = dateStr === todayStr;
 
               return (
-                <li key={event.id}>
-                  <button
-                    type="button"
-                    onClick={() => openEditEventModal(event)}
-                    className="flex w-full items-stretch overflow-hidden rounded-3xl border border-stone-200/80 bg-white/95 text-left shadow-xs transition hover:border-stone-300 hover:shadow-sm"
-                  >
-                    <div className="w-1.5 shrink-0" style={{ backgroundColor: color }} />
-                    <div className="flex flex-1 items-center justify-between gap-3 px-4 py-3.5">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-stone-800">
-                          {event.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-stone-500">
-                          {viewMode === 'week' ? `${formatDateHeading(dateStr)} · ` : ''}
-                          {startLabel} - {endLabel}
-                          {cal ? ` · ${cal.name}` : ''}
-                        </p>
-                        {event.notes ? (
-                          <p className="mt-1 line-clamp-2 text-xs text-stone-500">{event.notes}</p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </button>
-                </li>
+                <div
+                  key={dateStr}
+                  className={`rounded-3xl border p-3.5 ${
+                    isToday
+                      ? 'border-emerald-300 bg-emerald-50/30'
+                      : 'border-stone-200/80 bg-white/95'
+                  }`}
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold capitalize text-stone-700">
+                      {formatDateHeading(dateStr)}
+                      {isToday ? (
+                        <span className="ml-2 rounded-full bg-[#2D6A4F] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Hoy
+                        </span>
+                      ) : null}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => openNewEventModal(dateStr)}
+                      aria-label={`Añadir evento el ${dateStr}`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 transition hover:bg-emerald-50 hover:text-[#2D6A4F]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {dayEvents.length === 0 ? (
+                    <p className="text-xs text-stone-400">Sin turnos</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {dayEvents.map((event) => {
+                        const cal = calendarMap.get(event.calendar_id);
+                        const color = cal?.color ?? '#2D6A4F';
+                        const startLabel = formatTimeInZone(event.start_time, timeZone);
+                        const endLabel = formatTimeInZone(event.end_time, timeZone);
+
+                        return (
+                          <li key={event.id}>
+                            <button
+                              type="button"
+                              onClick={() => openEditEventModal(event)}
+                              className="flex w-full items-stretch overflow-hidden rounded-2xl border border-stone-200/70 bg-[#FAF8F5] text-left transition hover:border-stone-300"
+                            >
+                              <div className="w-1.5 shrink-0" style={{ backgroundColor: color }} />
+                              <div className="min-w-0 flex-1 px-3 py-2.5">
+                                <p className="truncate text-sm font-semibold text-stone-800">
+                                  {event.title}
+                                </p>
+                                <p className="mt-0.5 text-xs text-stone-500">
+                                  {startLabel} - {endLabel}
+                                  {cal ? ` · ${cal.name}` : ''}
+                                </p>
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
               );
             })}
-          </ul>
-        )}
-      </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold capitalize text-stone-700">
+              {viewMode === 'day'
+                ? formatFullDateHeading(selectedDate)
+                : `Eventos del ${formatDateHeading(selectedDate)}`}
+            </h2>
+            <span className="text-xs text-stone-500">{displayedEvents.length} eventos</span>
+          </div>
+
+          {displayedEvents.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
+              <CalendarDays className="mb-2 h-8 w-8 text-slate-300" />
+              <p className="text-sm font-medium text-stone-700">No hay eventos visibles</p>
+              <p className="mt-1 text-xs text-stone-500">
+                Pulsa &ldquo;Nuevo evento&rdquo; o activa un calendario arriba.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {displayedEvents.map(({ event }) => {
+                const cal = calendarMap.get(event.calendar_id);
+                const color = cal?.color ?? '#3B82F6';
+                const startLabel = formatTimeInZone(event.start_time, timeZone);
+                const endLabel = formatTimeInZone(event.end_time, timeZone);
+
+                return (
+                  <li key={event.id}>
+                    <button
+                      type="button"
+                      onClick={() => openEditEventModal(event)}
+                      className="flex w-full items-stretch overflow-hidden rounded-3xl border border-stone-200/80 bg-white/95 text-left shadow-xs transition hover:border-stone-300 hover:shadow-sm"
+                    >
+                      <div className="w-1.5 shrink-0" style={{ backgroundColor: color }} />
+                      <div className="flex flex-1 items-center justify-between gap-3 px-4 py-3.5">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-stone-800">
+                            {event.title}
+                          </p>
+                          <p className="mt-0.5 text-xs text-stone-500">
+                            {startLabel} - {endLabel}
+                            {cal ? ` · ${cal.name}` : ''}
+                          </p>
+                          {event.notes ? (
+                            <p className="mt-1 line-clamp-2 text-xs text-stone-500">{event.notes}</p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Modal crear / editar evento */}
       {modalOpen ? (
