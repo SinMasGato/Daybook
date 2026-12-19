@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  calidad:
+    name: Typecheck, Lint, Tests y Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Comprobar tipos (TypeScript)
+        run: npm run typecheck
+
+      - name: Ejecutar linter (ESLint)
+        run: npm run lint
+
+      - name: Ejecutar tests unitarios (Vitest)
+        run: npm test
+
+      - name: Compilar aplicación (Next.js)
+        run: npm run build
