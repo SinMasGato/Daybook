@@ -7,6 +7,7 @@ export const referenceDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fech
 
 export const scheduleItemSchema = z.object({
   title: z.string().trim().min(1).max(160),
+  personName: z.string().trim().max(60).nullable().optional(),
   suggestedCategory: z.enum(['work', 'boxing']),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { formatMinutesToHoursMinutes, getLocalDateParts } from '@/lib/time';
+import { addDaysToIsoDate, formatMinutesToHoursMinutes, getLocalDateParts } from '@/lib/time';
 import type {
   MedicationParsedItem,
   OvertimeParsedItem,
@@ -26,7 +26,10 @@ interface ScreenshotImporterProps {
 interface EditableScheduleRow extends ScheduleParsedItem {
   id: string;
   calendarId: string;
+  selected: boolean;
 }
+
+const PERSON_COLOR_PALETTE = ['#2D6A4F', '#2563EB', '#D97706', '#7C3AED', '#0891B2', '#DB2777'] as const;
 
 interface EditableMedicationRow extends MedicationParsedItem {
   id: string;
@@ -208,6 +211,7 @@ export function ScreenshotImporter({
             ...item,
             id: `${Date.now()}-${idx}`,
             calendarId: pickDefaultCalendarId(item.suggestedCategory),
+            selected: true,
           })),
         );
       } else if (mode === 'overtime') {
@@ -281,23 +285,83 @@ export function ScreenshotImporter({
       }
 
       if (mode === 'schedule') {
-        if (scheduleRows.length === 0) {
-          setError('No hay eventos para guardar.');
+        const selectedRows = scheduleRows.filter((row) => row.selected);
+        if (selectedRows.length === 0) {
+          setError('No hay eventos seleccionados para guardar.');
           return;
         }
 
-        const inserts = scheduleRows.map((row) => {
-          if (!row.calendarId) {
+        // Mapa de calendarios existentes + recién creados por persona
+        const knownCalendars = [...calendars];
+        const usedColors = new Set(knownCalendars.map((c) => c.color.toLowerCase()));
+        let paletteIdx = 0;
+
+        const nextPaletteColor = (): string => {
+          for (let i = 0; i < PERSON_COLOR_PALETTE.length; i++) {
+            const candidate = PERSON_COLOR_PALETTE[(paletteIdx + i) % PERSON_COLOR_PALETTE.length];
+            if (!usedColors.has(candidate.toLowerCase())) {
+              paletteIdx = (paletteIdx + i + 1) % PERSON_COLOR_PALETTE.length;
+              usedColors.add(candidate.toLowerCase());
+              return candidate;
+            }
+          }
+          const fallback = PERSON_COLOR_PALETTE[paletteIdx % PERSON_COLOR_PALETTE.length];
+          paletteIdx += 1;
+          return fallback;
+        };
+
+        const resolvedCalendarByPerson = new Map<string, string>();
+        const distinctPersons = Array.from(
+          new Set(
+            selectedRows
+              .map((r) => r.personName?.trim())
+              .filter((name): name is string => Boolean(name)),
+          ),
+        );
+
+        for (const personName of distinctPersons) {
+          const lower = personName.toLowerCase();
+          const match = knownCalendars.find((c) => {
+            const cLower = c.name.trim().toLowerCase();
+            return cLower === lower || cLower === `trabajo · ${lower}` || cLower === `trabajo - ${lower}`;
+          });
+
+          if (match) {
+            resolvedCalendarByPerson.set(lower, match.id);
+          } else {
+            const { data: created, error: createCalError } = await supabase
+              .from('calendars')
+              .insert({
+                user_id: user.id,
+                name: personName,
+                category: 'work',
+                color: nextPaletteColor(),
+                is_visible: true,
+              })
+              .select()
+              .single();
+
+            if (!createCalError && created) {
+              knownCalendars.push(created);
+              resolvedCalendarByPerson.set(lower, created.id);
+            }
+          }
+        }
+
+        const inserts = selectedRows.map((row) => {
+          const personKey = row.personName?.trim().toLowerCase();
+          const calendarId =
+            (personKey ? resolvedCalendarByPerson.get(personKey) : undefined) ?? row.calendarId;
+          if (!calendarId) {
             throw new Error('Selecciona un calendario destino para cada fila.');
           }
+          const endDate =
+            row.endTime <= row.startTime ? addDaysToIsoDate(row.date, 1) : row.date;
           const startIso = buildIsoWithLocalOffset(row.date, row.startTime, timezone);
-          const endIso = buildIsoWithLocalOffset(row.date, row.endTime, timezone);
-          if (new Date(endIso) <= new Date(startIso)) {
-            throw new Error(`La hora de fin debe ser posterior al inicio en "${row.title}".`);
-          }
+          const endIso = buildIsoWithLocalOffset(endDate, row.endTime, timezone);
           return {
             user_id: user.id,
-            calendar_id: row.calendarId,
+            calendar_id: calendarId,
             title: row.title.trim(),
             start_time: startIso,
             end_time: endIso,
@@ -381,6 +445,15 @@ export function ScreenshotImporter({
     }
   }
 
+  const selectedScheduleRows = scheduleRows.filter((row) => row.selected);
+  const detectedPersons = Array.from(
+    new Set(
+      scheduleRows
+        .map((row) => row.personName?.trim())
+        .filter((name): name is string => Boolean(name)),
+    ),
+  );
+
   const selectedOvertimeRows = overtimeRows.filter((row) => row.selected);
   const selectedOvertimeNetMinutes = selectedOvertimeRows.reduce((acc, row) => {
     const mins = Math.max(0, Math.trunc(row.hours)) * 60 + Math.max(0, Math.trunc(row.mins));
@@ -390,7 +463,7 @@ export function ScreenshotImporter({
 
   const hasRows =
     mode === 'schedule'
-      ? scheduleRows.length > 0
+      ? selectedScheduleRows.length > 0
       : mode === 'overtime'
         ? selectedOvertimeRows.length > 0
         : medRows.length > 0;
@@ -514,19 +587,96 @@ export function ScreenshotImporter({
 
             {mode === 'schedule' ? (
               <div className="space-y-3">
+                {detectedPersons.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3 py-2">
+                    <span className="mr-1 text-xs font-semibold text-stone-600">Personas:</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setScheduleRows((prev) => prev.map((item) => ({ ...item, selected: true })))
+                      }
+                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[#2D6A4F] hover:bg-emerald-100"
+                    >
+                      Todas
+                    </button>
+                    {detectedPersons.map((person) => {
+                      const personRows = scheduleRows.filter(
+                        (r) => r.personName?.trim() === person,
+                      );
+                      const allPersonSelected = personRows.every((r) => r.selected);
+                      return (
+                        <button
+                          key={person}
+                          type="button"
+                          onClick={() =>
+                            setScheduleRows((prev) =>
+                              prev.map((item) =>
+                                item.personName?.trim() === person
+                                  ? { ...item, selected: !allPersonSelected }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition ${
+                            allPersonSelected
+                              ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
+                              : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100'
+                          }`}
+                        >
+                          {person} ({personRows.length})
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
                 {scheduleRows.map((row) => {
                   const badge = CONFIDENCE_LABELS[row.confidence];
+                  const isOvernight = row.endTime <= row.startTime;
                   return (
                     <div
                       key={row.id}
-                      className="space-y-2 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-3"
+                      className={`space-y-2 rounded-2xl border p-3 transition ${
+                        row.selected
+                          ? 'border-stone-200 bg-[#FAF8F5]'
+                          : 'border-stone-200/60 bg-stone-100/60 opacity-60'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
-                        >
-                          Confianza: {badge.label}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-stone-700">
+                            <input
+                              type="checkbox"
+                              checked={row.selected}
+                              onChange={(e) =>
+                                setScheduleRows((prev) =>
+                                  prev.map((item) =>
+                                    item.id === row.id
+                                      ? { ...item, selected: e.target.checked }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="h-4 w-4 rounded border-stone-300 text-[#2D6A4F]"
+                            />
+                            Incluir
+                          </label>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                          >
+                            Confianza: {badge.label}
+                          </span>
+                          {row.personName ? (
+                            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+                              {row.personName}
+                            </span>
+                          ) : null}
+                          {isOvernight ? (
+                            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                              Cruza medianoche (+1d)
+                            </span>
+                          ) : null}
+                        </div>
                         <button
                           type="button"
                           onClick={() =>

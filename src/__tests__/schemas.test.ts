@@ -11,16 +11,26 @@ import { overtimeEntrySchema } from '../lib/validation/overtime';
 const VALID_UUID = '550e8400-e29b-41d4-a716-446655440000';
 
 describe('scheduleParseResponseSchema', () => {
-  it('acepta una respuesta válida de horarios', () => {
+  it('acepta una respuesta válida de horarios con y sin personName', () => {
     const result = scheduleParseResponseSchema.safeParse({
       items: [
         {
-          title: 'Turno mañana',
+          title: 'Turno Naye',
+          personName: 'Naye',
           suggestedCategory: 'work',
           date: '2026-12-20',
-          startTime: '08:00',
-          endTime: '16:00',
+          startTime: '20:00',
+          endTime: '00:00',
           confidence: 'high',
+        },
+        {
+          title: 'Clase boxeo',
+          personName: null,
+          suggestedCategory: 'boxing',
+          date: '2026-12-20',
+          startTime: '18:00',
+          endTime: '19:30',
+          confidence: 'medium',
         },
       ],
       warnings: [],

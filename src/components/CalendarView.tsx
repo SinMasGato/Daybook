@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
-import { formatTimeInZone, getLocalDateParts } from '@/lib/time';
+import { addDaysToIsoDate, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { eventFormSchema } from '@/lib/validation/calendar';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
@@ -127,15 +127,34 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
   }, [anchorDate]);
 
   function toggleCalendar(id: string) {
+    let nextVisible = false;
     setVisibleCalendarIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
+        nextVisible = false;
       } else {
         next.add(id);
+        nextVisible = true;
       }
       return next;
     });
+
+    const supabase = createClient();
+    void supabase
+      .from('calendars')
+      .update({ is_visible: nextVisible })
+      .eq('id', id)
+      .eq('user_id', userId);
+  }
+
+  function setAllCalendarsVisible(visible: boolean) {
+    setVisibleCalendarIds(visible ? new Set(calendars.map((c) => c.id)) : new Set());
+    const supabase = createClient();
+    void supabase
+      .from('calendars')
+      .update({ is_visible: visible })
+      .eq('user_id', userId);
   }
 
   function shiftRange(direction: -1 | 1) {
@@ -174,12 +193,19 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
     e.preventDefault();
     setFormError(null);
 
+    const [startDatePart, startTimePart] = startInput.split('T');
+    const [endDatePart, endTimePart] = endInput.split('T');
+    let normalizedEndInput = endInput;
+    if (startDatePart && endDatePart && startTimePart && endTimePart && endDatePart === startDatePart && endTimePart <= startTimePart) {
+      normalizedEndInput = `${addDaysToIsoDate(endDatePart, 1)}T${endTimePart}`;
+    }
+
     const parsed = eventFormSchema.safeParse({
       calendar_id: calendarId,
       title,
       notes: notes || undefined,
       start_time: localInputToIso(startInput),
-      end_time: localInputToIso(endInput),
+      end_time: localInputToIso(normalizedEndInput),
     });
 
     if (!parsed.success) {
@@ -329,7 +355,25 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
 
       {/* Filtros toggle por calendario */}
       {calendars.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {calendars.length > 2 ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setAllCalendarsVisible(true)}
+                className="min-h-9 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-[#2D6A4F] transition hover:bg-emerald-100"
+              >
+                Todas
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllCalendarsVisible(false)}
+                className="min-h-9 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-600 transition hover:bg-stone-100"
+              >
+                Ninguna
+              </button>
+            </>
+          ) : null}
           {calendars.map((cal) => {
             const active = visibleCalendarIds.has(cal.id);
             return (
@@ -345,7 +389,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                 }`}
               >
                 <span
-                  className="h-2.5 w-2.5 rounded-full"
+                  className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
                   style={{ backgroundColor: cal.color }}
                 />
                 {cal.name}

@@ -60,8 +60,13 @@ function buildPrompt(mode: ParseMode, referenceDate: string): string {
       'Analiza esta captura de pantalla o foto de un horario o cuadrante (trabajo, turnos o clases de boxeo).',
       `Usa la fecha de referencia ${referenceDate} para resolver días relativos (hoy, mañana, lunes, etc.).`,
       'Devuelve EXCLUSIVAMENTE un objeto JSON válido con la estructura:',
-      '{ "items": [{ "title": string, "suggestedCategory": "work" | "boxing", "date": "YYYY-MM-DD", "startTime": "HH:MM", "endTime": "HH:MM", "confidence": "high" | "medium" | "low" }], "warnings": string[] }',
-      'Reglas: usa formato 24h (HH:MM), títulos breves en español, y añade advertencias si alguna hora o fecha no es legible.',
+      '{ "items": [{ "title": string, "personName": string | null, "suggestedCategory": "work" | "boxing", "date": "YYYY-MM-DD", "startTime": "HH:MM", "endTime": "HH:MM", "confidence": "high" | "medium" | "low" }], "warnings": string[] }',
+      'Reglas estrictas:',
+      '- Si el cuadrante tiene varios nombres/personas (ej. Juan, Naye, Soto, Pica), devuelve personName con el nombre exacto de cada persona y un título claro (ej. "Turno Naye").',
+      '- Si una celda tiene turno partido (ej. 12-16 / 19:30-23:30), devuelve dos items separados para esa fecha y persona.',
+      '- Omite celdas "OFF", "LIBRE", "DESC" o vacías.',
+      '- Si un turno termina a medianoche o cruza la medianoche (ej. 20:00 - 00:00), devuelve startTime: "20:00" y endTime: "00:00".',
+      '- Usa formato 24h (HH:MM), títulos breves en español, y añade advertencias si alguna hora o fecha no es legible.',
     ].join('\n');
   }
 

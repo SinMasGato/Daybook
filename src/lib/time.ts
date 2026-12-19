@@ -52,3 +52,15 @@ export function formatTimeInZone(isoString: string, timeZone: string): string {
   if (Number.isNaN(parsed.getTime())) return '--:--';
   return getLocalDateParts(parsed, timeZone).timeStr;
 }
+
+/**
+ * Suma (o resta) días a una fecha ISO `YYYY-MM-DD` sin depender de la zona horaria local.
+ */
+export function addDaysToIsoDate(dateStr: string, days: number): string {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day + days));
+  const y = String(utc.getUTCFullYear()).padStart(4, '0');
+  const m = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(utc.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
