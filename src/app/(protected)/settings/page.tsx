@@ -1,0 +1,30 @@
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { SettingsView } from '@/components/SettingsView';
+
+export const dynamic = 'force-dynamic';
+
+export default async function SettingsPage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect('/login');
+  }
+
+  const { data: settings } = await supabase
+    .from('user_settings')
+    .select('timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  return (
+    <SettingsView
+      initialTimezone={settings?.timezone ?? 'Europe/Madrid'}
+      initialOvertimeEnabled={settings?.overtime_reminder_enabled ?? true}
+      initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}
+    />
+  );
+}
