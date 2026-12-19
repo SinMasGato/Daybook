@@ -1,0 +1,292 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type CalendarCategory = 'work' | 'boxing' | 'other';
+export type OvertimeEntryType = 'earned' | 'used';
+export type NotificationType = 'medication' | 'overtime_check';
+
+export interface Database {
+  public: {
+    Tables: {
+      user_settings: {
+        Row: {
+          user_id: string;
+          timezone: string;
+          overtime_reminder_enabled: boolean;
+          overtime_reminder_delay_minutes: number;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          timezone?: string;
+          overtime_reminder_enabled?: boolean;
+          overtime_reminder_delay_minutes?: number;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          timezone?: string;
+          overtime_reminder_enabled?: boolean;
+          overtime_reminder_delay_minutes?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      calendars: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          category: CalendarCategory;
+          color: string;
+          is_visible: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          category?: CalendarCategory;
+          color?: string;
+          is_visible?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          category?: CalendarCategory;
+          color?: string;
+          is_visible?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      events: {
+        Row: {
+          id: string;
+          user_id: string;
+          calendar_id: string;
+          title: string;
+          notes: string | null;
+          start_time: string;
+          end_time: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          calendar_id: string;
+          title: string;
+          notes?: string | null;
+          start_time: string;
+          end_time: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          calendar_id?: string;
+          title?: string;
+          notes?: string | null;
+          start_time?: string;
+          end_time?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'events_calendar_id_fkey';
+            columns: ['calendar_id'];
+            isOneToOne: false;
+            referencedRelation: 'calendars';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      overtime_entries: {
+        Row: {
+          id: string;
+          user_id: string;
+          event_id: string | null;
+          entry_date: string;
+          entry_type: OvertimeEntryType;
+          minutes: number;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          event_id?: string | null;
+          entry_date: string;
+          entry_type: OvertimeEntryType;
+          minutes: number;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          event_id?: string | null;
+          entry_date?: string;
+          entry_type?: OvertimeEntryType;
+          minutes?: number;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'overtime_entries_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      medications: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          dosage: string | null;
+          schedule_times: string[];
+          notes: string | null;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          dosage?: string | null;
+          schedule_times: string[];
+          notes?: string | null;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          dosage?: string | null;
+          schedule_times?: string[];
+          notes?: string | null;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      medication_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          medication_id: string;
+          log_date: string;
+          scheduled_time: string;
+          taken: boolean;
+          taken_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          medication_id: string;
+          log_date: string;
+          scheduled_time: string;
+          taken?: boolean;
+          taken_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          medication_id?: string;
+          log_date?: string;
+          scheduled_time?: string;
+          taken?: boolean;
+          taken_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'medication_logs_medication_id_fkey';
+            columns: ['medication_id'];
+            isOneToOne: false;
+            referencedRelation: 'medications';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth?: string;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      notification_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          notification_type: NotificationType;
+          reference_id: string;
+          target_date: string;
+          target_time: string;
+          sent_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          notification_type: NotificationType;
+          reference_id: string;
+          target_date: string;
+          target_time: string;
+          sent_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          notification_type?: NotificationType;
+          reference_id?: string;
+          target_date?: string;
+          target_time?: string;
+          sent_at?: string;
+        };
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+}
