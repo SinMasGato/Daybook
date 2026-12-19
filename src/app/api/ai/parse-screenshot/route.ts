@@ -3,15 +3,25 @@ import { GoogleGenAI } from '@google/genai';
 import { createClient } from '@/lib/supabase/server';
 import {
   medicationParseResponseSchema,
+  overtimeParseResponseSchema,
   parseModeSchema,
   referenceDateSchema,
   scheduleParseResponseSchema,
+  type ParseMode,
 } from '@/lib/ai/schemas';
 
 export const dynamic = 'force-dynamic';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+const HEIC_BRANDS = new Set(['heic', 'heix', 'mif1', 'msf1']);
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'] as const;
 
 function matchesMagicBytes(buffer: Buffer, mimeType: string): boolean {
   if (buffer.length < 12) return false;
@@ -35,13 +45,19 @@ function matchesMagicBytes(buffer: Buffer, mimeType: string): boolean {
     return riff === 'RIFF' && webp === 'WEBP';
   }
 
+  if (mimeType === 'image/heic' || mimeType === 'image/heif') {
+    const ftyp = buffer.subarray(4, 8).toString('ascii');
+    const brand = buffer.subarray(8, 12).toString('ascii').toLowerCase();
+    return ftyp === 'ftyp' && HEIC_BRANDS.has(brand);
+  }
+
   return false;
 }
 
-function buildPrompt(mode: 'schedule' | 'medication', referenceDate: string): string {
+function buildPrompt(mode: ParseMode, referenceDate: string): string {
   if (mode === 'schedule') {
     return [
-      'Analiza esta captura de pantalla de un horario o cuadrante (trabajo, turnos o clases de boxeo).',
+      'Analiza esta captura de pantalla o foto de un horario o cuadrante (trabajo, turnos o clases de boxeo).',
       `Usa la fecha de referencia ${referenceDate} para resolver días relativos (hoy, mañana, lunes, etc.).`,
       'Devuelve EXCLUSIVAMENTE un objeto JSON válido con la estructura:',
       '{ "items": [{ "title": string, "suggestedCategory": "work" | "boxing", "date": "YYYY-MM-DD", "startTime": "HH:MM", "endTime": "HH:MM", "confidence": "high" | "medium" | "low" }], "warnings": string[] }',
@@ -49,8 +65,19 @@ function buildPrompt(mode: 'schedule' | 'medication', referenceDate: string): st
     ].join('\n');
   }
 
+  if (mode === 'overtime') {
+    return [
+      'Analiza esta captura o foto de fichajes, cuadrante, notas o parte de horas.',
+      `Usa la fecha de referencia ${referenceDate} para resolver días relativos (hoy, ayer, lunes, etc.).`,
+      'Extrae las horas extras ganadas ("earned") o las horas libres/compensadas disfrutadas ("used").',
+      'Devuelve EXCLUSIVAMENTE un objeto JSON válido con la estructura:',
+      '{ "items": [{ "entryDate": "YYYY-MM-DD", "entryType": "earned" | "used", "minutes": number, "notes": string | null, "confidence": "high" | "medium" | "low" }], "warnings": string[] }',
+      'Reglas: convierte siempre la duración a minutos enteros positivos (1..1440), añade un resumen breve en notes si aporta contexto, y añade advertencias si algún dato no se lee con claridad.',
+    ].join('\n');
+  }
+
   return [
-    'Analiza esta captura de pantalla de una receta, pauta médica o recordatorio de medicación.',
+    'Analiza esta captura de pantalla o foto de una receta, pauta médica o recordatorio de medicación.',
     `Fecha de referencia: ${referenceDate}.`,
     'Devuelve EXCLUSIVAMENTE un objeto JSON válido con la estructura:',
     '{ "items": [{ "name": string, "dosage": string | null, "scheduleTimes": ["HH:MM"], "notes": string | null, "confidence": "high" | "medium" | "low" }], "warnings": string[] }',
@@ -64,6 +91,22 @@ function extractJsonText(raw: string): string {
     return trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   }
   return trimmed;
+}
+
+function getErrorStatus(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  if ('status' in error && typeof (error as { status?: unknown }).status === 'number') {
+    return (error as { status: number }).status;
+  }
+  if ('code' in error && typeof (error as { code?: unknown }).code === 'number') {
+    return (error as { code: number }).code;
+  }
+  return undefined;
+}
+
+function getSafeErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
 }
 
 export async function POST(request: Request) {
@@ -108,7 +151,7 @@ export async function POST(request: Request) {
 
   if (!ALLOWED_MIME_TYPES.has(fileEntry.type)) {
     return NextResponse.json(
-      { error: 'Formato no permitido. Usa JPG, PNG o WebP.' },
+      { error: 'Formato no permitido. Usa JPG, PNG, WebP o HEIC/HEIF.' },
       { status: 400 },
     );
   }
@@ -129,32 +172,63 @@ export async function POST(request: Request) {
     );
   }
 
-  let rawText: string;
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: buildPrompt(parsedMode.data, parsedDate.data) },
-            {
-              inlineData: {
-                mimeType: fileEntry.type,
-                data: buffer.toString('base64'),
-              },
-            },
-          ],
-        },
-      ],
-      config: {
-        responseMimeType: 'application/json',
-      },
-    });
+  const ai = new GoogleGenAI({ apiKey });
+  const base64Data = buffer.toString('base64');
+  const prompt = buildPrompt(parsedMode.data, parsedDate.data);
 
-    rawText = response.text ?? '';
-  } catch {
+  let rawText = '';
+  let lastError: unknown = null;
+
+  for (const model of GEMINI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: fileEntry.type,
+                  data: base64Data,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseMimeType: 'application/json',
+        },
+      });
+
+      rawText = response.text ?? '';
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      const status = getErrorStatus(error);
+      console.error('[parse-screenshot] error:', getSafeErrorMessage(error));
+      if (status === 401 || status === 403 || status === 429) {
+        break;
+      }
+    }
+  }
+
+  if (lastError) {
+    const status = getErrorStatus(lastError);
+    if (status === 429) {
+      return NextResponse.json(
+        { error: 'Límite temporal de Gemini alcanzado, inténtalo en un minuto.' },
+        { status: 429 },
+      );
+    }
+    if (status === 401 || status === 403) {
+      return NextResponse.json(
+        { error: 'Clave GEMINI_API_KEY inválida o sin permisos.' },
+        { status: status },
+      );
+    }
     return NextResponse.json(
       { error: 'No se pudo analizar la captura en este momento.' },
       { status: 502 },
@@ -176,6 +250,17 @@ export async function POST(request: Request) {
     if (!result.success) {
       return NextResponse.json(
         { error: 'No se pudieron validar los horarios detectados.' },
+        { status: 422 },
+      );
+    }
+    return NextResponse.json(result.data);
+  }
+
+  if (parsedMode.data === 'overtime') {
+    const result = overtimeParseResponseSchema.safeParse(jsonPayload);
+    if (!result.success) {
+      return NextResponse.json(
+        { error: 'No se pudieron validar las horas extras detectadas.' },
         { status: 422 },
       );
     }

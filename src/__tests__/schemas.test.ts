@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   medicationParseResponseSchema,
+  overtimeParseResponseSchema,
   scheduleParseResponseSchema,
 } from '../lib/ai/schemas';
 import { eventFormSchema } from '../lib/validation/calendar';
@@ -183,5 +184,58 @@ describe('medicationSchema', () => {
       schedule_times: ['24:00'],
     });
     expect(badHour.success).toBe(false);
+  });
+});
+
+describe('overtimeParseResponseSchema', () => {
+  it('acepta una respuesta válida de horas extras', () => {
+    const result = overtimeParseResponseSchema.safeParse({
+      items: [
+        {
+          entryDate: '2026-12-19',
+          entryType: 'earned',
+          minutes: 90,
+          notes: 'Cierre de turno',
+          confidence: 'high',
+        },
+        {
+          entryDate: '2026-12-20',
+          entryType: 'used',
+          minutes: 60,
+          notes: null,
+          confidence: 'medium',
+        },
+      ],
+      warnings: [],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza minutos fuera de rango o fecha inválida', () => {
+    const badMinutes = overtimeParseResponseSchema.safeParse({
+      items: [
+        {
+          entryDate: '2026-12-19',
+          entryType: 'earned',
+          minutes: 0,
+          confidence: 'low',
+        },
+      ],
+      warnings: [],
+    });
+    expect(badMinutes.success).toBe(false);
+
+    const badDate = overtimeParseResponseSchema.safeParse({
+      items: [
+        {
+          entryDate: '19/12/2026',
+          entryType: 'used',
+          minutes: 30,
+          confidence: 'low',
+        },
+      ],
+      warnings: [],
+    });
+    expect(badDate.success).toBe(false);
   });
 });

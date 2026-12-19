@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getLocalDateParts } from '@/lib/time';
 import type {
   MedicationParsedItem,
+  OvertimeParsedItem,
   ParseMode,
   ScheduleParsedItem,
 } from '@/lib/ai/schemas';
@@ -19,6 +20,7 @@ interface ScreenshotImporterProps {
   onClose: () => void;
   calendars: CalendarRow[];
   timezone: string;
+  initialMode?: ParseMode;
 }
 
 interface EditableScheduleRow extends ScheduleParsedItem {
@@ -31,11 +33,20 @@ interface EditableMedicationRow extends MedicationParsedItem {
   scheduleTimesText: string;
 }
 
+interface EditableOvertimeRow extends OvertimeParsedItem {
+  id: string;
+  hours: number;
+  mins: number;
+}
+
 const CONFIDENCE_LABELS: Record<'high' | 'medium' | 'low', { label: string; className: string }> = {
-  high: { label: 'Alta', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  medium: { label: 'Media', className: 'bg-amber-50 text-amber-700 border-amber-200' },
-  low: { label: 'Baja', className: 'bg-red-50 text-red-700 border-red-200' },
+  high: { label: 'Alta', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  medium: { label: 'Media', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  low: { label: 'Baja', className: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
+
+const MAX_DIMENSION_PX = 1600;
+const COMPRESS_THRESHOLD_BYTES = 1.5 * 1024 * 1024;
 
 function buildIsoWithLocalOffset(dateStr: string, timeStr: string, timeZone: string): string {
   const [year, month, day] = dateStr.split('-').map(Number);
@@ -60,14 +71,62 @@ function buildIsoWithLocalOffset(dateStr: string, timeStr: string, timeZone: str
   return `${dateStr}T${timeStr}:00${sign}${offH}:${offM}`;
 }
 
+/**
+ * Redimensiona y comprime imágenes grandes en cliente (máx 1600px, JPEG 0.85).
+ * Si el navegador no puede decodificar el archivo (ej. HEIC), devuelve el original.
+ */
+async function prepareImageForUpload(file: File): Promise<File> {
+  const isHeavyFormat = file.type === 'image/png' || file.type === 'image/webp';
+  if (file.size <= COMPRESS_THRESHOLD_BYTES && !isHeavyFormat) {
+    return file;
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('No se pudo decodificar la imagen.'));
+        image.src = objectUrl;
+      });
+
+      const scale = Math.min(1, MAX_DIMENSION_PX / Math.max(img.width, img.height));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.85),
+      );
+      if (!blob) return file;
+
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'captura';
+      return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return file;
+  }
+}
+
 export function ScreenshotImporter({
   open,
   onClose,
   calendars,
   timezone,
+  initialMode = 'schedule',
 }: ScreenshotImporterProps) {
   const router = useRouter();
-  const [mode, setMode] = useState<ParseMode>('schedule');
+  const [mode, setMode] = useState<ParseMode>(initialMode);
   const [file, setFile] = useState<File | null>(null);
   const [step, setStep] = useState<'upload' | 'review'>('upload');
   const [analyzing, setAnalyzing] = useState(false);
@@ -76,6 +135,13 @@ export function ScreenshotImporter({
   const [warnings, setWarnings] = useState<string[]>([]);
   const [scheduleRows, setScheduleRows] = useState<EditableScheduleRow[]>([]);
   const [medRows, setMedRows] = useState<EditableMedicationRow[]>([]);
+  const [overtimeRows, setOvertimeRows] = useState<EditableOvertimeRow[]>([]);
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+    }
+  }, [open, initialMode]);
 
   if (!open) return null;
 
@@ -88,6 +154,7 @@ export function ScreenshotImporter({
     setWarnings([]);
     setScheduleRows([]);
     setMedRows([]);
+    setOvertimeRows([]);
     onClose();
   }
 
@@ -99,7 +166,7 @@ export function ScreenshotImporter({
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
     if (!file) {
-      setError('Selecciona una captura de pantalla antes de analizar.');
+      setError('Selecciona una captura o foto antes de analizar.');
       return;
     }
 
@@ -107,11 +174,12 @@ export function ScreenshotImporter({
     setError(null);
 
     try {
+      const preparedFile = await prepareImageForUpload(file);
       const referenceDate = getLocalDateParts(new Date(), timezone).dateStr;
       const formData = new FormData();
       formData.append('mode', mode);
       formData.append('referenceDate', referenceDate);
-      formData.append('file', file);
+      formData.append('file', preparedFile);
 
       const response = await fetch('/api/ai/parse-screenshot', {
         method: 'POST',
@@ -120,7 +188,7 @@ export function ScreenshotImporter({
 
       const payload = (await response.json()) as {
         error?: string;
-        items?: ScheduleParsedItem[] | MedicationParsedItem[];
+        items?: ScheduleParsedItem[] | MedicationParsedItem[] | OvertimeParsedItem[];
         warnings?: string[];
       };
 
@@ -138,6 +206,16 @@ export function ScreenshotImporter({
             ...item,
             id: `${Date.now()}-${idx}`,
             calendarId: pickDefaultCalendarId(item.suggestedCategory),
+          })),
+        );
+      } else if (mode === 'overtime') {
+        const items = (payload.items ?? []) as OvertimeParsedItem[];
+        setOvertimeRows(
+          items.map((item, idx) => ({
+            ...item,
+            id: `${Date.now()}-${idx}`,
+            hours: Math.floor(item.minutes / 60),
+            mins: item.minutes % 60,
           })),
         );
       } else {
@@ -204,6 +282,32 @@ export function ScreenshotImporter({
           setError('No se pudieron guardar los eventos en el calendario.');
           return;
         }
+      } else if (mode === 'overtime') {
+        if (overtimeRows.length === 0) {
+          setError('No hay registros de horas extras para guardar.');
+          return;
+        }
+
+        const inserts = overtimeRows.map((row) => {
+          const totalMinutes = Math.max(0, Math.trunc(row.hours)) * 60 + Math.max(0, Math.trunc(row.mins));
+          if (totalMinutes < 1 || totalMinutes > 1440) {
+            throw new Error('Cada registro debe tener entre 1 minuto y 24 horas.');
+          }
+          return {
+            user_id: user.id,
+            entry_date: row.entryDate,
+            entry_type: row.entryType,
+            minutes: totalMinutes,
+            event_id: null,
+            notes: row.notes?.trim() || null,
+          };
+        });
+
+        const { error: insertError } = await supabase.from('overtime_entries').insert(inserts);
+        if (insertError) {
+          setError('No se pudieron guardar las horas extras.');
+          return;
+        }
       } else {
         if (medRows.length === 0) {
           setError('No hay medicamentos para guardar.');
@@ -248,44 +352,51 @@ export function ScreenshotImporter({
     }
   }
 
+  const hasRows =
+    mode === 'schedule'
+      ? scheduleRows.length > 0
+      : mode === 'overtime'
+        ? overtimeRows.length > 0
+        : medRows.length > 0;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-dialog-title"
-      className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/50 p-3 sm:items-center sm:p-4"
+      className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/40 p-3 backdrop-blur-xs sm:items-center sm:p-4"
     >
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-xl">
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="import-dialog-title" className="text-base font-bold text-slate-900">
-            Importar por captura con IA
+          <h2 id="import-dialog-title" className="text-base font-bold text-stone-800">
+            Importar desde captura o foto
           </h2>
           <button
             type="button"
             onClick={resetAndClose}
             aria-label="Cerrar"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-xl p-1.5 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {error ? (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
             {error}
           </div>
         ) : null}
 
         {step === 'upload' ? (
           <form onSubmit={handleAnalyze} className="space-y-4">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setMode('schedule')}
-                className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                className={`rounded-2xl border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
                   mode === 'schedule'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
+                    : 'border-stone-200 bg-white text-stone-700 hover:bg-emerald-50/60'
                 }`}
               >
                 Horarios
@@ -293,25 +404,38 @@ export function ScreenshotImporter({
               <button
                 type="button"
                 onClick={() => setMode('medication')}
-                className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                className={`rounded-2xl border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
                   mode === 'medication'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
+                    : 'border-stone-200 bg-white text-stone-700 hover:bg-emerald-50/60'
                 }`}
               >
                 Medicación
               </button>
+              <button
+                type="button"
+                onClick={() => setMode('overtime')}
+                className={`rounded-2xl border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                  mode === 'overtime'
+                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
+                    : 'border-stone-200 bg-white text-stone-700 hover:bg-emerald-50/60'
+                }`}
+              >
+                Horas Extras
+              </button>
             </div>
 
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center transition hover:border-slate-400">
-              <Upload className="mb-2 h-6 w-6 text-slate-500" />
-              <span className="text-sm font-medium text-slate-800">
-                {file ? file.name : 'Toca para subir una captura (JPG, PNG o WebP)'}
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-stone-300 bg-[#FAF8F5] px-4 py-8 text-center transition hover:border-emerald-700/50">
+              <Upload className="mb-2 h-6 w-6 text-[#2D6A4F]" />
+              <span className="text-sm font-medium text-stone-800">
+                {file ? file.name : 'Toca para subir una captura o hacer una foto'}
               </span>
-              <span className="mt-1 text-xs text-slate-500">Máximo 5 MB · No se guarda en disco</span>
+              <span className="mt-1 text-xs text-stone-500">
+                JPG, PNG, WebP o HEIC · Se optimiza en tu dispositivo
+              </span>
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*"
                 className="sr-only"
                 onChange={(e) => {
                   const selected = e.target.files?.[0] ?? null;
@@ -324,22 +448,22 @@ export function ScreenshotImporter({
             <button
               type="submit"
               disabled={analyzing || !file}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
             >
               {analyzing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Analizando captura...
+                  Analizando imagen...
                 </>
               ) : (
-                'Analizar captura'
+                'Analizar imagen'
               )}
             </button>
           </form>
         ) : (
           <div className="space-y-4">
             {warnings.length > 0 ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                 <div className="mb-1 flex items-center gap-1.5 font-semibold">
                   <AlertTriangle className="h-4 w-4" />
                   Avisos de lectura
@@ -359,7 +483,7 @@ export function ScreenshotImporter({
                   return (
                     <div
                       key={row.id}
-                      className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                      className="space-y-2 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
@@ -373,7 +497,7 @@ export function ScreenshotImporter({
                             setScheduleRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          className="rounded-lg p-1 text-stone-500 hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -391,7 +515,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Título"
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                         />
                         <select
                           value={row.calendarId}
@@ -402,7 +526,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                         >
                           {calendars.map((cal) => (
                             <option key={cal.id} value={cal.id}>
@@ -423,7 +547,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
                         />
                         <input
                           type="time"
@@ -435,7 +559,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
                         />
                         <input
                           type="time"
@@ -447,15 +571,138 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
                         />
                       </div>
                     </div>
                   );
                 })}
                 {scheduleRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-slate-500">
-                    No se detectaron eventos. Vuelve atrás para probar otra captura.
+                  <p className="py-4 text-center text-sm text-stone-500">
+                    No se detectaron eventos. Vuelve atrás para probar otra imagen.
+                  </p>
+                ) : null}
+              </div>
+            ) : mode === 'overtime' ? (
+              <div className="space-y-3">
+                {overtimeRows.map((row) => {
+                  const badge = CONFIDENCE_LABELS[row.confidence];
+                  return (
+                    <div
+                      key={row.id}
+                      className="space-y-2 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                        >
+                          Confianza: {badge.label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOvertimeRows((prev) => prev.filter((item) => item.id !== row.id))
+                          }
+                          aria-label="Eliminar fila"
+                          className="rounded-lg p-1 text-stone-500 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="date"
+                          value={row.entryDate}
+                          onChange={(e) =>
+                            setOvertimeRows((prev) =>
+                              prev.map((item) =>
+                                item.id === row.id ? { ...item, entryDate: e.target.value } : item,
+                              ),
+                            )
+                          }
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                        />
+                        <select
+                          value={row.entryType}
+                          onChange={(e) =>
+                            setOvertimeRows((prev) =>
+                              prev.map((item) =>
+                                item.id === row.id
+                                  ? { ...item, entryType: e.target.value as 'earned' | 'used' }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                        >
+                          <option value="earned">Ganadas (+)</option>
+                          <option value="used">Disfrutadas (-)</option>
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <label className="text-xs text-stone-600">
+                          Horas
+                          <input
+                            type="number"
+                            min={0}
+                            max={24}
+                            value={row.hours}
+                            onChange={(e) =>
+                              setOvertimeRows((prev) =>
+                                prev.map((item) =>
+                                  item.id === row.id
+                                    ? { ...item, hours: Math.max(0, Number(e.target.value) || 0) }
+                                    : item,
+                                ),
+                              )
+                            }
+                            className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          />
+                        </label>
+                        <label className="text-xs text-stone-600">
+                          Minutos
+                          <input
+                            type="number"
+                            min={0}
+                            max={59}
+                            value={row.mins}
+                            onChange={(e) =>
+                              setOvertimeRows((prev) =>
+                                prev.map((item) =>
+                                  item.id === row.id
+                                    ? { ...item, mins: Math.max(0, Math.min(59, Number(e.target.value) || 0)) }
+                                    : item,
+                                ),
+                              )
+                            }
+                            className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          />
+                        </label>
+                        <label className="col-span-2 text-xs text-stone-600">
+                          Notas
+                          <input
+                            type="text"
+                            value={row.notes ?? ''}
+                            onChange={(e) =>
+                              setOvertimeRows((prev) =>
+                                prev.map((item) =>
+                                  item.id === row.id ? { ...item, notes: e.target.value } : item,
+                                ),
+                              )
+                            }
+                            placeholder="Notas (opcional)"
+                            className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+                {overtimeRows.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-stone-500">
+                    No se detectaron horas extras. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}
               </div>
@@ -466,7 +713,7 @@ export function ScreenshotImporter({
                   return (
                     <div
                       key={row.id}
-                      className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                      className="space-y-2 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
@@ -480,7 +727,7 @@ export function ScreenshotImporter({
                             setMedRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          className="rounded-lg p-1 text-stone-500 hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -498,7 +745,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Medicamento"
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                         />
                         <input
                           type="text"
@@ -511,7 +758,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Dosis (opcional)"
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                         />
                       </div>
 
@@ -529,7 +776,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Horas HH:MM separadas por comas"
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                         />
                         <input
                           type="text"
@@ -542,15 +789,15 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Notas (opcional)"
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
                         />
                       </div>
                     </div>
                   );
                 })}
                 {medRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-slate-500">
-                    No se detectaron medicamentos. Vuelve atrás para probar otra captura.
+                  <p className="py-4 text-center text-sm text-stone-500">
+                    No se detectaron medicamentos. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}
               </div>
@@ -561,17 +808,15 @@ export function ScreenshotImporter({
                 type="button"
                 onClick={() => setStep('upload')}
                 disabled={saving}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="rounded-2xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
               >
                 Volver
               </button>
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={
-                  saving || (mode === 'schedule' ? scheduleRows.length === 0 : medRows.length === 0)
-                }
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                disabled={saving || !hasRows}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
               >
                 {saving ? (
                   <>

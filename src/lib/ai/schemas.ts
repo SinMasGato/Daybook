@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const parseModeSchema = z.enum(['schedule', 'medication']);
+export const parseModeSchema = z.enum(['schedule', 'medication', 'overtime']);
 export type ParseMode = z.infer<typeof parseModeSchema>;
 
 export const referenceDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha de referencia inválida');
@@ -35,3 +35,18 @@ export const medicationParseResponseSchema = z.object({
   warnings: z.array(z.string()),
 });
 export type MedicationParseResponse = z.infer<typeof medicationParseResponseSchema>;
+
+export const overtimeItemSchema = z.object({
+  entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  entryType: z.enum(['earned', 'used']),
+  minutes: z.number().int().min(1).max(1440),
+  notes: z.string().trim().max(500).nullable().optional(),
+  confidence: z.enum(['high', 'medium', 'low']),
+});
+export type OvertimeParsedItem = z.infer<typeof overtimeItemSchema>;
+
+export const overtimeParseResponseSchema = z.object({
+  items: z.array(overtimeItemSchema),
+  warnings: z.array(z.string()),
+});
+export type OvertimeParseResponse = z.infer<typeof overtimeParseResponseSchema>;
