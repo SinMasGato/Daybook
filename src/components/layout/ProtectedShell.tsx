@@ -11,13 +11,18 @@ import {
   Pill,
   Settings,
   Upload,
-  X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { ScreenshotImporter } from '@/components/ScreenshotImporter';
+import type { Database } from '@/types/database';
+
+type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
 interface ProtectedShellProps {
   children: React.ReactNode;
   userEmail: string;
+  calendars: CalendarRow[];
+  timezone: string;
 }
 
 const NAV_ITEMS = [
@@ -27,7 +32,12 @@ const NAV_ITEMS = [
   { href: '/meds', label: 'Medicinas', icon: Pill },
 ] as const;
 
-export function ProtectedShell({ children, userEmail }: ProtectedShellProps) {
+export function ProtectedShell({
+  children,
+  userEmail,
+  calendars,
+  timezone,
+}: ProtectedShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [importOpen, setImportOpen] = useState(false);
@@ -113,40 +123,12 @@ export function ProtectedShell({ children, userEmail }: ProtectedShellProps) {
         </div>
       </nav>
 
-      {importOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="import-dialog-title"
-          className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center"
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 id="import-dialog-title" className="text-base font-bold text-slate-900">
-                Importar horario
-              </h2>
-              <button
-                type="button"
-                onClick={() => setImportOpen(false)}
-                aria-label="Cerrar"
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-sm text-slate-600">
-              La importación automática de horarios con IA estará disponible en la Fase 5.
-            </p>
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="mt-4 w-full rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              Entendido
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <ScreenshotImporter
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        calendars={calendars}
+        timezone={timezone}
+      />
     </div>
   );
 }
