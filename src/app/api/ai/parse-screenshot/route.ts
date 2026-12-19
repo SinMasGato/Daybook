@@ -21,7 +21,7 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/heif',
 ]);
 const HEIC_BRANDS = new Set(['heic', 'heix', 'mif1', 'msf1']);
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'] as const;
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
 
 function matchesMagicBytes(buffer: Buffer, mimeType: string): boolean {
   if (buffer.length < 12) return false;
@@ -149,7 +149,10 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!ALLOWED_MIME_TYPES.has(fileEntry.type)) {
+  const normalizedMimeType =
+    fileEntry.type === 'image/jpg' ? 'image/jpeg' : fileEntry.type;
+
+  if (!ALLOWED_MIME_TYPES.has(normalizedMimeType)) {
     return NextResponse.json(
       { error: 'Formato no permitido. Usa JPG, PNG, WebP o HEIC/HEIF.' },
       { status: 400 },
@@ -157,7 +160,7 @@ export async function POST(request: Request) {
   }
 
   const buffer = Buffer.from(await fileEntry.arrayBuffer());
-  if (!matchesMagicBytes(buffer, fileEntry.type)) {
+  if (!matchesMagicBytes(buffer, normalizedMimeType)) {
     return NextResponse.json(
       { error: 'El contenido del archivo no coincide con una imagen válida.' },
       { status: 400 },
@@ -190,7 +193,7 @@ export async function POST(request: Request) {
               { text: prompt },
               {
                 inlineData: {
-                  mimeType: fileEntry.type,
+                  mimeType: normalizedMimeType,
                   data: base64Data,
                 },
               },
