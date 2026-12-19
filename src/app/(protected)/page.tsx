@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { CalendarDays, Clock, Pill, Plus } from 'lucide-react';
+import { CalendarDays, Clock, Pill, Plus, Sparkles } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import {
   formatMinutesToHoursMinutes,
@@ -9,6 +9,13 @@ import {
 } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
+
+function getGreeting(timeStr: string): string {
+  const hour = Number(timeStr.split(':')[0] ?? 12);
+  if (hour >= 5 && hour < 13) return 'Buenos días';
+  if (hour >= 13 && hour < 20) return 'Buenas tardes';
+  return 'Buenas noches';
+}
 
 export default async function TodayPage() {
   const supabase = await createClient();
@@ -27,7 +34,9 @@ export default async function TodayPage() {
     .maybeSingle();
 
   const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
-  const todayStr = getLocalDateParts(new Date(), timeZone).dateStr;
+  const localNow = getLocalDateParts(new Date(), timeZone);
+  const todayStr = localNow.dateStr;
+  const greeting = getGreeting(localNow.timeStr);
 
   // Ventana amplia UTC para cubrir cualquier offset horario del día local.
   const [y, m, d] = todayStr.split('-').map(Number);
@@ -90,6 +99,7 @@ export default async function TodayPage() {
     }
   }
   const pendingMedSlots = totalMedSlots - completedMedSlots;
+  const medProgress = totalMedSlots > 0 ? Math.round((completedMedSlots / totalMedSlots) * 100) : 100;
 
   let earned = 0;
   let used = 0;
@@ -103,48 +113,56 @@ export default async function TodayPage() {
   const netMinutes = earned - used;
 
   return (
-    <section className="space-y-4">
-      <div>
-        <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Hoy</p>
-        <h1 className="text-2xl font-bold text-slate-900">Resumen del día</h1>
-        <p className="text-xs text-slate-500">{todayStr}</p>
+    <section className="space-y-5">
+      <div className="space-y-1 px-1">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#2D6A4F]">
+          <Sparkles className="h-3.5 w-3.5" />
+          {todayStr}
+        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-stone-800">{greeting}</h1>
+        <p className="text-sm text-stone-500">Todo organizado, un paso a la vez.</p>
       </div>
 
       {/* 1. Agenda de hoy */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-slate-700" />
-            <h2 className="text-sm font-bold text-slate-900">Agenda de hoy</h2>
+      <div className="rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)]">
+        <div className="mb-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F]">
+              <CalendarDays className="h-4 w-4" />
+            </div>
+            <h2 className="text-sm font-bold text-stone-800">Agenda de hoy</h2>
           </div>
-          <Link href="/calendar" className="text-xs font-semibold text-slate-600 hover:text-slate-900">
+          <Link
+            href="/calendar"
+            className="text-xs font-semibold text-[#2D6A4F] transition hover:text-emerald-900"
+          >
             Ver calendario
           </Link>
         </div>
 
         {todayEvents.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No tienes turnos ni eventos hoy.{' '}
-            <Link href="/calendar" className="font-semibold text-slate-900 underline">
+          <p className="text-sm leading-relaxed text-stone-500">
+            Hoy tienes el día despejado.{' '}
+            <Link href="/calendar" className="font-semibold text-[#2D6A4F] underline underline-offset-2">
               Añadir en calendario
             </Link>
           </p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {todayEvents.map((ev) => {
               const cal = calendarMap.get(ev.calendar_id);
               return (
                 <li
                   key={ev.id}
-                  className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5"
+                  className="flex items-center gap-3 rounded-2xl border border-stone-100 bg-[#FAF8F5] px-3.5 py-3"
                 >
                   <span
                     className="h-3 w-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: cal?.color ?? '#3B82F6' }}
+                    style={{ backgroundColor: cal?.color ?? '#2D6A4F' }}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-900">{ev.title}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="truncate text-sm font-semibold text-stone-800">{ev.title}</p>
+                    <p className="text-xs text-stone-500">
                       {formatTimeInZone(ev.start_time, timeZone)} -{' '}
                       {formatTimeInZone(ev.end_time, timeZone)}
                       {cal ? ` · ${cal.name}` : ''}
@@ -160,54 +178,61 @@ export default async function TodayPage() {
       {/* 2. Medicinas de hoy */}
       <Link
         href="/meds"
-        className="block rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-slate-300"
+        className="block rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)] transition hover:border-emerald-700/30"
       >
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Pill className="h-4 w-4 text-slate-700" />
-            <h2 className="text-sm font-bold text-slate-900">Medicinas de hoy</h2>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F]">
+              <Pill className="h-4 w-4" />
+            </div>
+            <h2 className="text-sm font-bold text-stone-800">Medicinas de hoy</h2>
           </div>
-          <span className="text-xs font-semibold text-slate-600">Abrir checklist</span>
+          <span className="text-xs font-semibold text-[#2D6A4F]">Abrir checklist</span>
         </div>
 
-        <div className="mt-3 flex items-baseline justify-between">
-          <p className="text-lg font-bold text-slate-900">
+        <div className="mt-4 flex items-baseline justify-between">
+          <p className="text-lg font-bold text-stone-800">
             {completedMedSlots}/{totalMedSlots} completadas
           </p>
           <p
             className={`text-xs font-semibold ${
-              pendingMedSlots > 0 ? 'text-amber-700' : 'text-emerald-700'
+              pendingMedSlots > 0 ? 'text-amber-700' : 'text-[#2D6A4F]'
             }`}
           >
             {pendingMedSlots > 0 ? `${pendingMedSlots} pendientes` : 'Todo al día'}
           </p>
         </div>
+
+        <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-stone-100">
+          <div
+            className="h-full rounded-full bg-[#2D6A4F] transition-all duration-500"
+            style={{ width: `${medProgress}%` }}
+          />
+        </div>
       </Link>
 
       {/* 3. Bolsa de horas extras */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white shadow-sm">
+      <div className="rounded-3xl border border-emerald-900/10 bg-[#2D6A4F] p-5 text-white shadow-[0_4px_18px_rgba(45,106,79,0.18)]">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-slate-300" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-white/15">
+              <Clock className="h-4 w-4 text-emerald-50" />
+            </div>
             <h2 className="text-sm font-bold">Bolsa de horas extras</h2>
           </div>
-          <Link href="/overtime" className="text-xs font-semibold text-slate-300 hover:text-white">
+          <Link href="/overtime" className="text-xs font-semibold text-emerald-100 hover:text-white">
             Ver historial
           </Link>
         </div>
 
-        <p
-          className={`mt-2 text-2xl font-bold ${
-            netMinutes < 0 ? 'text-rose-300' : 'text-emerald-300'
-          }`}
-        >
+        <p className="mt-3 text-3xl font-bold tracking-tight text-white">
           {netMinutes > 0 ? '+' : ''}
           {formatMinutesToHoursMinutes(netMinutes)}
         </p>
 
         <Link
           href="/overtime?new=true"
-          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-100"
+          className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#FAF8F5] px-4 text-sm font-semibold text-[#2D6A4F] transition hover:bg-white"
         >
           <Plus className="h-4 w-4" />
           Apuntar horas extras

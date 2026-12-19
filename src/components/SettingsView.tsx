@@ -175,8 +175,8 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Ajustes</h1>
-        <p className="text-sm text-slate-500">
+        <h1 className="text-xl font-bold text-stone-800">Ajustes</h1>
+        <p className="text-sm text-stone-500">
           Configura tu zona horaria y los avisos de horas extras y medicación.
         </p>
       </div>
@@ -189,12 +189,12 @@ export function SettingsView({
 
       <form
         onSubmit={handleSaveSettings}
-        className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+        className="space-y-4 rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-sm"
       >
-        <h2 className="text-base font-semibold text-slate-900">Preferencias</h2>
+        <h2 className="text-base font-semibold text-stone-800">Preferencias</h2>
 
         <div>
-          <label htmlFor="timezone" className="mb-1 block text-sm font-medium text-slate-700">
+          <label htmlFor="timezone" className="mb-1 block text-sm font-medium text-stone-700">
             Zona horaria
           </label>
           <input
@@ -203,16 +203,16 @@ export function SettingsView({
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
             placeholder="Europe/Madrid"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-800"
           />
         </div>
 
-        <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-stone-200/80 p-3">
           <div>
-            <span className="block text-sm font-medium text-slate-900">
+            <span className="block text-sm font-medium text-stone-800">
               Recordatorio de horas extras
             </span>
-            <span className="block text-xs text-slate-500">
+            <span className="block text-xs text-stone-500">
               Avisa al terminar tu turno de trabajo.
             </span>
           </div>
@@ -220,12 +220,12 @@ export function SettingsView({
             type="checkbox"
             checked={overtimeEnabled}
             onChange={(e) => setOvertimeEnabled(e.target.checked)}
-            className="h-5 w-5 rounded border-slate-300 text-slate-900"
+            className="h-5 w-5 rounded border-stone-300 text-stone-800"
           />
         </label>
 
         <div>
-          <label htmlFor="overtime-delay" className="mb-1 block text-sm font-medium text-slate-700">
+          <label htmlFor="overtime-delay" className="mb-1 block text-sm font-medium text-stone-700">
             Retraso tras finalizar el turno (minutos)
           </label>
           <input
@@ -236,7 +236,7 @@ export function SettingsView({
             value={overtimeDelay}
             onChange={(e) => setOvertimeDelay(Number(e.target.value))}
             disabled={!overtimeEnabled}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
+            className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-800 disabled:bg-stone-100 disabled:text-stone-400"
           />
         </div>
 
@@ -244,7 +244,7 @@ export function SettingsView({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             Guardar ajustes
@@ -253,10 +253,10 @@ export function SettingsView({
         </div>
       </form>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="space-y-4 rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-sm">
         <div className="flex items-center gap-2">
-          <Smartphone className="h-5 w-5 text-slate-700" />
-          <h2 className="text-base font-semibold text-slate-900">Avisos Push en iPhone</h2>
+          <Smartphone className="h-5 w-5 text-stone-700" />
+          <h2 className="text-base font-semibold text-stone-800">Avisos Push en iPhone</h2>
         </div>
 
         {!isStandalone ? (
@@ -267,14 +267,14 @@ export function SettingsView({
         ) : null}
 
         {!pushSupported ? (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-stone-500">
             Este navegador no admite notificaciones Push web.
           </p>
         ) : (
           <div className="space-y-3">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-stone-500">
               Estado:{' '}
-              <strong className={pushActive ? 'text-emerald-700' : 'text-slate-800'}>
+              <strong className={pushActive ? 'text-emerald-700' : 'text-stone-700'}>
                 {pushActive ? 'Activados en este dispositivo' : 'Desactivados'}
               </strong>
             </p>
@@ -285,7 +285,7 @@ export function SettingsView({
                   type="button"
                   onClick={handleEnablePush}
                   disabled={pushBusy}
-                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
                   {pushBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -299,7 +299,7 @@ export function SettingsView({
                   type="button"
                   onClick={handleDisablePush}
                   disabled={pushBusy}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-[#FAF8F5] disabled:opacity-50"
                 >
                   {pushBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
