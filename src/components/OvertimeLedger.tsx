@@ -8,6 +8,7 @@ import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import type { Database, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { overtimeEntrySchema } from '@/lib/validation/overtime';
+import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 
 type OvertimeRow = Database['public']['Tables']['overtime_entries']['Row'];
 
@@ -64,19 +65,11 @@ export function OvertimeLedger({
   }, []);
 
   const totals = useMemo(() => {
-    let earned = 0;
-    let used = 0;
-    for (const item of entries) {
-      if (item.entry_type === 'earned') {
-        earned += item.minutes;
-      } else {
-        used += item.minutes;
-      }
-    }
+    const summary = computeOvertimeSummary(entries);
     return {
-      earned,
-      used,
-      net: earned - used,
+      earned: summary.earnedMinutes,
+      used: summary.usedMinutes,
+      net: summary.netMinutes,
     };
   }, [entries]);
 

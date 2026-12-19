@@ -37,6 +37,10 @@ export function SettingsView({
   const [error, setError] = useState<string | null>(null);
 
   const [isStandalone, setIsStandalone] = useState(true);
+  const [swActive, setSwActive] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >('unsupported');
   const [pushSupported, setPushSupported] = useState(false);
   const [pushActive, setPushActive] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -55,8 +59,13 @@ export function SettingsView({
       'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
     setPushSupported(supported);
 
+    if ('Notification' in window) {
+      setNotificationPermission(Notification.permission);
+    }
+
     if (supported) {
       navigator.serviceWorker.getRegistration('/sw.js').then((reg) => {
+        setSwActive(Boolean(reg));
         reg?.pushManager.getSubscription().then((sub) => {
           setPushActive(Boolean(sub));
         });
@@ -115,6 +124,7 @@ export function SettingsView({
       }
 
       const permission = await Notification.requestPermission();
+      setNotificationPermission(permission);
       if (permission !== 'granted') {
         setError('Permiso de notificaciones denegado.');
         return;
@@ -122,6 +132,7 @@ export function SettingsView({
 
       const registration = await navigator.serviceWorker.register('/sw.js');
       await navigator.serviceWorker.ready;
+      setSwActive(Boolean(registration));
 
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -332,6 +343,41 @@ export function SettingsView({
         </h2>
 
         <div className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+          <div className="grid grid-cols-1 gap-2 bg-[#FAF8F5]/70 p-4 text-xs sm:grid-cols-3">
+            <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
+              <span className="text-stone-500">Modo App (standalone)</span>
+              <span
+                className={`font-semibold ${isStandalone ? 'text-emerald-700' : 'text-amber-700'}`}
+              >
+                {isStandalone ? 'Sí' : 'Abrir desde Safari'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
+              <span className="text-stone-500">Service Worker</span>
+              <span className={`font-semibold ${swActive ? 'text-emerald-700' : 'text-stone-600'}`}>
+                {swActive ? 'Activo' : 'Inactivo'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
+              <span className="text-stone-500">Permiso iOS</span>
+              <span
+                className={`font-semibold ${
+                  notificationPermission === 'granted'
+                    ? 'text-emerald-700'
+                    : notificationPermission === 'denied'
+                      ? 'text-red-700'
+                      : 'text-amber-700'
+                }`}
+              >
+                {notificationPermission === 'granted'
+                  ? 'Concedido'
+                  : notificationPermission === 'denied'
+                    ? 'Bloqueado'
+                    : 'Pendiente'}
+              </span>
+            </div>
+          </div>
+
           {!isStandalone ? (
             <div className="bg-amber-50/70 p-4 text-sm text-amber-900">
               Para recibir notificaciones en iOS: pulsa <strong>Compartir</strong> en Safari y elige{' '}

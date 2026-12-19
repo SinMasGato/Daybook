@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { CalendarDays, Clock, Heart, Pill, Plus, Sparkles } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { getDailyLoveMessage } from '@/lib/daily-love';
+import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import {
   BoxingGloveIcon,
   ChefKnifeIcon,
@@ -108,16 +109,7 @@ export default async function TodayPage() {
   const pendingMedSlots = totalMedSlots - completedMedSlots;
   const medProgress = totalMedSlots > 0 ? Math.round((completedMedSlots / totalMedSlots) * 100) : 100;
 
-  let earned = 0;
-  let used = 0;
-  for (const row of overtimeResult.data ?? []) {
-    if (row.entry_type === 'earned') {
-      earned += row.minutes;
-    } else {
-      used += row.minutes;
-    }
-  }
-  const netMinutes = earned - used;
+  const { netMinutes } = computeOvertimeSummary(overtimeResult.data ?? []);
 
   return (
     <section className="space-y-5">

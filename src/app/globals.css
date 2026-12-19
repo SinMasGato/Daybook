@@ -5,12 +5,15 @@
 }
 
 html {
+  color-scheme: light;
   scroll-behavior: smooth;
+  overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
 }
 
 body {
   background-color: #f7f5f2;
   color: #1c1917;
+  overscroll-behavior-y: none;
   -webkit-font-smoothing: antialiased;
 }

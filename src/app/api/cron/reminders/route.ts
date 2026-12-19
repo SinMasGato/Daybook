@@ -229,5 +229,15 @@ export async function GET(request: Request) {
     }
   }
 
+  console.info(
+    JSON.stringify({
+      event: 'cron_reminders_run',
+      runAt: now.toISOString(),
+      usersChecked: userIds.length,
+      sent,
+      cleaned,
+    }),
+  );
+
   return NextResponse.json({ sent, cleaned });
 }
