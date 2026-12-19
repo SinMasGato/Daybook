@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Check, Clock, Copy, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import type { Database, OvertimeEntryType } from '@/types/database';
@@ -53,6 +53,7 @@ export function OvertimeLedger({
   const [deletedBackup, setDeletedBackup] = useState<OvertimeRow[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingBulk, setDeletingBulk] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -274,6 +275,51 @@ export function OvertimeLedger({
     );
   }
 
+  async function handleCopyMonthSummary() {
+    if (entries.length === 0) return;
+
+    const currentMonth = todayStr.slice(0, 7);
+    const hasCurrentMonth = entries.some((e) => e.entry_date.startsWith(currentMonth));
+    const targetMonth = hasCurrentMonth ? currentMonth : entries[0].entry_date.slice(0, 7);
+    const monthEntries = entries
+      .filter((e) => e.entry_date.startsWith(targetMonth))
+      .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+
+    const [y, m] = targetMonth.split('-').map(Number);
+    const monthLabel = new Intl.DateTimeFormat('es-ES', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(y, m - 1, 15)));
+
+    let monthNet = 0;
+    const lines = monthEntries.map((entry) => {
+      const sign = entry.entry_type === 'earned' ? '+' : '-';
+      monthNet += entry.entry_type === 'earned' ? entry.minutes : -entry.minutes;
+      const note = entry.notes ? ` · ${entry.notes}` : '';
+      return `${entry.entry_date} · ${sign}${formatMinutesToHoursMinutes(entry.minutes)}${note}`;
+    });
+
+    const netSign = totals.net > 0 ? '+' : '';
+    const monthSign = monthNet > 0 ? '+' : '';
+    const text = [
+      `*Resumen Horas Extras — ${monthLabel.charAt(0).toUpperCase()}${monthLabel.slice(1)}*`,
+      '',
+      ...lines,
+      '',
+      `Saldo del mes: ${monthSign}${formatMinutesToHoursMinutes(monthNet)}`,
+      `Saldo neto total: ${netSign}${formatMinutesToHoursMinutes(totals.net)}`,
+    ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 3000);
+    } catch {
+      setFormError('No se pudo copiar el resumen al portapapeles.');
+    }
+  }
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -282,6 +328,16 @@ export function OvertimeLedger({
           <p className="text-xs text-stone-500">Control de bolsa ganada y disfrutada</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {entries.length > 0 ? (
+            <button
+              type="button"
+              onClick={handleCopyMonthSummary}
+              className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-[#2D6A4F] shadow-xs transition hover:bg-emerald-100"
+            >
+              {copiedSummary ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {copiedSummary ? '¡Copiado para WhatsApp!' : 'Copiar resumen del mes'}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setImportOpen(true)}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, Check, Loader2, Smartphone } from 'lucide-react';
+import { Bell, BellOff, Check, Download, Loader2, Send, Smartphone } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 interface SettingsViewProps {
@@ -40,7 +40,10 @@ export function SettingsView({
   const [pushSupported, setPushSupported] = useState(false);
   const [pushActive, setPushActive] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const standalone =
@@ -169,6 +172,74 @@ export function SettingsView({
       setError('No se pudieron desactivar las notificaciones.');
     } finally {
       setPushBusy(false);
+    }
+  }
+
+  async function handleTestPush() {
+    setTestingPush(true);
+    setError(null);
+    setPushMessage(null);
+    try {
+      const res = await fetch('/api/push/test', { method: 'POST' });
+      const data = (await res.json()) as { sent?: number; cleaned?: number; error?: string };
+      if (!res.ok) {
+        setError(data.error ?? 'No se pudo enviar el aviso de prueba.');
+        return;
+      }
+      setPushMessage(`Aviso de prueba enviado (${data.sent ?? 0} dispositivo/s).`);
+    } catch {
+      setError('Error de conexión al enviar el aviso de prueba.');
+    } finally {
+      setTestingPush(false);
+    }
+  }
+
+  async function handleDownloadBackup() {
+    setBackingUp(true);
+    setError(null);
+    setBackupMessage(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        setError('Sesión expirada. Vuelve a iniciar sesión.');
+        return;
+      }
+
+      const [calendars, events, overtimeEntries, medications, medicationLogs] = await Promise.all([
+        supabase.from('calendars').select('*').eq('user_id', user.id),
+        supabase.from('events').select('*').eq('user_id', user.id),
+        supabase.from('overtime_entries').select('*').eq('user_id', user.id),
+        supabase.from('medications').select('*').eq('user_id', user.id),
+        supabase.from('medication_logs').select('*').eq('user_id', user.id),
+      ]);
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        calendars: calendars.data ?? [],
+        events: events.data ?? [],
+        overtime_entries: overtimeEntries.data ?? [],
+        medications: medications.data ?? [],
+        medication_logs: medicationLogs.data ?? [],
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `daybook-backup-${todayStr}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setBackupMessage(`Copia descargada: daybook-backup-${todayStr}.json`);
+    } catch {
+      setError('No se pudo generar la copia de seguridad.');
+    } finally {
+      setBackingUp(false);
     }
   }
 
@@ -309,11 +380,51 @@ export function SettingsView({
                   Desactivar avisos
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleTestPush}
+                disabled={testingPush || pushBusy || !pushActive}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-[#2D6A4F] hover:bg-emerald-100 disabled:opacity-50"
+              >
+                {testingPush ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                Enviar aviso de prueba
+              </button>
             </div>
 
             {pushMessage ? <p className="text-sm text-emerald-700">{pushMessage}</p> : null}
           </div>
         )}
+      </section>
+
+      <section className="space-y-3 rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-sm">
+        <div className="flex items-center gap-2">
+          <Download className="h-5 w-5 text-stone-700" />
+          <h2 className="text-base font-semibold text-stone-800">Copia de seguridad</h2>
+        </div>
+        <p className="text-sm text-stone-500">
+          Descarga tus calendarios, eventos, horas extras y medicación en un archivo JSON.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            disabled={backingUp}
+            className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-[#FAF8F5] disabled:opacity-50"
+          >
+            {backingUp ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            Descargar mis datos (JSON)
+          </button>
+          {backupMessage ? <span className="text-sm text-emerald-700">{backupMessage}</span> : null}
+        </div>
       </section>
     </div>
   );

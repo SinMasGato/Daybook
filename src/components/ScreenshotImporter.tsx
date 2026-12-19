@@ -141,6 +141,11 @@ export function ScreenshotImporter({
   const [scheduleRows, setScheduleRows] = useState<EditableScheduleRow[]>([]);
   const [medRows, setMedRows] = useState<EditableMedicationRow[]>([]);
   const [overtimeRows, setOvertimeRows] = useState<EditableOvertimeRow[]>([]);
+  const [existingScheduleCount, setExistingScheduleCount] = useState(0);
+  const [scheduleSaveStrategy, setScheduleSaveStrategy] = useState<'skip_duplicates' | 'replace'>('skip_duplicates');
+  const [existingScheduleEvents, setExistingScheduleEvents] = useState<
+    Array<{ id: string; calendar_id: string; title: string; start_time: string }>
+  >([]);
 
   useEffect(() => {
     if (open) {
@@ -160,6 +165,9 @@ export function ScreenshotImporter({
     setScheduleRows([]);
     setMedRows([]);
     setOvertimeRows([]);
+    setExistingScheduleCount(0);
+    setExistingScheduleEvents([]);
+    setScheduleSaveStrategy('skip_duplicates');
     onClose();
   }
 
@@ -214,6 +222,30 @@ export function ScreenshotImporter({
             selected: true,
           })),
         );
+
+        const dates = items.map((item) => item.date).sort();
+        if (dates.length > 0) {
+          const minDate = dates[0];
+          const maxDate = addDaysToIsoDate(dates[dates.length - 1], 1);
+          const supabase = createClient();
+          const {
+            data: { user },
+          } = await supabase.auth.getUser();
+          if (user) {
+            const { data: existingEvents } = await supabase
+              .from('events')
+              .select('id, calendar_id, title, start_time')
+              .eq('user_id', user.id)
+              .gte('start_time', `${minDate}T00:00:00Z`)
+              .lte('start_time', `${maxDate}T23:59:59Z`);
+            const found = existingEvents ?? [];
+            setExistingScheduleEvents(found);
+            setExistingScheduleCount(found.length);
+          }
+        } else {
+          setExistingScheduleEvents([]);
+          setExistingScheduleCount(0);
+        }
       } else if (mode === 'overtime') {
         const items = (payload.items ?? []) as OvertimeParsedItem[];
         const duplicateKeys = new Set<string>();
@@ -369,10 +401,45 @@ export function ScreenshotImporter({
           };
         });
 
-        const { error: insertError } = await supabase.from('events').insert(inserts);
-        if (insertError) {
-          setError('No se pudieron guardar los eventos en el calendario.');
-          return;
+        let finalInserts = inserts;
+        if (existingScheduleEvents.length > 0) {
+          const targetDates = new Set(selectedRows.map((r) => r.date));
+          const targetCalIds = new Set(inserts.map((r) => r.calendar_id));
+          const matchingExisting = existingScheduleEvents.filter((ev) => {
+            const evLocal = getLocalDateParts(new Date(ev.start_time), timezone);
+            return targetDates.has(evLocal.dateStr) && targetCalIds.has(ev.calendar_id);
+          });
+
+          if (scheduleSaveStrategy === 'replace' && matchingExisting.length > 0) {
+            await supabase
+              .from('events')
+              .delete()
+              .eq('user_id', user.id)
+              .in(
+                'id',
+                matchingExisting.map((ev) => ev.id),
+              );
+          } else if (scheduleSaveStrategy === 'skip_duplicates' && matchingExisting.length > 0) {
+            const existingKeys = new Set(
+              matchingExisting.map((ev) => {
+                const evLocal = getLocalDateParts(new Date(ev.start_time), timezone);
+                return `${ev.calendar_id}|${evLocal.dateStr}|${evLocal.timeStr}|${ev.title.trim().toLowerCase()}`;
+              }),
+            );
+            finalInserts = inserts.filter((ins) => {
+              const insLocal = getLocalDateParts(new Date(ins.start_time), timezone);
+              const key = `${ins.calendar_id}|${insLocal.dateStr}|${insLocal.timeStr}|${ins.title.toLowerCase()}`;
+              return !existingKeys.has(key);
+            });
+          }
+        }
+
+        if (finalInserts.length > 0) {
+          const { error: insertError } = await supabase.from('events').insert(finalInserts);
+          if (insertError) {
+            setError('No se pudieron guardar los eventos en el calendario.');
+            return;
+          }
         }
       } else if (mode === 'overtime') {
         const selectedRows = overtimeRows.filter((row) => row.selected);
@@ -587,6 +654,40 @@ export function ScreenshotImporter({
 
             {mode === 'schedule' ? (
               <div className="space-y-3">
+                {existingScheduleCount > 0 ? (
+                  <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <p className="font-semibold">
+                      Ya hay {existingScheduleCount}{' '}
+                      {existingScheduleCount === 1 ? 'turno' : 'turnos'} en estas fechas: elige
+                      cómo guardar
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setScheduleSaveStrategy('skip_duplicates')}
+                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                          scheduleSaveStrategy === 'skip_duplicates'
+                            ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
+                            : 'border-amber-300 bg-white text-amber-900'
+                        }`}
+                      >
+                        Añadir solo los nuevos (omitir duplicados)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setScheduleSaveStrategy('replace')}
+                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                          scheduleSaveStrategy === 'replace'
+                            ? 'border-rose-600 bg-rose-600 text-white'
+                            : 'border-amber-300 bg-white text-amber-900'
+                        }`}
+                      >
+                        Reemplazar los de esos días
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
                 {detectedPersons.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3 py-2">
                     <span className="mr-1 text-xs font-semibold text-stone-600">Personas:</span>

@@ -1,33 +1,12 @@
-import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import * as webpush from 'web-push';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getLocalDateParts } from '@/lib/time';
+import { isAuthorizedCronHeader, isTimeInWindow } from '@/lib/cron/reminders';
 
 export const dynamic = 'force-dynamic';
 
 const WINDOW_MS = 10 * 60 * 1000;
-
-function isAuthorized(authHeader: string | null, secret: string): boolean {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
-  const token = authHeader.slice(7);
-  const a = Buffer.from(token);
-  const b = Buffer.from(secret);
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
-
-function getMinutesOfDay(timeStr: string): number {
-  const [h, m] = timeStr.split(':').map(Number);
-  return h * 60 + m;
-}
-
-function isTimeInWindow(targetTime: string, nowTime: string, windowMinutes: number): boolean {
-  const target = getMinutesOfDay(targetTime);
-  const now = getMinutesOfDay(nowTime);
-  const diff = now - target;
-  return diff >= 0 && diff <= windowMinutes;
-}
 
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
@@ -38,7 +17,7 @@ export async function GET(request: Request) {
     );
   }
 
-  if (!isAuthorized(request.headers.get('authorization'), cronSecret)) {
+  if (!isAuthorizedCronHeader(request.headers.get('authorization'), cronSecret)) {
     return NextResponse.json({ error: 'No autorizado.' }, { status: 401 });
   }
 
