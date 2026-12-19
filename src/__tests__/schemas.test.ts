@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest';
+import {
+  medicationParseResponseSchema,
+  scheduleParseResponseSchema,
+} from '../lib/ai/schemas';
+import { eventFormSchema } from '../lib/validation/calendar';
+import { medicationSchema } from '../lib/validation/medications';
+import { overtimeEntrySchema } from '../lib/validation/overtime';
+
+const VALID_UUID = '550e8400-e29b-41d4-a716-446655440000';
+
+describe('scheduleParseResponseSchema', () => {
+  it('acepta una respuesta válida de horarios', () => {
+    const result = scheduleParseResponseSchema.safeParse({
+      items: [
+        {
+          title: 'Turno mañana',
+          suggestedCategory: 'work',
+          date: '2026-12-20',
+          startTime: '08:00',
+          endTime: '16:00',
+          confidence: 'high',
+        },
+      ],
+      warnings: [],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza horas fuera de rango', () => {
+    const result = scheduleParseResponseSchema.safeParse({
+      items: [
+        {
+          title: 'Turno inválido',
+          suggestedCategory: 'boxing',
+          date: '2026-12-20',
+          startTime: '25:00',
+          endTime: '16:00',
+          confidence: 'low',
+        },
+      ],
+      warnings: [],
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('medicationParseResponseSchema', () => {
+  it('acepta una respuesta válida de medicación', () => {
+    const result = medicationParseResponseSchema.safeParse({
+      items: [
+        {
+          name: 'Ibuprofeno',
+          dosage: '600 mg',
+          scheduleTimes: ['08:00', '20:00'],
+          notes: 'Con comida',
+          confidence: 'medium',
+        },
+      ],
+      warnings: ['Revisar dosis'],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza scheduleTimes vacío u hora inválida', () => {
+    const emptyTimes = medicationParseResponseSchema.safeParse({
+      items: [
+        {
+          name: 'Ibuprofeno',
+          scheduleTimes: [],
+          confidence: 'low',
+        },
+      ],
+      warnings: [],
+    });
+    expect(emptyTimes.success).toBe(false);
+
+    const badTime = medicationParseResponseSchema.safeParse({
+      items: [
+        {
+          name: 'Ibuprofeno',
+          scheduleTimes: ['99:00'],
+          confidence: 'low',
+        },
+      ],
+      warnings: [],
+    });
+    expect(badTime.success).toBe(false);
+  });
+});
+
+describe('eventFormSchema', () => {
+  it('acepta un evento válido', () => {
+    const result = eventFormSchema.safeParse({
+      calendar_id: VALID_UUID,
+      title: 'Clase de boxeo',
+      notes: 'Llevar vendas',
+      start_time: '2026-12-20T18:00:00+01:00',
+      end_time: '2026-12-20T19:30:00+01:00',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza end_time <= start_time', () => {
+    const equal = eventFormSchema.safeParse({
+      calendar_id: VALID_UUID,
+      title: 'Evento igual',
+      start_time: '2026-12-20T18:00:00+01:00',
+      end_time: '2026-12-20T18:00:00+01:00',
+    });
+    expect(equal.success).toBe(false);
+
+    const before = eventFormSchema.safeParse({
+      calendar_id: VALID_UUID,
+      title: 'Evento invertido',
+      start_time: '2026-12-20T19:00:00+01:00',
+      end_time: '2026-12-20T18:00:00+01:00',
+    });
+    expect(before.success).toBe(false);
+  });
+});
+
+describe('overtimeEntrySchema', () => {
+  it('acepta un apunte de horas extras válido', () => {
+    const result = overtimeEntrySchema.safeParse({
+      entry_date: '2026-12-20',
+      entry_type: 'earned',
+      minutes: 90,
+      event_id: VALID_UUID,
+      notes: 'Cierre de caja',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rechaza minutos <= 0 o > 1440', () => {
+    const zero = overtimeEntrySchema.safeParse({
+      entry_date: '2026-12-20',
+      entry_type: 'used',
+      minutes: 0,
+    });
+    expect(zero.success).toBe(false);
+
+    const negative = overtimeEntrySchema.safeParse({
+      entry_date: '2026-12-20',
+      entry_type: 'earned',
+      minutes: -30,
+    });
+    expect(negative.success).toBe(false);
+
+    const tooMany = overtimeEntrySchema.safeParse({
+      entry_date: '2026-12-20',
+      entry_type: 'earned',
+      minutes: 1441,
+    });
+    expect(tooMany.success).toBe(false);
+  });
+});
+
+describe('medicationSchema', () => {
+  it('acepta un medicamento válido, elimina duplicados y ordena schedule_times', () => {
+    const result = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      dosage: '1000 UI',
+      schedule_times: ['20:00', '08:00', '20:00'],
+      notes: 'Diaria',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.schedule_times).toEqual(['08:00', '20:00']);
+      expect(result.data.active).toBe(true);
+    }
+  });
+
+  it('rechaza schedule_times vacío u hora inválida', () => {
+    const empty = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      schedule_times: [],
+    });
+    expect(empty.success).toBe(false);
+
+    const badHour = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      schedule_times: ['24:00'],
+    });
+    expect(badHour.success).toBe(false);
+  });
+});
