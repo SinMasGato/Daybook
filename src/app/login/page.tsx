@@ -18,7 +18,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white">
             <CalendarCheck2 className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Mi Agenda</h1>
+          <h1 className="text-xl font-bold text-slate-900">Guerreando mi amor</h1>
           <p className="mt-1 text-sm text-slate-500">Acceso privado a tu agenda personal</p>
         </div>
 

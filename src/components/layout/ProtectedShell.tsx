@@ -60,7 +60,7 @@ export function ProtectedShell({
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
             <Link href="/" className="text-base font-bold text-slate-900">
-              Mi Agenda
+              Guerreando mi amor
             </Link>
             <p className="truncate text-xs text-slate-500">{userEmail}</p>
           </div>
