@@ -72,7 +72,11 @@ function buildPrompt(mode: ParseMode, referenceDate: string): string {
       'Extrae las horas extras ganadas ("earned") o las horas libres/compensadas disfrutadas ("used").',
       'Devuelve EXCLUSIVAMENTE un objeto JSON válido con la estructura:',
       '{ "items": [{ "entryDate": "YYYY-MM-DD", "entryType": "earned" | "used", "minutes": number, "notes": string | null, "confidence": "high" | "medium" | "low" }], "warnings": string[] }',
-      'Reglas: convierte siempre la duración a minutos enteros positivos (1..1440), añade un resumen breve en notes si aporta contexto, y añade advertencias si algún dato no se lee con claridad.',
+      'Reglas estrictas:',
+      '- Extrae ÚNICAMENTE registros diarios/individuales con fecha concreta. PROHIBIDO incluir filas de Subtotal, Total acumulado, Resumen final o cabeceras como apuntes.',
+      '- Si aparece una columna explícita de cálculo (por ejemplo "+0h 45m", "+1h 15m", "-1h 00m"), usa exactamente ese valor convertido a minutos enteros ("+0h 45m" -> 45, "+1h 15m" -> 75, "-1h 00m" -> entryType: "used", minutes: 60), sin redondear ni reinterpretar.',
+      '- Si el documento muestra un Total Acumulado, añade una nota en warnings (por ejemplo: "Total indicado en el documento: 17h 45m") para que la usuaria pueda cotejarlo en la revisión.',
+      '- Convierte siempre la duración a minutos enteros positivos (1..1440), añade un resumen breve en notes si aporta contexto, y añade advertencias si algún dato no se lee con claridad.',
     ].join('\n');
   }
 

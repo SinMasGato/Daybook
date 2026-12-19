@@ -50,7 +50,9 @@ export function OvertimeLedger({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [deletedBackup, setDeletedBackup] = useState<OvertimeRow | null>(null);
+  const [deletedBackup, setDeletedBackup] = useState<OvertimeRow[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deletingBulk, setDeletingBulk] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -184,10 +186,11 @@ export function OvertimeLedger({
         return;
       }
 
+      setSelectedIds((prev) => prev.filter((id) => id !== entry.id));
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-      setDeletedBackup(entry);
+      setDeletedBackup([entry]);
       undoTimerRef.current = setTimeout(() => {
-        setDeletedBackup(null);
+        setDeletedBackup([]);
       }, UNDO_TIMEOUT_MS);
 
       router.refresh();
@@ -196,29 +199,79 @@ export function OvertimeLedger({
     }
   }
 
+  async function handleBulkDelete() {
+    if (selectedIds.length === 0) return;
+    setDeletingBulk(true);
+    try {
+      const backup = entries.filter((entry) => selectedIds.includes(entry.id));
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('overtime_entries')
+        .delete()
+        .eq('user_id', userId)
+        .in('id', selectedIds);
+
+      if (error) {
+        setFormError('No se pudieron borrar los registros seleccionados.');
+        return;
+      }
+
+      setSelectedIds([]);
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      setDeletedBackup(backup);
+      undoTimerRef.current = setTimeout(() => {
+        setDeletedBackup([]);
+      }, UNDO_TIMEOUT_MS);
+
+      router.refresh();
+    } catch {
+      setFormError('Error de conexión al borrar los registros seleccionados.');
+    } finally {
+      setDeletingBulk(false);
+    }
+  }
+
   async function handleUndoDelete() {
-    if (!deletedBackup) return;
+    if (deletedBackup.length === 0) return;
     setRestoring(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.from('overtime_entries').insert({
-        id: deletedBackup.id,
-        user_id: userId,
-        event_id: deletedBackup.event_id,
-        entry_date: deletedBackup.entry_date,
-        entry_type: deletedBackup.entry_type,
-        minutes: deletedBackup.minutes,
-        notes: deletedBackup.notes,
-      });
+      const { error } = await supabase.from('overtime_entries').insert(
+        deletedBackup.map((entry) => ({
+          id: entry.id,
+          user_id: userId,
+          event_id: entry.event_id,
+          entry_date: entry.entry_date,
+          entry_type: entry.entry_type,
+          minutes: entry.minutes,
+          notes: entry.notes,
+        })),
+      );
 
       if (!error) {
         if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-        setDeletedBackup(null);
+        setDeletedBackup([]);
         router.refresh();
       }
     } finally {
       setRestoring(false);
     }
+  }
+
+  const allSelected = entries.length > 0 && selectedIds.length === entries.length;
+
+  function toggleSelectAll() {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(entries.map((entry) => entry.id));
+    }
+  }
+
+  function toggleSelectOne(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
   }
 
   return (
@@ -277,12 +330,16 @@ export function OvertimeLedger({
       </div>
 
       {/* Banner de deshacer borrado */}
-      {deletedBackup ? (
+      {deletedBackup.length > 0 ? (
         <div
           role="status"
           className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-xs"
         >
-          <span>Registro eliminado ({formatMinutesToHoursMinutes(deletedBackup.minutes)}).</span>
+          <span>
+            {deletedBackup.length === 1
+              ? `Registro eliminado (${formatMinutesToHoursMinutes(deletedBackup[0].minutes)}).`
+              : `${deletedBackup.length} registros eliminados.`}
+          </span>
           <button
             type="button"
             onClick={handleUndoDelete}
@@ -462,7 +519,38 @@ export function OvertimeLedger({
 
       {/* Historial */}
       <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-stone-700">Historial</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <h2 className="text-sm font-semibold text-stone-700">Historial</h2>
+            {entries.length > 0 ? (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-stone-600">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  className="h-4 w-4 rounded border-stone-300 text-[#2D6A4F]"
+                />
+                Seleccionar todo
+              </label>
+            ) : null}
+          </div>
+
+          {selectedIds.length > 0 ? (
+            <button
+              type="button"
+              onClick={handleBulkDelete}
+              disabled={deletingBulk}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
+            >
+              {deletingBulk ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              Eliminar seleccionados ({selectedIds.length})
+            </button>
+          ) : null}
+        </div>
         {entries.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
             <Clock className="mb-2 h-8 w-8 text-slate-300" />
@@ -476,28 +564,42 @@ export function OvertimeLedger({
             {entries.map((entry) => {
               const isEarned = entry.entry_type === 'earned';
               const linkedEvent = entry.event_id ? workEventMap.get(entry.event_id) : null;
+              const isSelected = selectedIds.includes(entry.id);
 
               return (
                 <li
                   key={entry.id}
-                  className="flex items-center justify-between gap-3 rounded-3xl border border-stone-200/80 bg-white/95 px-4 py-3 shadow-xs"
+                  className={`flex items-center justify-between gap-3 rounded-3xl border px-4 py-3 shadow-xs transition ${
+                    isSelected
+                      ? 'border-emerald-300 bg-emerald-50/40'
+                      : 'border-stone-200/80 bg-white/95'
+                  }`}
                 >
-                  <div className="min-w-0">
-                    <p
-                      className={`text-sm font-bold ${
-                        isEarned ? 'text-emerald-700' : 'text-rose-700'
-                      }`}
-                    >
-                      {isEarned ? '+' : '-'}
-                      {formatMinutesToHoursMinutes(entry.minutes)}
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      {entry.entry_date}
-                      {linkedEvent ? ` · ${linkedEvent.title}` : ''}
-                    </p>
-                    {entry.notes ? (
-                      <p className="mt-0.5 truncate text-xs text-stone-500">{entry.notes}</p>
-                    ) : null}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelectOne(entry.id)}
+                      aria-label={`Seleccionar registro ${entry.entry_date}`}
+                      className="h-4 w-4 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
+                    />
+                    <div className="min-w-0">
+                      <p
+                        className={`text-sm font-bold ${
+                          isEarned ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        {isEarned ? '+' : '-'}
+                        {formatMinutesToHoursMinutes(entry.minutes)}
+                      </p>
+                      <p className="text-xs text-stone-500">
+                        {entry.entry_date}
+                        {linkedEvent ? ` · ${linkedEvent.title}` : ''}
+                      </p>
+                      {entry.notes ? (
+                        <p className="mt-0.5 truncate text-xs text-stone-500">{entry.notes}</p>
+                      ) : null}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-1">
