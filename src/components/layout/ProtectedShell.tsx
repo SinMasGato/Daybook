@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
+import { PuppyIcon } from '@/components/icons/FriendlyIcons';
 import type { Database } from '@/types/database';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
@@ -59,7 +60,8 @@ export function ProtectedShell({
       <header className="sticky top-0 z-20 border-b border-stone-200/80 bg-[#FAF8F5]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <Link href="/" className="text-base font-bold tracking-tight text-stone-800">
+            <Link href="/" className="inline-flex items-center gap-1.5 text-base font-bold tracking-tight text-stone-800">
+              <PuppyIcon className="h-6 w-6 shrink-0" />
               Guerreando mi amor
             </Link>
             <p className="truncate text-xs text-stone-500">{userEmail}</p>

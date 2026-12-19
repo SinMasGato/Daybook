@@ -1,7 +1,13 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { CalendarDays, Clock, Pill, Plus, Sparkles } from 'lucide-react';
+import { CalendarDays, Clock, Heart, Pill, Plus, Sparkles } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { getDailyLoveMessage } from '@/lib/daily-love';
+import {
+  BoxingGloveIcon,
+  ChefKnifeIcon,
+  PuppyIcon,
+} from '@/components/icons/FriendlyIcons';
 import {
   formatMinutesToHoursMinutes,
   formatTimeInZone,
@@ -37,6 +43,7 @@ export default async function TodayPage() {
   const localNow = getLocalDateParts(new Date(), timeZone);
   const todayStr = localNow.dateStr;
   const greeting = getGreeting(localNow.timeStr);
+  const dailyLoveMessage = getDailyLoveMessage(todayStr);
 
   // Ventana amplia UTC para cubrir cualquier offset horario del día local.
   const [y, m, d] = todayStr.split('-').map(Number);
@@ -47,7 +54,7 @@ export default async function TodayPage() {
     await Promise.all([
       supabase
         .from('calendars')
-        .select('id, name, color')
+        .select('id, name, color, category')
         .eq('user_id', user.id),
       supabase
         .from('events')
@@ -72,9 +79,9 @@ export default async function TodayPage() {
         .eq('user_id', user.id),
     ]);
 
-  const calendarMap = new Map<string, { name: string; color: string }>();
+  const calendarMap = new Map<string, { name: string; color: string; category: string }>();
   for (const cal of calendarsResult.data ?? []) {
-    calendarMap.set(cal.id, { name: cal.name, color: cal.color });
+    calendarMap.set(cal.id, { name: cal.name, color: cal.color, category: cal.category });
   }
 
   const todayEvents = (eventsResult.data ?? []).filter(
@@ -114,13 +121,25 @@ export default async function TodayPage() {
 
   return (
     <section className="space-y-5">
-      <div className="space-y-1 px-1">
-        <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#2D6A4F]">
-          <Sparkles className="h-3.5 w-3.5" />
-          {todayStr}
-        </p>
-        <h1 className="text-2xl font-bold tracking-tight text-stone-800">{greeting}</h1>
-        <p className="text-sm text-stone-500">Todo organizado, un paso a la vez.</p>
+      <div className="rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)]">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50/90 ring-1 ring-amber-200/60">
+            <PuppyIcon className="h-9 w-9" />
+          </div>
+          <div className="min-w-0">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#2D6A4F]">
+              <Sparkles className="h-3.5 w-3.5" />
+              {todayStr}
+            </p>
+            <h1 className="text-2xl font-bold tracking-tight text-stone-800">{greeting}</h1>
+            <p className="text-xs text-stone-500">Todo organizado, un paso a la vez.</p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-100 bg-rose-50/60 px-3.5 py-3">
+          <Heart className="mt-0.5 h-4 w-4 shrink-0 fill-rose-400 text-rose-400" />
+          <p className="text-sm leading-relaxed text-stone-700">{dailyLoveMessage}</p>
+        </div>
       </div>
 
       {/* 1. Agenda de hoy */}
@@ -160,6 +179,11 @@ export default async function TodayPage() {
                     className="h-3 w-3 shrink-0 rounded-full"
                     style={{ backgroundColor: cal?.color ?? '#2D6A4F' }}
                   />
+                  {cal?.category === 'work' ? (
+                    <ChefKnifeIcon className="h-5 w-5 shrink-0" />
+                  ) : cal?.category === 'boxing' ? (
+                    <BoxingGloveIcon className="h-5 w-5 shrink-0" />
+                  ) : null}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-stone-800">{ev.title}</p>
                     <p className="text-xs text-stone-500">

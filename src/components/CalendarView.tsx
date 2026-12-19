@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
 import { addDaysToIsoDate, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { eventFormSchema } from '@/lib/validation/calendar';
+import { BoxingGloveIcon, ChefKnifeIcon } from '@/components/icons/FriendlyIcons';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 type EventRow = Database['public']['Tables']['events']['Row'];
@@ -392,6 +393,11 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
                   style={{ backgroundColor: cal.color }}
                 />
+                {cal.category === 'work' ? (
+                  <ChefKnifeIcon className="h-4 w-4 shrink-0" />
+                ) : cal.category === 'boxing' ? (
+                  <BoxingGloveIcon className="h-4 w-4 shrink-0" />
+                ) : null}
                 {cal.name}
               </button>
             );
