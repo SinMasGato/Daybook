@@ -311,20 +311,22 @@ export function MedsChecklist({
   }
 
   const completedCount = dailySlots.filter((s) => slotStates.get(s.key)?.taken).length;
+  const pendingSlots = dailySlots.filter((s) => !slotStates.get(s.key)?.taken);
+  const takenSlots = dailySlots.filter((s) => slotStates.get(s.key)?.taken);
 
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-stone-800">Medicinas</h1>
-          <p className="text-xs text-stone-500">
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Medicinas</h1>
+          <p className="text-xs tabular-nums text-[#6B7280]">
             Hoy ({logDate}): {completedCount}/{dailySlots.length} tomas completadas
           </p>
         </div>
         <button
           type="button"
           onClick={openNewMedModal}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800"
+          className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" />
           Añadir medicina
@@ -345,13 +347,13 @@ export function MedsChecklist({
           role="status"
           className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-xs"
         >
-          <span>
+          <span className="tabular-nums">
             {undoAction.medicationName} ({undoAction.scheduledTime}) actualizado.
           </span>
           <button
             type="button"
             onClick={handleUndo}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-900 px-3 text-xs font-semibold text-white hover:bg-amber-800"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-900 px-3 text-xs font-semibold text-white transition active:scale-[0.98] hover:bg-amber-800"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Deshacer
@@ -359,82 +361,137 @@ export function MedsChecklist({
         </div>
       ) : null}
 
-      {/* Checklist diario */}
-      <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-stone-700">Tomas de hoy</h2>
+      {/* Tomas pendientes de hoy */}
+      <div className="space-y-2.5">
+        <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+          Tomas pendientes de hoy ({pendingSlots.length})
+        </h2>
         {dailySlots.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-8 text-center">
-            <Pill className="mb-2 h-8 w-8 text-slate-300" />
-            <p className="text-sm font-medium text-stone-700">Sin tomas programadas hoy</p>
-            <p className="mt-1 text-xs text-stone-500">Añade un medicamento activo para empezar.</p>
+            <Pill className="mb-2 h-8 w-8 text-stone-300" />
+            <p className="text-sm font-medium text-[#1C1917]">Sin tomas programadas hoy</p>
+            <p className="mt-1 text-xs text-[#6B7280]">Añade un medicamento activo para empezar.</p>
+          </div>
+        ) : pendingSlots.length === 0 ? (
+          <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-4 text-sm font-medium text-emerald-800">
+            ¡Todo listo por hoy! No te quedan tomas pendientes.
           </div>
         ) : (
+          <ul className="space-y-2.5">
+            {pendingSlots.map(({ key, medication, scheduledTime }) => (
+              <li
+                key={key}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-stone-900/[0.06] bg-white px-4 py-3.5 shadow-sm"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <Circle className="h-6 w-6 shrink-0 text-stone-300" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[#1C1917]">
+                      {medication.name}
+                      {medication.dosage ? (
+                        <span className="font-normal text-[#6B7280]"> · {medication.dosage}</span>
+                      ) : null}
+                    </p>
+                    <p className="mt-0.5 text-xs tabular-nums text-[#6B7280]">
+                      Programada: {scheduledTime}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleSlot(medication, scheduledTime)}
+                  className="inline-flex min-h-11 shrink-0 select-none items-center justify-center rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
+                >
+                  Tomar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Tomas ya completadas */}
+      {takenSlots.length > 0 ? (
+        <div className="space-y-2">
+          <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            Ya tomadas ({takenSlots.length})
+          </h2>
           <ul className="space-y-2">
-            {dailySlots.map(({ key, medication, scheduledTime }) => {
-              const state = slotStates.get(key) ?? { taken: false, takenAt: null };
+            {takenSlots.map(({ key, medication, scheduledTime }) => {
+              const state = slotStates.get(key) ?? { taken: true, takenAt: null };
               return (
-                <li key={key}>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleSlot(medication, scheduledTime)}
-                    className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${
-                      state.taken
-                        ? 'border-emerald-200 bg-emerald-50'
-                        : 'border-stone-200/80 bg-white hover:border-stone-300'
-                    }`}
-                  >
-                    {state.taken ? (
-                      <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
-                    ) : (
-                      <Circle className="h-6 w-6 shrink-0 text-slate-300" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-semibold ${
-                          state.taken ? 'text-emerald-900 line-through' : 'text-stone-800'
-                        }`}
-                      >
+                <li
+                  key={key}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200/70 bg-emerald-50/50 px-4 py-3"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-emerald-900 line-through">
                         {medication.name}
                         {medication.dosage ? ` · ${medication.dosage}` : ''}
                       </p>
-                      <p className="text-xs text-stone-500">
-                        Programada: {scheduledTime}
-                        {state.taken && state.takenAt
+                      <p className="text-xs tabular-nums text-emerald-700/80">
+                        {scheduledTime}
+                        {state.takenAt
                           ? ` · Tomada a las ${formatTimeInZone(state.takenAt, timeZone)}`
                           : ''}
                       </p>
                     </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSlot(medication, scheduledTime)}
+                    className="inline-flex min-h-10 shrink-0 select-none items-center gap-1 rounded-xl border border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-800 transition-all duration-150 hover:bg-emerald-50 active:scale-[0.98]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Deshacer
                   </button>
                 </li>
               );
             })}
           </ul>
-        )}
-      </div>
+        </div>
+      ) : null}
 
       {/* Catálogo de medicamentos */}
       <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-stone-700">Catálogo</h2>
+        <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+          Catálogo
+        </h2>
         {medications.length === 0 ? (
-          <p className="text-xs text-stone-500">No has añadido medicamentos todavía.</p>
+          <p className="px-1 text-xs text-[#6B7280]">No has añadido medicamentos todavía.</p>
         ) : (
           <ul className="space-y-2">
             {medications.map((med) => (
               <li
                 key={med.id}
-                className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-xs ${
-                  med.active ? 'border-stone-200/80 bg-white' : 'border-stone-200/80 bg-stone-100 opacity-75'
+                className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 shadow-sm ${
+                  med.active
+                    ? 'border-stone-900/[0.06] bg-white'
+                    : 'border-stone-200/80 bg-stone-100/80 opacity-75'
                 }`}
               >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-stone-800">
+                <div className="min-w-0 space-y-1.5">
+                  <p className="truncate text-sm font-semibold text-[#1C1917]">
                     {med.name}
-                    {!med.active ? ' (Pausada)' : ''}
+                    {!med.active ? (
+                      <span className="ml-1.5 text-xs font-normal text-[#6B7280]">(Pausada)</span>
+                    ) : null}
                   </p>
-                  <p className="text-xs text-stone-500">
-                    {med.dosage ? `${med.dosage} · ` : ''}
-                    {med.schedule_times.join(', ')}
-                  </p>
+                  {med.dosage ? (
+                    <p className="text-xs text-[#6B7280]">{med.dosage}</p>
+                  ) : null}
+                  <div className="flex flex-wrap gap-1.5">
+                    {med.schedule_times.map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-700"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -442,7 +499,7 @@ export function MedsChecklist({
                     type="button"
                     onClick={() => handleToggleActive(med)}
                     aria-label={med.active ? 'Pausar medicamento' : 'Reactivar medicamento'}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-stone-100 hover:text-[#1C1917]"
                   >
                     {med.active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                   </button>
@@ -450,7 +507,7 @@ export function MedsChecklist({
                     type="button"
                     onClick={() => openEditMedModal(med)}
                     aria-label="Editar medicamento"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-stone-100 hover:text-[#1C1917]"
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -458,7 +515,7 @@ export function MedsChecklist({
                     type="button"
                     onClick={() => handleDeleteMed(med)}
                     aria-label="Eliminar medicamento"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-red-50 hover:text-red-600"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-red-50 hover:text-red-600"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -469,24 +526,25 @@ export function MedsChecklist({
         )}
       </div>
 
-      {/* Modal crear / editar medicamento */}
+      {/* Modal crear / editar medicamento (Bottom Sheet en móvil) */}
       {modalOpen ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="med-modal-title"
-          className="fixed inset-0 z-30 flex items-end justify-center bg-[#2D6A4F]/40 p-4 sm:items-center"
+          className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/40 backdrop-blur-xs sm:items-center sm:p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl sm:pb-5">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
             <div className="mb-4 flex items-center justify-between">
-              <h2 id="med-modal-title" className="text-base font-bold text-stone-800">
+              <h2 id="med-modal-title" className="text-base font-bold text-[#1C1917]">
                 {editingMed ? 'Editar medicina' : 'Nueva medicina'}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Cerrar"
-                className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-[#1C1917]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -505,7 +563,7 @@ export function MedsChecklist({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ej. Vitamina D"
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                 />
               </div>
 
@@ -520,7 +578,7 @@ export function MedsChecklist({
                   value={dosage}
                   onChange={(e) => setDosage(e.target.value)}
                   placeholder="Ej. 1 cápsula / 500 mg"
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                 />
               </div>
 
@@ -532,14 +590,14 @@ export function MedsChecklist({
                   {times.map((t) => (
                     <span
                       key={t}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F] px-2.5 py-1 text-xs font-semibold text-white"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F] px-3 py-1 text-xs font-semibold tabular-nums text-white"
                     >
                       {t}
                       <button
                         type="button"
                         onClick={() => removeTimeSlot(t)}
                         aria-label={`Quitar hora ${t}`}
-                        className="rounded-full hover:text-rose-300"
+                        className="rounded-full hover:text-rose-200"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -551,12 +609,12 @@ export function MedsChecklist({
                     type="time"
                     value={newTimeInput}
                     onChange={(e) => setNewTimeInput(e.target.value)}
-                    className="min-h-11 flex-1 rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                    className="min-h-11 flex-1 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                   />
                   <button
                     type="button"
                     onClick={addTimeSlot}
-                    className="min-h-11 rounded-xl border border-stone-300 bg-[#FAF8F5] px-3.5 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+                    className="min-h-11 rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 text-sm font-semibold text-[#1C1917] transition active:scale-[0.98] hover:bg-stone-100"
                   >
                     Añadir
                   </button>
@@ -574,16 +632,16 @@ export function MedsChecklist({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Con comida, en ayunas..."
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-sm text-stone-700">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-[#1C1917]">
                 <input
                   type="checkbox"
                   checked={active}
                   onChange={(e) => setActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-stone-300"
+                  className="h-5 w-5 rounded border-stone-300 text-[#2D6A4F]"
                 />
                 Activa (mostrar en el checklist diario)
               </label>
@@ -600,7 +658,7 @@ export function MedsChecklist({
               <button
                 type="submit"
                 disabled={saving}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
               >
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {editingMed ? 'Guardar cambios' : 'Crear medicina'}

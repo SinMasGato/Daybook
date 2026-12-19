@@ -324,64 +324,80 @@ export function OvertimeLedger({
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-stone-800">Horas Extras</h1>
-          <p className="text-xs text-stone-500">Control de bolsa ganada y disfrutada</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Horas Extras</h1>
+          <p className="text-xs text-[#6B7280]">Control de bolsa ganada y disfrutada</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {entries.length > 0 ? (
             <button
               type="button"
               onClick={handleCopyMonthSummary}
-              className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-[#2D6A4F] shadow-xs transition hover:bg-emerald-100"
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-[#2D6A4F] shadow-xs transition-all duration-150 hover:bg-emerald-100 active:scale-[0.98]"
             >
               {copiedSummary ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copiedSummary ? '¡Copiado para WhatsApp!' : 'Copiar resumen del mes'}
+              {copiedSummary ? '¡Copiado para WhatsApp!' : 'Copiar resumen'}
             </button>
           ) : null}
           <button
             type="button"
             onClick={() => setImportOpen(true)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-stone-700 shadow-xs transition hover:bg-emerald-50 hover:text-[#2D6A4F]"
+            className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-stone-900/[0.08] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1C1917] shadow-xs transition-all duration-150 hover:bg-stone-50 active:scale-[0.98]"
           >
             <Upload className="h-4 w-4" />
-            Importar desde captura o foto
-          </button>
-          <button
-            type="button"
-            onClick={() => openNewForm('earned')}
-            className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-800"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo apunte
+            Importar
           </button>
         </div>
       </div>
 
-      {/* Tarjeta de saldo neto */}
-      <div className="rounded-2xl border border-stone-200/80 bg-[#2D6A4F] p-5 text-white shadow-sm">
-        <p className="text-xs font-medium tracking-wide text-slate-300 uppercase">Saldo neto</p>
+      {/* Tarjeta de saldo neto estilo Apple Card / Wallet */}
+      <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#2D6A4F] via-[#265942] to-[#1B4332] p-6 text-white shadow-md">
+        <p className="text-xs font-semibold tracking-wider text-emerald-100/80 uppercase">
+          Saldo neto
+        </p>
         <p
-          className={`mt-1 text-3xl font-bold ${
-            totals.net < 0 ? 'text-rose-300' : 'text-emerald-300'
+          className={`mt-1.5 text-4xl font-bold tracking-tight tabular-nums ${
+            totals.net < 0 ? 'text-rose-200' : 'text-white'
           }`}
         >
           {totals.net > 0 ? '+' : ''}
           {formatMinutesToHoursMinutes(totals.net)}
         </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/15 pt-3">
-          <div>
-            <p className="text-[11px] text-stone-400 uppercase">Ganadas</p>
-            <p className="text-base font-semibold text-emerald-300">
+        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
+          <div className="rounded-2xl bg-white/10 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium tracking-wider text-emerald-100/80 uppercase">
+              + Ganadas
+            </p>
+            <p className="mt-0.5 text-base font-semibold tabular-nums text-emerald-200">
               +{formatMinutesToHoursMinutes(totals.earned)}
             </p>
           </div>
-          <div>
-            <p className="text-[11px] text-stone-400 uppercase">Disfrutadas</p>
-            <p className="text-base font-semibold text-rose-300">
+          <div className="rounded-2xl bg-white/10 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium tracking-wider text-emerald-100/80 uppercase">
+              - Disfrutadas
+            </p>
+            <p className="mt-0.5 text-base font-semibold tabular-nums text-amber-200">
               -{formatMinutesToHoursMinutes(totals.used)}
             </p>
           </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => openNewForm('earned')}
+            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-2xl bg-white px-4 py-2.5 text-sm font-semibold text-[#1B4332] shadow-xs transition-all duration-150 hover:bg-emerald-50 active:scale-[0.98]"
+          >
+            <Plus className="h-4 w-4" />
+            Añadir extras
+          </button>
+          <button
+            type="button"
+            onClick={() => openNewForm('used')}
+            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-2xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-white/20 active:scale-[0.98]"
+          >
+            Usar horas libres
+          </button>
         </div>
       </div>
 
@@ -391,7 +407,7 @@ export function OvertimeLedger({
           role="status"
           className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-xs"
         >
-          <span>
+          <span className="tabular-nums">
             {deletedBackup.length === 1
               ? `Registro eliminado (${formatMinutesToHoursMinutes(deletedBackup[0].minutes)}).`
               : `${deletedBackup.length} registros eliminados.`}
@@ -400,7 +416,7 @@ export function OvertimeLedger({
             type="button"
             onClick={handleUndoDelete}
             disabled={restoring}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-900 px-3 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-900 px-3 text-xs font-semibold text-white transition active:scale-[0.98] hover:bg-amber-800 disabled:opacity-50"
           >
             {restoring ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
             Deshacer
@@ -410,9 +426,9 @@ export function OvertimeLedger({
 
       {/* Formulario rápido */}
       {formOpen ? (
-        <div className="rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-xs">
+        <div className="rounded-3xl border border-stone-900/[0.06] bg-white p-5 shadow-md">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-bold text-stone-800">
+            <h2 className="text-base font-bold text-[#1C1917]">
               {editingEntry ? 'Editar registro' : 'Registrar horas extras'}
             </h2>
             <button
@@ -422,7 +438,7 @@ export function OvertimeLedger({
                 setEditingEntry(null);
               }}
               aria-label="Cerrar formulario"
-              className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-[#1C1917]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -433,10 +449,10 @@ export function OvertimeLedger({
               <button
                 type="button"
                 onClick={() => setEntryType('earned')}
-                className={`min-h-11 rounded-xl border text-sm font-semibold transition ${
+                className={`min-h-11 rounded-2xl border text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
                   entryType === 'earned'
                     ? 'border-emerald-600 bg-emerald-600 text-white'
-                    : 'border-stone-300 bg-white text-stone-700'
+                    : 'border-stone-200 bg-[#FAF8F5] text-stone-700'
                 }`}
               >
                 Ganadas (+)
@@ -444,10 +460,10 @@ export function OvertimeLedger({
               <button
                 type="button"
                 onClick={() => setEntryType('used')}
-                className={`min-h-11 rounded-xl border text-sm font-semibold transition ${
+                className={`min-h-11 rounded-2xl border text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
                   entryType === 'used'
-                    ? 'border-rose-600 bg-rose-600 text-white'
-                    : 'border-stone-300 bg-white text-stone-700'
+                    ? 'border-amber-600 bg-amber-600 text-white'
+                    : 'border-stone-200 bg-[#FAF8F5] text-stone-700'
                 }`}
               >
                 Disfrutadas (-)
@@ -464,7 +480,7 @@ export function OvertimeLedger({
                   key={preset.minutes}
                   type="button"
                   onClick={() => applyQuickMinutes(preset.minutes)}
-                  className="min-h-9 rounded-full border border-stone-300 bg-[#FAF8F5] px-3 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                  className="min-h-10 rounded-full border border-stone-200 bg-[#FAF8F5] px-3.5 text-xs font-semibold tabular-nums text-stone-700 transition active:scale-[0.98] hover:bg-stone-100"
                 >
                   {preset.label}
                 </button>
@@ -482,7 +498,7 @@ export function OvertimeLedger({
                   required
                   value={entryDate}
                   onChange={(e) => setEntryDate(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-2.5 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 />
               </div>
               <div>
@@ -496,7 +512,7 @@ export function OvertimeLedger({
                   max={24}
                   value={hoursInput}
                   onChange={(e) => setHoursInput(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-2.5 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 />
               </div>
               <div>
@@ -510,7 +526,7 @@ export function OvertimeLedger({
                   max={59}
                   value={minutesInput}
                   onChange={(e) => setMinutesInput(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-2.5 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 />
               </div>
             </div>
@@ -524,7 +540,7 @@ export function OvertimeLedger({
                   id="ot-event"
                   value={eventId}
                   onChange={(e) => setEventId(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 >
                   <option value="">Sin turno asociado</option>
                   {workEvents.map((ev) => (
@@ -548,7 +564,7 @@ export function OvertimeLedger({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Motivo o detalle..."
-                className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F]"
+                className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
               />
             </div>
 
@@ -564,7 +580,7 @@ export function OvertimeLedger({
             <button
               type="submit"
               disabled={saving}
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {editingEntry ? 'Guardar cambios' : 'Guardar registro'}
@@ -574,12 +590,14 @@ export function OvertimeLedger({
       ) : null}
 
       {/* Historial */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-3">
-            <h2 className="text-sm font-semibold text-stone-700">Historial</h2>
+            <h2 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+              Historial
+            </h2>
             {entries.length > 0 ? (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-stone-600">
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-[#6B7280]">
                 <input
                   type="checkbox"
                   checked={allSelected}
@@ -596,7 +614,7 @@ export function OvertimeLedger({
               type="button"
               onClick={handleBulkDelete}
               disabled={deletingBulk}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white shadow-xs transition active:scale-[0.98] hover:bg-rose-700 disabled:opacity-50"
             >
               {deletingBulk ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -609,10 +627,10 @@ export function OvertimeLedger({
         </div>
         {entries.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
-            <Clock className="mb-2 h-8 w-8 text-slate-300" />
-            <p className="text-sm font-medium text-stone-700">Sin movimientos todavía</p>
-            <p className="mt-1 text-xs text-stone-500">
-              Usa &ldquo;Nuevo apunte&rdquo; para añadir tus primeras horas extras.
+            <Clock className="mb-2 h-8 w-8 text-stone-300" />
+            <p className="text-sm font-medium text-[#1C1917]">Sin movimientos todavía</p>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Usa &ldquo;Añadir extras&rdquo; para apuntar tus primeras horas.
             </p>
           </div>
         ) : (
@@ -625,45 +643,49 @@ export function OvertimeLedger({
               return (
                 <li
                   key={entry.id}
-                  className={`flex items-center justify-between gap-3 rounded-3xl border px-4 py-3 shadow-xs transition ${
+                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-3 shadow-sm transition ${
                     isSelected
                       ? 'border-emerald-300 bg-emerald-50/40'
-                      : 'border-stone-200/80 bg-white/95'
+                      : 'border-stone-900/[0.06] bg-white'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleSelectOne(entry.id)}
-                      aria-label={`Seleccionar registro ${entry.entry_date}`}
-                      className="h-4 w-4 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
-                    />
-                    <div className="min-w-0">
-                      <p
-                        className={`text-sm font-bold ${
-                          isEarned ? 'text-emerald-700' : 'text-rose-700'
+                  <div className="flex min-w-0 items-center gap-2">
+                    <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(entry.id)}
+                        aria-label={`Seleccionar registro ${entry.entry_date}`}
+                        className="h-4 w-4 rounded border-stone-300 text-[#2D6A4F]"
+                      />
+                    </label>
+                    <div className="min-w-0 space-y-0.5">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                          isEarned
+                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
+                            : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70'
                         }`}
                       >
                         {isEarned ? '+' : '-'}
                         {formatMinutesToHoursMinutes(entry.minutes)}
-                      </p>
-                      <p className="text-xs text-stone-500">
+                      </span>
+                      <p className="text-xs tabular-nums text-[#6B7280]">
                         {entry.entry_date}
                         {linkedEvent ? ` · ${linkedEvent.title}` : ''}
                       </p>
                       {entry.notes ? (
-                        <p className="mt-0.5 truncate text-xs text-stone-500">{entry.notes}</p>
+                        <p className="truncate text-xs text-stone-500">{entry.notes}</p>
                       ) : null}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5">
                     <button
                       type="button"
                       onClick={() => openEditForm(entry)}
                       aria-label="Editar registro"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-stone-100 hover:text-[#1C1917]"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -671,7 +693,7 @@ export function OvertimeLedger({
                       type="button"
                       onClick={() => handleDelete(entry)}
                       aria-label="Borrar registro"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-red-50 hover:text-red-600"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-red-50 hover:text-red-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

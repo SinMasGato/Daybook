@@ -304,28 +304,28 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-stone-800">Calendario</h1>
-          <p className="text-xs text-stone-500">Zona horaria: {timeZone}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Calendario</h1>
+          <p className="text-xs text-[#6B7280]">Zona horaria: {timeZone}</p>
         </div>
         <button
           type="button"
           onClick={() => openNewEventModal()}
           disabled={calendars.length === 0}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-800 disabled:opacity-50"
+          className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
         >
           <Plus className="h-4 w-4" />
           Nuevo evento
         </button>
       </div>
 
-      {/* Selector de vista y navegación de rango */}
-      <div className="flex items-center justify-between gap-2 rounded-3xl border border-stone-200/80 bg-white/95 p-2 shadow-xs">
+      {/* Selector de vista estilo segmented control iOS y navegación de rango */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-900/[0.06] bg-white p-2 shadow-sm">
         <div className="flex rounded-xl bg-stone-100 p-1">
           <button
             type="button"
             onClick={() => setViewMode('day')}
-            className={`min-h-9 rounded-lg px-3 text-sm font-semibold transition ${
-              viewMode === 'day' ? 'bg-white text-stone-800 shadow-xs' : 'text-stone-500'
+            className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
+              viewMode === 'day' ? 'bg-white text-[#1C1917] shadow-xs' : 'text-[#6B7280]'
             }`}
           >
             Día
@@ -333,8 +333,8 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
           <button
             type="button"
             onClick={() => setViewMode('week')}
-            className={`min-h-9 rounded-lg px-3 text-sm font-semibold transition ${
-              viewMode === 'week' ? 'bg-white text-stone-800 shadow-xs' : 'text-stone-500'
+            className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
+              viewMode === 'week' ? 'bg-white text-[#1C1917] shadow-xs' : 'text-[#6B7280]'
             }`}
           >
             Semana
@@ -342,8 +342,8 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
           <button
             type="button"
             onClick={() => setViewMode('month')}
-            className={`min-h-9 rounded-lg px-3 text-sm font-semibold transition ${
-              viewMode === 'month' ? 'bg-white text-stone-800 shadow-xs' : 'text-stone-500'
+            className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
+              viewMode === 'month' ? 'bg-white text-[#1C1917] shadow-xs' : 'text-[#6B7280]'
             }`}
           >
             Mes
@@ -355,7 +355,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
             type="button"
             onClick={() => shiftRange(-1)}
             aria-label="Anterior"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-700 hover:bg-stone-100"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-700 transition hover:bg-stone-100 active:scale-[0.96]"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -365,7 +365,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
               setAnchorDate(todayStr);
               setSelectedDate(todayStr);
             }}
-            className="min-h-10 rounded-xl px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+            className="min-h-11 rounded-xl px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-[0.96]"
           >
             Hoy
           </button>
@@ -373,7 +373,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
             type="button"
             onClick={() => shiftRange(1)}
             aria-label="Siguiente"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-700 hover:bg-stone-100"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-700 transition hover:bg-stone-100 active:scale-[0.96]"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -388,14 +388,14 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
               <button
                 type="button"
                 onClick={() => setAllCalendarsVisible(true)}
-                className="min-h-9 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-[#2D6A4F] transition hover:bg-emerald-100"
+                className="min-h-10 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-semibold text-[#2D6A4F] transition active:scale-[0.98] hover:bg-emerald-100"
               >
                 Todas
               </button>
               <button
                 type="button"
                 onClick={() => setAllCalendarsVisible(false)}
-                className="min-h-9 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-600 transition hover:bg-stone-100"
+                className="min-h-10 rounded-full border border-stone-900/[0.08] bg-white px-3.5 text-xs font-semibold text-stone-600 transition active:scale-[0.98] hover:bg-stone-100"
               >
                 Ninguna
               </button>
@@ -403,16 +403,22 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
           ) : null}
           {calendars.map((cal) => {
             const active = visibleCalendarIds.has(cal.id);
+            const activeCategoryClass =
+              cal.category === 'work'
+                ? 'border-indigo-600 bg-indigo-600 text-white'
+                : cal.category === 'boxing'
+                  ? 'border-orange-600 bg-orange-600 text-white'
+                  : 'border-[#2D6A4F] bg-[#2D6A4F] text-white';
             return (
               <button
                 key={cal.id}
                 type="button"
                 onClick={() => toggleCalendar(cal.id)}
                 aria-pressed={active}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition ${
+                className={`inline-flex min-h-11 select-none items-center gap-2 rounded-full border px-4 text-sm font-medium transition-all duration-150 active:scale-[0.98] ${
                   active
-                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
-                    : 'border-stone-300 bg-white text-stone-500'
+                    ? activeCategoryClass
+                    : 'border-stone-900/[0.08] bg-white text-stone-600'
                 }`}
               >
                 <span
@@ -437,8 +443,8 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
 
       {/* Cuadrícula compacta mensual */}
       {viewMode === 'month' ? (
-        <div className="rounded-3xl border border-stone-200/80 bg-white/95 p-3 shadow-xs">
-          <h2 className="mb-3 text-center text-sm font-semibold capitalize text-stone-800">
+        <div className="rounded-3xl border border-stone-900/[0.06] bg-white p-3.5 shadow-sm">
+          <h2 className="mb-3 text-center text-sm font-semibold capitalize text-[#1C1917]">
             {monthInfo.label}
           </h2>
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-stone-500">
@@ -470,15 +476,21 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   key={dateStr}
                   type="button"
                   onClick={() => setSelectedDate(dateStr)}
-                  className={`flex min-h-14 flex-col items-center justify-start rounded-xl px-1 pt-1.5 pb-1 text-sm font-medium transition ${
+                  className={`flex min-h-14 flex-col items-center justify-start rounded-2xl px-1 pt-1.5 pb-1 text-sm font-medium tabular-nums transition ${
                     isSelected
-                      ? 'bg-[#2D6A4F] text-white'
-                      : isToday
-                        ? 'border border-[#2D6A4F] text-stone-800'
-                        : 'text-stone-700 hover:bg-stone-100'
+                      ? 'bg-[#2D6A4F] text-white shadow-xs'
+                      : 'text-[#1C1917] hover:bg-stone-100'
                   }`}
                 >
-                  <span>{Number(dateStr.slice(8, 10))}</span>
+                  <span
+                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full ${
+                      isToday && !isSelected
+                        ? 'bg-[#1C1917] text-xs font-bold text-white'
+                        : ''
+                    }`}
+                  >
+                    {Number(dateStr.slice(8, 10))}
+                  </span>
                   {visibleDots.length > 0 ? (
                     <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-0.5">
                       {visibleDots.map((cal) => (
@@ -490,7 +502,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                       ))}
                       {extraCount > 0 ? (
                         <span
-                          className={`text-[9px] leading-none font-semibold ${
+                          className={`text-[9px] leading-none font-semibold tabular-nums ${
                             isSelected ? 'text-emerald-100' : 'text-stone-500'
                           }`}
                         >
@@ -509,11 +521,11 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
       {/* Lista de eventos */}
       {viewMode === 'week' ? (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-stone-700">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
               Semana del {formatDateHeading(weekDates[0])}
             </h2>
-            <span className="text-xs text-stone-500">{displayedEvents.length} eventos</span>
+            <span className="text-xs tabular-nums text-[#6B7280]">{displayedEvents.length} eventos</span>
           </div>
 
           <div className="space-y-2.5">
@@ -524,17 +536,17 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
               return (
                 <div
                   key={dateStr}
-                  className={`rounded-3xl border p-3.5 ${
+                  className={`rounded-2xl border p-3.5 shadow-sm ${
                     isToday
-                      ? 'border-emerald-300 bg-emerald-50/30'
-                      : 'border-stone-200/80 bg-white/95'
+                      ? 'border-emerald-300 bg-emerald-50/40'
+                      : 'border-stone-900/[0.06] bg-white'
                   }`}
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold capitalize text-stone-700">
+                    <h3 className="text-xs font-bold capitalize tabular-nums text-[#1C1917]">
                       {formatDateHeading(dateStr)}
                       {isToday ? (
-                        <span className="ml-2 rounded-full bg-[#2D6A4F] px-2 py-0.5 text-[10px] font-semibold text-white">
+                        <span className="ml-2 rounded-full bg-[#1C1917] px-2 py-0.5 text-[10px] font-semibold text-white">
                           Hoy
                         </span>
                       ) : null}
@@ -543,7 +555,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                       type="button"
                       onClick={() => openNewEventModal(dateStr)}
                       aria-label={`Añadir evento el ${dateStr}`}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 transition hover:bg-emerald-50 hover:text-[#2D6A4F]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-stone-900/[0.08] bg-white text-stone-600 transition hover:bg-emerald-50 hover:text-[#2D6A4F]"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -564,14 +576,14 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                             <button
                               type="button"
                               onClick={() => openEditEventModal(event)}
-                              className="flex w-full items-stretch overflow-hidden rounded-2xl border border-stone-200/70 bg-[#FAF8F5] text-left transition hover:border-stone-300"
+                              className="flex w-full items-stretch overflow-hidden rounded-2xl border border-stone-900/[0.05] bg-[#FAF8F5] text-left transition hover:border-stone-300 active:scale-[0.99]"
                             >
                               <div className="w-1.5 shrink-0" style={{ backgroundColor: color }} />
                               <div className="min-w-0 flex-1 px-3 py-2.5">
-                                <p className="truncate text-sm font-semibold text-stone-800">
+                                <p className="truncate text-sm font-semibold text-[#1C1917]">
                                   {event.title}
                                 </p>
-                                <p className="mt-0.5 text-xs text-stone-500">
+                                <p className="mt-0.5 text-xs tabular-nums text-[#6B7280]">
                                   {startLabel} - {endLabel}
                                   {cal ? ` · ${cal.name}` : ''}
                                 </p>
@@ -589,20 +601,20 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold capitalize text-stone-700">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-xs font-semibold tracking-wider capitalize text-stone-500 uppercase">
               {viewMode === 'day'
                 ? formatFullDateHeading(selectedDate)
                 : `Eventos del ${formatDateHeading(selectedDate)}`}
             </h2>
-            <span className="text-xs text-stone-500">{displayedEvents.length} eventos</span>
+            <span className="text-xs tabular-nums text-[#6B7280]">{displayedEvents.length} eventos</span>
           </div>
 
           {displayedEvents.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
-              <CalendarDays className="mb-2 h-8 w-8 text-slate-300" />
-              <p className="text-sm font-medium text-stone-700">No hay eventos visibles</p>
-              <p className="mt-1 text-xs text-stone-500">
+              <CalendarDays className="mb-2 h-8 w-8 text-stone-300" />
+              <p className="text-sm font-medium text-[#1C1917]">No hay eventos visibles</p>
+              <p className="mt-1 text-xs text-[#6B7280]">
                 Pulsa &ldquo;Nuevo evento&rdquo; o activa un calendario arriba.
               </p>
             </div>
@@ -619,15 +631,15 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                     <button
                       type="button"
                       onClick={() => openEditEventModal(event)}
-                      className="flex w-full items-stretch overflow-hidden rounded-3xl border border-stone-200/80 bg-white/95 text-left shadow-xs transition hover:border-stone-300 hover:shadow-sm"
+                      className="flex w-full items-stretch overflow-hidden rounded-2xl border border-stone-900/[0.06] bg-white text-left shadow-sm transition hover:border-stone-300 active:scale-[0.99]"
                     >
                       <div className="w-1.5 shrink-0" style={{ backgroundColor: color }} />
                       <div className="flex flex-1 items-center justify-between gap-3 px-4 py-3.5">
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-stone-800">
+                          <p className="truncate text-sm font-semibold text-[#1C1917]">
                             {event.title}
                           </p>
-                          <p className="mt-0.5 text-xs text-stone-500">
+                          <p className="mt-0.5 text-xs tabular-nums text-[#6B7280]">
                             {startLabel} - {endLabel}
                             {cal ? ` · ${cal.name}` : ''}
                           </p>
@@ -645,24 +657,25 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
         </div>
       )}
 
-      {/* Modal crear / editar evento */}
+      {/* Modal crear / editar evento (Bottom Sheet en móvil) */}
       {modalOpen ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="event-modal-title"
-          className="fixed inset-0 z-30 flex items-end justify-center bg-[#2D6A4F]/40 p-4 sm:items-center"
+          className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/40 backdrop-blur-xs sm:items-center sm:p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl sm:pb-5">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
             <div className="mb-4 flex items-center justify-between">
-              <h2 id="event-modal-title" className="text-base font-bold text-stone-800">
+              <h2 id="event-modal-title" className="text-base font-bold text-[#1C1917]">
                 {editingEvent ? 'Editar evento' : 'Nuevo evento'}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Cerrar"
-                className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-[#1C1917]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -678,7 +691,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   value={calendarId}
                   onChange={(e) => setCalendarId(e.target.value)}
                   required
-                  className="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F] focus:ring-2 focus:ring-[#2D6A4F]/10"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                 >
                   {calendars.map((cal) => (
                     <option key={cal.id} value={cal.id}>
@@ -700,7 +713,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Ej. Turno mañana o Entreno de boxeo"
-                  className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F] focus:ring-2 focus:ring-[#2D6A4F]/10"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                 />
               </div>
 
@@ -715,7 +728,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                     required
                     value={startInput}
                     onChange={(e) => setStartInput(e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F] focus:ring-2 focus:ring-[#2D6A4F]/10"
+                    className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                   />
                 </div>
                 <div>
@@ -728,7 +741,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                     required
                     value={endInput}
                     onChange={(e) => setEndInput(e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-stone-300 px-3 text-sm text-stone-800 outline-none focus:border-[#2D6A4F] focus:ring-2 focus:ring-[#2D6A4F]/10"
+                    className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                   />
                 </div>
               </div>
@@ -744,7 +757,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Detalles adicionales..."
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-800 outline-none focus:border-[#2D6A4F] focus:ring-2 focus:ring-[#2D6A4F]/10"
+                  className="w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
                 />
               </div>
 
@@ -763,7 +776,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                     type="button"
                     onClick={handleDelete}
                     disabled={deleting || saving}
-                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-red-200 bg-red-50 px-3.5 text-sm font-semibold text-red-700 transition active:scale-[0.98] hover:bg-red-100 disabled:opacity-50"
                   >
                     {deleting ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -776,7 +789,7 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                 <button
                   type="submit"
                   disabled={saving || deleting}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  className="inline-flex min-h-11 flex-1 select-none items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
                 >
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   {editingEvent ? 'Guardar cambios' : 'Crear evento'}

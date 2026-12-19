@@ -246,184 +246,197 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-stone-800">Ajustes</h1>
-        <p className="text-sm text-stone-500">
+        <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Ajustes</h1>
+        <p className="mt-0.5 text-sm text-[#6B7280]">
           Configura tu zona horaria y los avisos de horas extras y medicación.
         </p>
       </div>
 
       {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
           {error}
         </div>
       ) : null}
 
-      <form
-        onSubmit={handleSaveSettings}
-        className="space-y-4 rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-sm"
-      >
-        <h2 className="text-base font-semibold text-stone-800">Preferencias</h2>
+      <form onSubmit={handleSaveSettings} className="space-y-2">
+        <h2 className="px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+          Preferencias
+        </h2>
 
-        <div>
-          <label htmlFor="timezone" className="mb-1 block text-sm font-medium text-stone-700">
-            Zona horaria
-          </label>
-          <input
-            id="timezone"
-            type="text"
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            placeholder="Europe/Madrid"
-            className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-800"
-          />
-        </div>
-
-        <label className="flex items-center justify-between gap-3 rounded-xl border border-stone-200/80 p-3">
-          <div>
-            <span className="block text-sm font-medium text-stone-800">
-              Recordatorio de horas extras
-            </span>
-            <span className="block text-xs text-stone-500">
-              Avisa al terminar tu turno de trabajo.
-            </span>
+        <div className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+          <div className="p-4">
+            <label htmlFor="timezone" className="mb-1.5 block text-xs font-semibold text-stone-600">
+              Zona horaria
+            </label>
+            <input
+              id="timezone"
+              type="text"
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              placeholder="Europe/Madrid"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
+            />
           </div>
-          <input
-            type="checkbox"
-            checked={overtimeEnabled}
-            onChange={(e) => setOvertimeEnabled(e.target.checked)}
-            className="h-5 w-5 rounded border-stone-300 text-stone-800"
-          />
-        </label>
 
-        <div>
-          <label htmlFor="overtime-delay" className="mb-1 block text-sm font-medium text-stone-700">
-            Retraso tras finalizar el turno (minutos)
+          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
+            <div>
+              <span className="block text-sm font-medium text-[#1C1917]">
+                Recordatorio de horas extras
+              </span>
+              <span className="block text-xs text-[#6B7280]">
+                Avisa al terminar tu turno de trabajo.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={overtimeEnabled}
+              onChange={(e) => setOvertimeEnabled(e.target.checked)}
+              className="h-5 w-5 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
+            />
           </label>
-          <input
-            id="overtime-delay"
-            type="number"
-            min={0}
-            max={240}
-            value={overtimeDelay}
-            onChange={(e) => setOvertimeDelay(Number(e.target.value))}
-            disabled={!overtimeEnabled}
-            className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-800 disabled:bg-stone-100 disabled:text-stone-400"
-          />
-        </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-            Guardar ajustes
-          </button>
-          {saveMessage ? <span className="text-sm text-emerald-700">{saveMessage}</span> : null}
+          <div className="p-4">
+            <label htmlFor="overtime-delay" className="mb-1.5 block text-xs font-semibold text-stone-600">
+              Retraso tras finalizar el turno (minutos)
+            </label>
+            <input
+              id="overtime-delay"
+              type="number"
+              min={0}
+              max={240}
+              value={overtimeDelay}
+              onChange={(e) => setOvertimeDelay(Number(e.target.value))}
+              disabled={!overtimeEnabled}
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base tabular-nums text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15 disabled:bg-stone-100 disabled:text-stone-400"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 p-4">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl bg-[#2D6A4F] px-5 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              Guardar ajustes
+            </button>
+            {saveMessage ? <span className="text-sm font-medium text-emerald-700">{saveMessage}</span> : null}
+          </div>
         </div>
       </form>
 
-      <section className="space-y-4 rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <Smartphone className="h-5 w-5 text-stone-700" />
-          <h2 className="text-base font-semibold text-stone-800">Avisos Push en iPhone</h2>
-        </div>
+      <section className="space-y-2">
+        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+          <Smartphone className="h-3.5 w-3.5" />
+          Avisos Push en iPhone
+        </h2>
 
-        {!isStandalone ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            Para recibir notificaciones en iOS: pulsa <strong>Compartir</strong> en Safari y elige{' '}
-            <strong>Añadir a pantalla de inicio</strong>.
-          </div>
-        ) : null}
-
-        {!pushSupported ? (
-          <p className="text-sm text-stone-500">
-            Este navegador no admite notificaciones Push web.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-stone-500">
-              Estado:{' '}
-              <strong className={pushActive ? 'text-emerald-700' : 'text-stone-700'}>
-                {pushActive ? 'Activados en este dispositivo' : 'Desactivados'}
-              </strong>
-            </p>
-
-            <div className="flex flex-wrap gap-2">
-              {!pushActive ? (
-                <button
-                  type="button"
-                  onClick={handleEnablePush}
-                  disabled={pushBusy}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-                >
-                  {pushBusy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Bell className="h-4 w-4" />
-                  )}
-                  Activar avisos en este iPhone
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleDisablePush}
-                  disabled={pushBusy}
-                  className="inline-flex items-center gap-2 rounded-xl border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-[#FAF8F5] disabled:opacity-50"
-                >
-                  {pushBusy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <BellOff className="h-4 w-4" />
-                  )}
-                  Desactivar avisos
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleTestPush}
-                disabled={testingPush || pushBusy || !pushActive}
-                className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-[#2D6A4F] hover:bg-emerald-100 disabled:opacity-50"
-              >
-                {testingPush ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-                Enviar aviso de prueba
-              </button>
+        <div className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+          {!isStandalone ? (
+            <div className="bg-amber-50/70 p-4 text-sm text-amber-900">
+              Para recibir notificaciones en iOS: pulsa <strong>Compartir</strong> en Safari y elige{' '}
+              <strong>Añadir a pantalla de inicio</strong>.
             </div>
+          ) : null}
 
-            {pushMessage ? <p className="text-sm text-emerald-700">{pushMessage}</p> : null}
-          </div>
-        )}
+          {!pushSupported ? (
+            <p className="p-4 text-sm text-[#6B7280]">
+              Este navegador no admite notificaciones Push web.
+            </p>
+          ) : (
+            <>
+              <div className="flex items-center justify-between p-4 text-sm">
+                <span className="font-medium text-[#1C1917]">Estado en este dispositivo</span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    pushActive
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-stone-100 text-stone-600'
+                  }`}
+                >
+                  {pushActive ? 'Activados' : 'Desactivados'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2 p-4">
+                {!pushActive ? (
+                  <button
+                    type="button"
+                    onClick={handleEnablePush}
+                    disabled={pushBusy}
+                    className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {pushBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Bell className="h-4 w-4" />
+                    )}
+                    Activar avisos en este iPhone
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDisablePush}
+                    disabled={pushBusy}
+                    className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-[#1C1917] transition-all duration-150 hover:bg-[#FAF8F5] active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {pushBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <BellOff className="h-4 w-4" />
+                    )}
+                    Desactivar avisos
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleTestPush}
+                  disabled={testingPush || pushBusy || !pushActive}
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-[#2D6A4F] transition-all duration-150 hover:bg-emerald-100 active:scale-[0.98] disabled:opacity-50"
+                >
+                  {testingPush ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  Enviar aviso de prueba
+                </button>
+              </div>
+
+              {pushMessage ? (
+                <p className="px-4 py-3 text-sm font-medium text-emerald-700">{pushMessage}</p>
+              ) : null}
+            </>
+          )}
+        </div>
       </section>
 
-      <section className="space-y-3 rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-sm">
-        <div className="flex items-center gap-2">
-          <Download className="h-5 w-5 text-stone-700" />
-          <h2 className="text-base font-semibold text-stone-800">Copia de seguridad</h2>
-        </div>
-        <p className="text-sm text-stone-500">
-          Descarga tus calendarios, eventos, horas extras y medicación en un archivo JSON.
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={handleDownloadBackup}
-            disabled={backingUp}
-            className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-[#FAF8F5] disabled:opacity-50"
-          >
-            {backingUp ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            Descargar mis datos (JSON)
-          </button>
-          {backupMessage ? <span className="text-sm text-emerald-700">{backupMessage}</span> : null}
+      <section className="space-y-2">
+        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+          <Download className="h-3.5 w-3.5" />
+          Copia de seguridad
+        </h2>
+        <div className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+          <p className="p-4 text-sm text-[#6B7280]">
+            Descarga tus calendarios, eventos, horas extras y medicación en un archivo JSON.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 p-4">
+            <button
+              type="button"
+              onClick={handleDownloadBackup}
+              disabled={backingUp}
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2 text-sm font-semibold text-[#1C1917] transition-all duration-150 hover:bg-stone-100 active:scale-[0.98] disabled:opacity-50"
+            >
+              {backingUp ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Descargar mis datos (JSON)
+            </button>
+            {backupMessage ? <span className="text-sm font-medium text-emerald-700">{backupMessage}</span> : null}
+          </div>
         </div>
       </section>
     </div>
