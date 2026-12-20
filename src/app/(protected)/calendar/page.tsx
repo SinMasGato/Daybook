@@ -18,7 +18,7 @@ export default async function CalendarPage() {
     supabase.from('user_settings').select('timezone').eq('user_id', user.id).maybeSingle(),
     supabase
       .from('calendars')
-      .select('id, user_id, name, category, color, is_visible, created_at')
+      .select('id, user_id, name, category, color, is_visible, deleted_at, created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: true }),
     supabase
@@ -29,7 +29,9 @@ export default async function CalendarPage() {
   ]);
 
   const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
-  const calendars = calendarsResult.data ?? [];
+  const allCalendars = calendarsResult.data ?? [];
+  const calendars = allCalendars.filter((c) => !c.deleted_at);
+  const trashedCalendars = allCalendars.filter((c) => Boolean(c.deleted_at));
   const events = eventsResult.data ?? [];
 
   return (
@@ -37,6 +39,7 @@ export default async function CalendarPage() {
       userId={user.id}
       timeZone={timeZone}
       calendars={calendars}
+      trashedCalendars={trashedCalendars}
       events={events}
     />
   );

@@ -163,6 +163,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      audit_logs: {
+        Row: {
+          id: string;
+          organization_id: string | null;
+          actor_id: string;
+          action: string;
+          entity_type: string;
+          entity_id: string | null;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id?: string | null;
+          actor_id: string;
+          action: string;
+          entity_type: string;
+          entity_id?: string | null;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string | null;
+          actor_id?: string;
+          action?: string;
+          entity_type?: string;
+          entity_id?: string | null;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       calendars: {
         Row: {
           id: string;
@@ -172,6 +205,7 @@ export interface Database {
           category: CalendarCategory;
           color: string;
           is_visible: boolean;
+          deleted_at?: string | null;
           created_at: string;
         };
         Insert: {
@@ -182,6 +216,7 @@ export interface Database {
           category?: CalendarCategory;
           color?: string;
           is_visible?: boolean;
+          deleted_at?: string | null;
           created_at?: string;
         };
         Update: {
@@ -192,6 +227,7 @@ export interface Database {
           category?: CalendarCategory;
           color?: string;
           is_visible?: boolean;
+          deleted_at?: string | null;
           created_at?: string;
         };
         Relationships: [];

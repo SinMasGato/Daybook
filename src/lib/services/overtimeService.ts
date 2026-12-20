@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 import type { Result } from '@/lib/types/result';
 import { formatMinutesToHoursMinutes } from '@/lib/time';
+import { recordAuditEvent } from '@/lib/services/auditService';
 
 type OvertimeEntry = Database['public']['Tables']['overtime_entries']['Row'];
 
@@ -105,6 +106,14 @@ export async function reviewOvertimeEntry(
   if (error) {
     return { ok: false, error: 'No se pudo actualizar el estado de la solicitud.' };
   }
+
+  await recordAuditEvent(supabase, {
+    actorId: reviewerId,
+    action: `overtime_${status}`,
+    entityType: 'overtime_entry',
+    entityId: entryId,
+    metadata: { status },
+  });
 
   return { ok: true, data: undefined };
 }

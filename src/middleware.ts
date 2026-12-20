@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   '/login',
   '/privacy',
   '/terms',
+  '/api/health',
   '/api/cron/reminders',
   '/manifest.webmanifest',
   '/sw.js',
@@ -36,6 +37,7 @@ export async function middleware(request: NextRequest) {
   if (
     pathname === '/privacy' ||
     pathname === '/terms' ||
+    pathname === '/api/health' ||
     pathname === '/api/cron/reminders' ||
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/icons/') ||

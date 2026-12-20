@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
 import { addDaysToIsoDate, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { eventFormSchema } from '@/lib/validation/calendar';
+import { recordAuditEvent } from '@/lib/services/auditService';
 import { BoxingGloveIcon, ChefKnifeIcon } from '@/components/icons/FriendlyIcons';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
@@ -18,6 +19,7 @@ interface CalendarViewProps {
   userId: string;
   timeZone: string;
   calendars: CalendarRow[];
+  trashedCalendars?: CalendarRow[];
   events: EventRow[];
 }
 
@@ -68,7 +70,13 @@ function localInputToIso(value: string): string {
   return parsed.toISOString();
 }
 
-export function CalendarView({ userId, timeZone, calendars, events }: CalendarViewProps) {
+export function CalendarView({
+  userId,
+  timeZone,
+  calendars,
+  trashedCalendars = [],
+  events,
+}: CalendarViewProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
 
@@ -128,6 +136,52 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
       }
     } finally {
       setSavingCalendar(false);
+    }
+  }
+
+  async function handleTrashCalendar(cal: CalendarRow) {
+    setSavingCalendar(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('calendars')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', cal.id)
+        .eq('user_id', userId);
+      if (!error) {
+        await recordAuditEvent(supabase, {
+          organizationId: cal.organization_id ?? null,
+          actorId: userId,
+          action: 'calendar_trashed',
+          entityType: 'calendar',
+          entityId: cal.id,
+          metadata: { name: cal.name },
+        });
+        setEditingCalendar(null);
+        router.refresh();
+      }
+    } finally {
+      setSavingCalendar(false);
+    }
+  }
+
+  async function handleRestoreCalendar(cal: CalendarRow) {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from('calendars')
+      .update({ deleted_at: null })
+      .eq('id', cal.id)
+      .eq('user_id', userId);
+    if (!error) {
+      await recordAuditEvent(supabase, {
+        organizationId: cal.organization_id ?? null,
+        actorId: userId,
+        action: 'calendar_restored',
+        entityType: 'calendar',
+        entityId: cal.id,
+        metadata: { name: cal.name },
+      });
+      router.refresh();
     }
   }
 
@@ -901,10 +955,12 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setEditingCalendar(null)}
-                  className="min-h-11 flex-1 rounded-2xl border border-stone-200 bg-white text-sm font-semibold text-stone-700 hover:bg-stone-50"
+                  disabled={savingCalendar}
+                  onClick={() => handleTrashCalendar(editingCalendar)}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                 >
-                  Cancelar
+                  <Trash2 className="h-4 w-4" />
+                  Mover a papelera
                 </button>
                 <button
                   type="submit"
@@ -917,6 +973,35 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
               </div>
             </form>
           </div>
+        </div>
+      ) : null}
+
+      {/* Papelera de calendarios */}
+      {trashedCalendars.length > 0 ? (
+        <div className="rounded-2xl border border-stone-200/80 bg-white/80 p-4 shadow-sm">
+          <p className="mb-2.5 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            Papelera ({trashedCalendars.length})
+          </p>
+          <ul className="divide-y divide-stone-100">
+            {trashedCalendars.map((cal) => (
+              <li key={cal.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="flex min-w-0 items-center gap-2 truncate text-stone-600">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full opacity-60"
+                    style={{ backgroundColor: cal.color }}
+                  />
+                  <span className="truncate">{cal.name}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRestoreCalendar(cal)}
+                  className="min-h-9 shrink-0 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 text-xs font-semibold text-[#2D6A4F] hover:bg-emerald-50"
+                >
+                  Restaurar
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
     </section>

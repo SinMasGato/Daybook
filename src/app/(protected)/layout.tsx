@@ -37,11 +37,12 @@ export default async function ProtectedLayout({
   ]);
 
   const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
+  const activeCalendars = (calendars ?? []).filter((c) => !c.deleted_at);
 
   return (
     <ProtectedShell
       userEmail={user.email ?? 'Usuario'}
-      calendars={calendars ?? []}
+      calendars={activeCalendars}
       timezone={settings?.timezone ?? 'Europe/Madrid'}
       showMedications={settings?.show_medications ?? true}
       organizations={organizations}
