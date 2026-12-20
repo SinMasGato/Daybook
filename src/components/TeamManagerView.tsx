@@ -240,7 +240,7 @@ export function TeamManagerView({
           </div>
           <p className="leading-relaxed">
             Para activar el panel de empresa, ejecuta el archivo{' '}
-            <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs">
+            <code className="break-all whitespace-normal rounded bg-amber-100 px-1.5 py-0.5 text-xs">
               supabase/migrations/002_organizations_and_roles.sql
             </code>{' '}
             en el SQL Editor de tu proyecto Supabase. El modo personal sigue funcionando con

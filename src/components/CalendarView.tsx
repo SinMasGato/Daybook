@@ -97,16 +97,32 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
 
   async function handleSaveCalendar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!editingCalendar || !calName.trim()) return;
+    const newName = calName.trim();
+    if (!editingCalendar || !newName) return;
+    const oldName = editingCalendar.name;
     setSavingCalendar(true);
     try {
       const supabase = createClient();
       const { error } = await supabase
         .from('calendars')
-        .update({ name: calName.trim(), color: calColor })
+        .update({ name: newName, color: calColor })
         .eq('id', editingCalendar.id)
         .eq('user_id', userId);
       if (!error) {
+        if (oldName && oldName !== newName) {
+          const matchingEvents = events.filter(
+            (ev) => ev.calendar_id === editingCalendar.id && ev.title.includes(oldName),
+          );
+          await Promise.all(
+            matchingEvents.map((ev) =>
+              supabase
+                .from('events')
+                .update({ title: ev.title.replaceAll(oldName, newName) })
+                .eq('id', ev.id)
+                .eq('user_id', userId),
+            ),
+          );
+        }
         setEditingCalendar(null);
         router.refresh();
       }

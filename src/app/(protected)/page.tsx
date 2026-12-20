@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { CalendarDays, Clock, Pill, Plus, Sparkles, Sun } from 'lucide-react';
+import { CalendarDays, Clock, Plus, Sparkles, Sun, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { getDailyFocusMessage } from '@/lib/daily-focus';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
@@ -50,34 +50,23 @@ export default async function TodayPage() {
   const windowStart = new Date(Date.UTC(y, m - 1, d - 1, 0, 0, 0)).toISOString();
   const windowEnd = new Date(Date.UTC(y, m - 1, d + 2, 0, 0, 0)).toISOString();
 
-  const [calendarsResult, eventsResult, medsResult, medLogsResult, overtimeResult] =
-    await Promise.all([
-      supabase
-        .from('calendars')
-        .select('id, name, color, category')
-        .eq('user_id', user.id),
-      supabase
-        .from('events')
-        .select('id, calendar_id, title, start_time, end_time')
-        .eq('user_id', user.id)
-        .gte('start_time', windowStart)
-        .lt('start_time', windowEnd)
-        .order('start_time', { ascending: true }),
-      supabase
-        .from('medications')
-        .select('id, name, schedule_times')
-        .eq('user_id', user.id)
-        .eq('active', true),
-      supabase
-        .from('medication_logs')
-        .select('medication_id, scheduled_time, taken')
-        .eq('user_id', user.id)
-        .eq('log_date', todayStr),
-      supabase
-        .from('overtime_entries')
-        .select('entry_type, minutes')
-        .eq('user_id', user.id),
-    ]);
+  const [calendarsResult, eventsResult, overtimeResult] = await Promise.all([
+    supabase
+      .from('calendars')
+      .select('id, name, color, category')
+      .eq('user_id', user.id),
+    supabase
+      .from('events')
+      .select('id, calendar_id, title, start_time, end_time')
+      .eq('user_id', user.id)
+      .gte('start_time', windowStart)
+      .lt('start_time', windowEnd)
+      .order('start_time', { ascending: true }),
+    supabase
+      .from('overtime_entries')
+      .select('entry_type, minutes')
+      .eq('user_id', user.id),
+  ]);
 
   const calendarMap = new Map<string, { name: string; color: string; category: string }>();
   for (const cal of calendarsResult.data ?? []) {
@@ -88,25 +77,13 @@ export default async function TodayPage() {
     (ev) => getLocalDateParts(new Date(ev.start_time), timeZone).dateStr === todayStr,
   );
 
-  const takenSet = new Set<string>();
-  for (const log of medLogsResult.data ?? []) {
-    if (log.taken) {
-      takenSet.add(`${log.medication_id}__${log.scheduled_time}`);
-    }
-  }
-
-  let totalMedSlots = 0;
-  let completedMedSlots = 0;
-  for (const med of medsResult.data ?? []) {
-    for (const scheduledTime of med.schedule_times) {
-      totalMedSlots += 1;
-      if (takenSet.has(`${med.id}__${scheduledTime}`)) {
-        completedMedSlots += 1;
-      }
-    }
-  }
-  const pendingMedSlots = totalMedSlots - completedMedSlots;
-  const medProgress = totalMedSlots > 0 ? Math.round((completedMedSlots / totalMedSlots) * 100) : 100;
+  const plannedMinutesToday = todayEvents.reduce((total, ev) => {
+    const startMs = new Date(ev.start_time).getTime();
+    const endMs = new Date(ev.end_time).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return total;
+    return total + Math.round((endMs - startMs) / 60000);
+  }, 0);
+  const peopleCountToday = new Set(todayEvents.map((ev) => ev.calendar_id)).size;
 
   const { netMinutes } = computeOvertimeSummary(overtimeResult.data ?? []);
 
@@ -192,39 +169,29 @@ export default async function TodayPage() {
         )}
       </div>
 
-      {/* 2. Medicinas de hoy */}
+      {/* 2. Cobertura de turnos hoy */}
       <Link
-        href="/meds"
+        href="/team"
         className="block rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)] transition hover:border-emerald-700/30"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F]">
-              <Pill className="h-4 w-4" />
+              <Users className="h-4 w-4" />
             </div>
-            <h2 className="text-sm font-bold text-stone-800">Medicinas de hoy</h2>
+            <h2 className="text-sm font-bold text-stone-800">Cobertura de turnos hoy</h2>
           </div>
-          <span className="text-xs font-semibold text-[#2D6A4F]">Abrir checklist</span>
+          <span className="text-xs font-semibold text-[#2D6A4F]">Ver equipo</span>
         </div>
 
-        <div className="mt-4 flex items-baseline justify-between">
-          <p className="text-lg font-bold text-stone-800">
-            {completedMedSlots}/{totalMedSlots} completadas
+        <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-lg font-bold tabular-nums text-stone-800">
+            {todayEvents.length} {todayEvents.length === 1 ? 'turno' : 'turnos'} ·{' '}
+            {formatMinutesToHoursMinutes(plannedMinutesToday)} cubiertas
           </p>
-          <p
-            className={`text-xs font-semibold ${
-              pendingMedSlots > 0 ? 'text-amber-700' : 'text-[#2D6A4F]'
-            }`}
-          >
-            {pendingMedSlots > 0 ? `${pendingMedSlots} pendientes` : 'Todo al día'}
+          <p className="text-xs font-semibold tabular-nums text-[#6B7280]">
+            {peopleCountToday} {peopleCountToday === 1 ? 'persona' : 'personas'} en agenda
           </p>
-        </div>
-
-        <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-stone-100">
-          <div
-            className="h-full rounded-full bg-[#2D6A4F] transition-all duration-500"
-            style={{ width: `${medProgress}%` }}
-          />
         </div>
       </Link>
 

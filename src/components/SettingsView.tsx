@@ -35,7 +35,6 @@ export function SettingsView({
   const [timezone, setTimezone] = useState(initialTimezone);
   const [overtimeEnabled, setOvertimeEnabled] = useState(initialOvertimeEnabled);
   const [overtimeDelay, setOvertimeDelay] = useState(initialOvertimeDelay);
-  const [showMedications, setShowMedications] = useState(initialShowMedications);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +98,7 @@ export function SettingsView({
         timezone: timezone.trim() || 'Europe/Madrid',
         overtime_reminder_enabled: overtimeEnabled,
         overtime_reminder_delay_minutes: Math.max(0, Math.min(240, Number(overtimeDelay) || 0)),
-        show_medications: showMedications,
+        show_medications: initialShowMedications,
       });
 
       if (upsertError) {
@@ -306,23 +305,6 @@ export function SettingsView({
               className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
             />
           </div>
-
-          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
-            <div>
-              <span className="block text-sm font-medium text-[#1C1917]">
-                Mostrar módulo de Medicación
-              </span>
-              <span className="block text-xs text-[#6B7280]">
-                Si lo desactivas, la barra inferior mostrará Equipo en su lugar.
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              checked={showMedications}
-              onChange={(e) => setShowMedications(e.target.checked)}
-              className="h-5 w-5 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
-            />
-          </label>
 
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
             <div>

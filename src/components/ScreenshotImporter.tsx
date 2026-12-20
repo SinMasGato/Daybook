@@ -667,7 +667,7 @@ export function ScreenshotImporter({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setMode('schedule')}
@@ -678,17 +678,6 @@ export function ScreenshotImporter({
                 }`}
               >
                 Horarios
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('medication')}
-                className={`rounded-2xl border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
-                  mode === 'medication'
-                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
-                    : 'border-stone-200 bg-white text-stone-700 hover:bg-emerald-50/60'
-                }`}
-              >
-                Medicación
               </button>
               <button
                 type="button"
