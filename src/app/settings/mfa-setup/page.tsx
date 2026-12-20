@@ -25,16 +25,16 @@ export default async function MfaSetupPage({ searchParams }: MfaSetupPageProps) 
   const rawNext = Array.isArray(params.next) ? params.next[0] ?? null : params.next ?? null;
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-[#F7F5F2] px-4 py-10">
-      <div className="w-full max-w-md space-y-4 rounded-3xl border border-stone-200/70 bg-white/95 p-6 shadow-[0_4px_24px_rgba(28,25,23,0.05)]">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-[#F4F5F7] px-4 py-10">
+      <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#DFE1E6] bg-white p-6 shadow-sm">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-3xl bg-amber-50 text-amber-700 ring-1 ring-amber-200/70">
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFAE6] text-[#974F0C] ring-1 ring-amber-200">
             <ShieldAlert className="h-7 w-7" />
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-[#1C1917]">
+          <h1 className="text-xl font-bold tracking-tight text-[#172B4D]">
             Activa tu verificación 2FA
           </h1>
-          <p className="mt-1 text-sm text-[#6B7280]">
+          <p className="mt-1 text-sm text-[#5E6C84]">
             Por seguridad del equipo, las cuentas de encargado deben vincular una app autenticadora
             antes de entrar al panel.
           </p>

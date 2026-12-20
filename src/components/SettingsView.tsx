@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, Check, ChevronRight, Download, Loader2, Send, ShieldCheck, Smartphone, Users } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Download, FileText, Loader2, Send, ShieldCheck, Smartphone, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
+import { exportFullBackupPdf } from '@/lib/export/pdfReport';
 
 interface SettingsViewProps {
   initialTimezone: string;
@@ -50,6 +51,7 @@ export function SettingsView({
   const [pushBusy, setPushBusy] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+  const [backingUpPdf, setBackingUpPdf] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
@@ -271,12 +273,56 @@ export function SettingsView({
     }
   }
 
+  async function handleDownloadBackupPdf() {
+    setBackingUpPdf(true);
+    setError(null);
+    setBackupMessage(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        setError('Sesión expirada. Vuelve a iniciar sesión.');
+        return;
+      }
+
+      const [calendars, events, overtimeEntries] = await Promise.all([
+        supabase.from('calendars').select('id, name, category, organization_id, deleted_at'),
+        supabase.from('events').select('calendar_id, title, start_time, end_time, notes').order('start_time', { ascending: false }).limit(250),
+        supabase.from('overtime_entries').select('entry_date, entry_type, minutes, status, notes').order('entry_date', { ascending: false }),
+      ]);
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const fileName = `daybook-informe-${todayStr}.pdf`;
+      const activeCalendars = (calendars.data ?? []).filter((c) => !c.deleted_at);
+
+      await exportFullBackupPdf({
+        userEmail: user.email ?? 'Usuario',
+        timeZone: timezone.trim() || 'Europe/Madrid',
+        calendars: activeCalendars,
+        events: events.data ?? [],
+        overtimeEntries: overtimeEntries.data ?? [],
+        fileName,
+      });
+
+      setBackupMessage(`Informe PDF descargado: ${fileName}`);
+    } catch {
+      setError('No se pudo generar el informe en PDF.');
+    } finally {
+      setBackingUpPdf(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Ajustes</h1>
-        <p className="mt-0.5 text-sm text-[#6B7280]">
-          Configura tu zona horaria y los avisos de horas extras y medicación.
+      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+        <p className="text-[11px] font-bold tracking-wider text-[#0052CC] uppercase">
+          Preferencias y Seguridad
+        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">Ajustes</h1>
+        <p className="mt-0.5 text-sm text-[#5E6C84]">
+          Configura tu zona horaria, verificación 2FA, avisos Push y exportación de datos.
         </p>
       </div>
 
@@ -499,29 +545,42 @@ export function SettingsView({
       </section>
 
       <section className="space-y-2">
-        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-[#5E6C84] uppercase">
           <Download className="h-3.5 w-3.5" />
-          Copia de seguridad
+          Copia de seguridad y exportación
         </h2>
-        <div className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
-          <p className="p-4 text-sm text-[#6B7280]">
-            Descarga tus calendarios, eventos, horas extras y medicación en un archivo JSON.
+        <div className="divide-y divide-[#EBECF0] rounded-xl border border-[#DFE1E6] bg-white shadow-xs">
+          <p className="p-4 text-sm text-[#5E6C84]">
+            Descarga tus calendarios, turnos y horas extras en JSON técnico o en informe PDF listo para compartir.
           </p>
-          <div className="flex flex-wrap items-center gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-2.5 p-4">
             <button
               type="button"
               onClick={handleDownloadBackup}
-              disabled={backingUp}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 py-2 text-sm font-semibold text-[#1C1917] transition-all duration-150 hover:bg-stone-100 active:scale-[0.98] disabled:opacity-50"
+              disabled={backingUp || backingUpPdf}
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#DFE1E6] bg-[#F4F5F7] px-4 py-2 text-sm font-semibold text-[#172B4D] transition hover:bg-slate-200/70 active:scale-[0.98] disabled:opacity-50"
             >
               {backingUp ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              Descargar mis datos (JSON)
+              Descargar JSON
             </button>
-            {backupMessage ? <span className="text-sm font-medium text-emerald-700">{backupMessage}</span> : null}
+            <button
+              type="button"
+              onClick={handleDownloadBackupPdf}
+              disabled={backingUp || backingUpPdf}
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98] disabled:opacity-50"
+            >
+              {backingUpPdf ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileText className="h-4 w-4" />
+              )}
+              Descargar informe (PDF)
+            </button>
+            {backupMessage ? <span className="text-sm font-medium text-[#006644]">{backupMessage}</span> : null}
           </div>
         </div>
       </section>

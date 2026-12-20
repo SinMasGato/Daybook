@@ -162,7 +162,7 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
         <button
           type="submit"
           disabled={verifying || !factorId || code.length !== 6}
-          className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {verifying ? (
             <>

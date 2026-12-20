@@ -396,30 +396,33 @@ export function CalendarView({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Calendario</h1>
-          <p className="text-xs text-[#6B7280]">Zona horaria: {timeZone}</p>
+          <p className="text-[11px] font-bold tracking-wider text-[#0052CC] uppercase">
+            Planificación
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">Calendario</h1>
+          <p className="text-xs text-[#5E6C84]">Zona horaria: {timeZone}</p>
         </div>
         <button
           type="button"
           onClick={() => openNewEventModal()}
           disabled={calendars.length === 0}
-          className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+          className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98] disabled:opacity-50"
         >
           <Plus className="h-4 w-4" />
           Nuevo evento
         </button>
       </div>
 
-      {/* Selector de vista estilo segmented control iOS y navegación de rango */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-900/[0.06] bg-white p-2 shadow-sm">
-        <div className="flex rounded-xl bg-stone-100 p-1">
+      {/* Barra de vistas y navegación de rango */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DFE1E6] bg-white p-2 shadow-xs">
+        <div className="flex rounded-lg bg-[#F4F5F7] p-1">
           <button
             type="button"
             onClick={() => setViewMode('day')}
-            className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
-              viewMode === 'day' ? 'bg-white text-[#1C1917] shadow-xs' : 'text-[#6B7280]'
+            className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
+              viewMode === 'day' ? 'bg-white text-[#0052CC] shadow-xs' : 'text-[#5E6C84]'
             }`}
           >
             Día
@@ -427,8 +430,8 @@ export function CalendarView({
           <button
             type="button"
             onClick={() => setViewMode('week')}
-            className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
-              viewMode === 'week' ? 'bg-white text-[#1C1917] shadow-xs' : 'text-[#6B7280]'
+            className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
+              viewMode === 'week' ? 'bg-white text-[#0052CC] shadow-xs' : 'text-[#5E6C84]'
             }`}
           >
             Semana
@@ -436,8 +439,8 @@ export function CalendarView({
           <button
             type="button"
             onClick={() => setViewMode('month')}
-            className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
-              viewMode === 'month' ? 'bg-white text-[#1C1917] shadow-xs' : 'text-[#6B7280]'
+            className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
+              viewMode === 'month' ? 'bg-white text-[#0052CC] shadow-xs' : 'text-[#5E6C84]'
             }`}
           >
             Mes
@@ -583,10 +586,10 @@ export function CalendarView({
                   key={dateStr}
                   type="button"
                   onClick={() => setSelectedDate(dateStr)}
-                  className={`flex min-h-14 flex-col items-center justify-start rounded-2xl px-1 pt-1.5 pb-1 text-sm font-medium tabular-nums transition ${
+                  className={`flex min-h-14 flex-col items-center justify-start rounded-xl px-1 pt-1.5 pb-1 text-sm font-medium tabular-nums transition ${
                     isSelected
-                      ? 'bg-[#2D6A4F] text-white shadow-xs'
-                      : 'text-[#1C1917] hover:bg-stone-100'
+                      ? 'bg-[#0052CC] text-white shadow-xs'
+                      : 'text-[#172B4D] hover:bg-[#F4F5F7]'
                   }`}
                 >
                   <span

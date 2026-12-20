@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Clock, Copy, Download, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Check, Clock, Copy, Download, FileText, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
+import { exportOvertimePdf } from '@/lib/export/pdfReport';
 import type { Database, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { overtimeEntrySchema } from '@/lib/validation/overtime';
@@ -59,6 +60,7 @@ export function OvertimeLedger({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -337,12 +339,30 @@ export function OvertimeLedger({
     URL.revokeObjectURL(url);
   }
 
+  async function handleExportPdf() {
+    if (entries.length === 0) return;
+    setExportingPdf(true);
+    try {
+      await exportOvertimePdf({
+        title: 'Daybook · Informe de Horas Extras',
+        subtitle: `Zona horaria: ${timeZone}`,
+        fileName: `horas-extras-${todayStr}.pdf`,
+        entries,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Horas Extras</h1>
-          <p className="text-xs text-[#6B7280]">Control de bolsa ganada y disfrutada</p>
+          <p className="text-[11px] font-bold tracking-wider text-[#0052CC] uppercase">
+            Control horario
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">Horas Extras</h1>
+          <p className="text-xs text-[#5E6C84]">Registro auditado de horas ganadas y compensadas</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {entries.length > 0 ? (
@@ -350,60 +370,74 @@ export function OvertimeLedger({
               <button
                 type="button"
                 onClick={handleCopyMonthSummary}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-[#2D6A4F] shadow-xs transition-all duration-150 hover:bg-emerald-100 active:scale-[0.98]"
+                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#0052CC]/25 bg-[#E9F2FF] px-3 py-2 text-xs font-semibold text-[#0052CC] shadow-xs transition hover:bg-blue-100 active:scale-[0.98]"
               >
-                {copiedSummary ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copiedSummary ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedSummary ? '¡Copiado para WhatsApp!' : 'Copiar resumen'}
               </button>
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-stone-900/[0.08] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1C1917] shadow-xs transition-all duration-150 hover:bg-stone-50 active:scale-[0.98]"
+                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 py-2 text-xs font-semibold text-[#172B4D] shadow-xs transition hover:bg-[#F4F5F7] active:scale-[0.98]"
               >
-                <Download className="h-4 w-4" />
-                Exportar Excel (CSV)
+                <Download className="h-3.5 w-3.5 text-[#5E6C84]" />
+                Excel (CSV)
+              </button>
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                disabled={exportingPdf}
+                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 py-2 text-xs font-semibold text-[#172B4D] shadow-xs transition hover:bg-[#F4F5F7] active:scale-[0.98] disabled:opacity-60"
+              >
+                {exportingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0052CC]" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5 text-[#0052CC]" />
+                )}
+                Exportar PDF
               </button>
             </>
           ) : null}
           <button
             type="button"
             onClick={() => setImportOpen(true)}
-            className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-stone-900/[0.08] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1C1917] shadow-xs transition-all duration-150 hover:bg-stone-50 active:scale-[0.98]"
+            className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg bg-[#0052CC] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98]"
           >
-            <Upload className="h-4 w-4" />
+            <Upload className="h-3.5 w-3.5" />
             Importar
           </button>
         </div>
       </div>
 
-      {/* Tarjeta de saldo neto estilo Apple Card / Wallet */}
-      <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#2D6A4F] via-[#265942] to-[#1B4332] p-6 text-white shadow-md">
-        <p className="text-xs font-semibold tracking-wider text-emerald-100/80 uppercase">
-          Saldo neto
-        </p>
-        <p
-          className={`mt-1.5 text-4xl font-bold tracking-tight tabular-nums ${
-            totals.net < 0 ? 'text-rose-200' : 'text-white'
-          }`}
-        >
-          {totals.net > 0 ? '+' : ''}
-          {formatMinutesToHoursMinutes(totals.net)}
-        </p>
-
-        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
-          <div className="rounded-2xl bg-white/10 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium tracking-wider text-emerald-100/80 uppercase">
+      {/* Consola de KPIs estilo Salesforce / Jira */}
+      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-lg border border-[#DFE1E6] bg-[#F4F5F7] p-4">
+            <p className="text-[11px] font-bold tracking-wider text-[#5E6C84] uppercase">
+              Saldo neto
+            </p>
+            <p
+              className={`mt-1 text-3xl font-bold tracking-tight tabular-nums ${
+                totals.net < 0 ? 'text-[#BF2600]' : 'text-[#172B4D]'
+              }`}
+            >
+              {totals.net > 0 ? '+' : ''}
+              {formatMinutesToHoursMinutes(totals.net)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#ABF5D1] bg-[#E3FCEF] p-4">
+            <p className="text-[11px] font-bold tracking-wider text-[#006644] uppercase">
               + Ganadas
             </p>
-            <p className="mt-0.5 text-base font-semibold tabular-nums text-emerald-200">
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[#006644]">
               +{formatMinutesToHoursMinutes(totals.earned)}
             </p>
           </div>
-          <div className="rounded-2xl bg-white/10 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium tracking-wider text-emerald-100/80 uppercase">
+          <div className="rounded-lg border border-amber-200 bg-[#FFFAE6] p-4">
+            <p className="text-[11px] font-bold tracking-wider text-[#974F0C] uppercase">
               - Disfrutadas
             </p>
-            <p className="mt-0.5 text-base font-semibold tabular-nums text-amber-200">
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[#974F0C]">
               -{formatMinutesToHoursMinutes(totals.used)}
             </p>
           </div>
@@ -413,7 +447,7 @@ export function OvertimeLedger({
           <button
             type="button"
             onClick={() => openNewForm('earned')}
-            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-2xl bg-white px-4 py-2.5 text-sm font-semibold text-[#1B4332] shadow-xs transition-all duration-150 hover:bg-emerald-50 active:scale-[0.98]"
+            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg bg-[#0052CC] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98]"
           >
             <Plus className="h-4 w-4" />
             Añadir extras
@@ -421,7 +455,7 @@ export function OvertimeLedger({
           <button
             type="button"
             onClick={() => openNewForm('used')}
-            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-2xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-white/20 active:scale-[0.98]"
+            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-4 py-2.5 text-sm font-semibold text-[#172B4D] transition hover:bg-[#F4F5F7] active:scale-[0.98]"
           >
             Usar horas libres
           </button>

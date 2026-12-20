@@ -1,0 +1,333 @@
+import { computeOvertimeSummary } from '@/lib/services/overtimeService';
+import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
+
+export interface OvertimePdfRow {
+  entry_date: string;
+  entry_type: 'earned' | 'used';
+  minutes: number;
+  status?: string;
+  notes?: string | null;
+}
+
+export interface CalendarPdfInfo {
+  id: string;
+  name: string;
+  category: string;
+  organization_id?: string | null;
+}
+
+export interface EventPdfRow {
+  calendar_id: string;
+  title: string;
+  start_time: string;
+  end_time: string;
+  notes?: string | null;
+}
+
+const BRAND_BLUE: [number, number, number] = [0, 82, 204];
+const SLATE_TEXT: [number, number, number] = [23, 43, 77];
+const MUTED_TEXT: [number, number, number] = [94, 108, 132];
+const SURFACE_BG: [number, number, number] = [244, 245, 247];
+
+/**
+ * Limpia caracteres de control y espacios sobrantes antes de escribir en el PDF.
+ */
+export function sanitizePdfText(value: string | null | undefined, fallback = '-'): string {
+  if (!value) return fallback;
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || fallback;
+}
+
+export function formatOvertimeStatusLabel(status: string | undefined): string {
+  if (status === 'pending') return 'Pendiente';
+  if (status === 'rejected') return 'Rechazada';
+  return 'Aprobada';
+}
+
+export function buildOvertimePdfRows(entries: OvertimePdfRow[]): string[][] {
+  return entries.map((entry) => {
+    const isEarned = entry.entry_type === 'earned';
+    const sign = isEarned ? '+' : '-';
+    return [
+      entry.entry_date,
+      isEarned ? 'Ganadas' : 'Disfrutadas',
+      `${sign}${formatMinutesToHoursMinutes(entry.minutes)}`,
+      formatOvertimeStatusLabel(entry.status),
+      sanitizePdfText(entry.notes),
+    ];
+  });
+}
+
+export function buildBackupEventRows(
+  events: EventPdfRow[],
+  calendarMap: Map<string, { name: string }>,
+  timeZone: string,
+): string[][] {
+  return events.map((ev) => {
+    const localStart = getLocalDateParts(new Date(ev.start_time), timeZone);
+    const startLabel = formatTimeInZone(ev.start_time, timeZone);
+    const endLabel = formatTimeInZone(ev.end_time, timeZone);
+    const calName = calendarMap.get(ev.calendar_id)?.name ?? 'Calendario';
+    return [
+      localStart.dateStr,
+      `${startLabel} - ${endLabel}`,
+      sanitizePdfText(ev.title),
+      sanitizePdfText(calName),
+      sanitizePdfText(ev.notes),
+    ];
+  });
+}
+
+async function createEnterprisePdf(title: string, subtitle: string) {
+  const { jsPDF } = await import('jspdf');
+  const { default: autoTable } = await import('jspdf-autotable');
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  // Cabecera corporativa superior
+  doc.setFillColor(...BRAND_BLUE);
+  doc.rect(0, 0, pageWidth, 26, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.text(sanitizePdfText(title), 14, 12);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  const generatedLabel = `Generado el ${new Date().toLocaleDateString('es-ES')} · ${sanitizePdfText(subtitle)}`;
+  doc.text(generatedLabel, 14, 19);
+
+  return { doc, autoTable, pageWidth };
+}
+
+function addPdfFooters(doc: Awaited<ReturnType<typeof createEnterprisePdf>>['doc']) {
+  const totalPages = doc.getNumberOfPages();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  for (let i = 1; i <= totalPages; i += 1) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...MUTED_TEXT);
+    doc.text('Daybook · Informe operativo', 14, pageHeight - 8);
+    doc.text(`Página ${i} de ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
+  }
+}
+
+function getLastTableEndY(doc: unknown, fallbackY: number): number {
+  const typed = doc as { lastAutoTable?: { finalY?: number } };
+  return typeof typed.lastAutoTable?.finalY === 'number'
+    ? typed.lastAutoTable.finalY
+    : fallbackY;
+}
+
+function drawSummaryBox(
+  doc: Awaited<ReturnType<typeof createEnterprisePdf>>['doc'],
+  startY: number,
+  cards: Array<{ label: string; value: string }>,
+) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const marginX = 14;
+  const gap = 3;
+  const boxWidth = (pageWidth - marginX * 2 - gap * (cards.length - 1)) / cards.length;
+
+  cards.forEach((card, index) => {
+    const x = marginX + index * (boxWidth + gap);
+    doc.setFillColor(...SURFACE_BG);
+    doc.setDrawColor(223, 225, 230);
+    doc.roundedRect(x, startY, boxWidth, 16, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED_TEXT);
+    doc.text(sanitizePdfText(card.label), x + 3, startY + 5.5);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(...SLATE_TEXT);
+    doc.text(sanitizePdfText(card.value), x + 3, startY + 12.5);
+  });
+
+  return startY + 22;
+}
+
+export async function exportOvertimePdf(params: {
+  title: string;
+  subtitle: string;
+  fileName: string;
+  entries: OvertimePdfRow[];
+}) {
+  const { doc, autoTable } = await createEnterprisePdf(params.title, params.subtitle);
+  const summary = computeOvertimeSummary(params.entries);
+  const netSign = summary.netMinutes > 0 ? '+' : '';
+
+  const nextY = drawSummaryBox(doc, 32, [
+    { label: 'SALDO NETO', value: `${netSign}${formatMinutesToHoursMinutes(summary.netMinutes)}` },
+    { label: 'HORAS GANADAS', value: `+${formatMinutesToHoursMinutes(summary.earnedMinutes)}` },
+    { label: 'DISFRUTADAS', value: `-${formatMinutesToHoursMinutes(summary.usedMinutes)}` },
+    { label: 'REGISTROS', value: String(params.entries.length) },
+  ]);
+
+  autoTable(doc, {
+    startY: nextY,
+    head: [['Fecha', 'Tipo', 'Duración', 'Estado', 'Notas']],
+    body: buildOvertimePdfRows(params.entries),
+    theme: 'striped',
+    headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    styles: { cellPadding: 2.5, overflow: 'linebreak' },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  addPdfFooters(doc);
+  doc.save(params.fileName);
+}
+
+export async function exportDashboardSummaryPdf(params: {
+  dateStr: string;
+  timeZone: string;
+  userEmail: string;
+  todayEvents: EventPdfRow[];
+  calendars: CalendarPdfInfo[];
+  netMinutes: number;
+  earnedMinutes: number;
+  usedMinutes: number;
+}) {
+  const { doc, autoTable } = await createEnterprisePdf(
+    'Daybook · Parte Diario de Operaciones',
+    `${params.dateStr} · ${params.userEmail}`,
+  );
+
+  const calendarMap = new Map(params.calendars.map((c) => [c.id, { name: c.name }]));
+  const plannedMinutes = params.todayEvents.reduce((total, ev) => {
+    const startMs = new Date(ev.start_time).getTime();
+    const endMs = new Date(ev.end_time).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return total;
+    return total + Math.round((endMs - startMs) / 60000);
+  }, 0);
+
+  const netSign = params.netMinutes > 0 ? '+' : '';
+  const nextY = drawSummaryBox(doc, 32, [
+    { label: 'TURNOS HOY', value: String(params.todayEvents.length) },
+    { label: 'COBERTURA HOY', value: formatMinutesToHoursMinutes(plannedMinutes) },
+    { label: 'BOLSA NETA', value: `${netSign}${formatMinutesToHoursMinutes(params.netMinutes)}` },
+    {
+      label: 'GANADAS / USADAS',
+      value: `+${formatMinutesToHoursMinutes(params.earnedMinutes)} / -${formatMinutesToHoursMinutes(params.usedMinutes)}`,
+    },
+  ]);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(...SLATE_TEXT);
+  doc.text('Turnos programados para hoy', 14, nextY + 2);
+
+  const eventRows = buildBackupEventRows(params.todayEvents, calendarMap, params.timeZone);
+  autoTable(doc, {
+    startY: nextY + 6,
+    head: [['Fecha', 'Horario', 'Turno / Actividad', 'Calendario', 'Notas']],
+    body: eventRows.length > 0 ? eventRows : [[params.dateStr, '-', 'Sin turnos programados', '-', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    styles: { cellPadding: 2.5, overflow: 'linebreak' },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  addPdfFooters(doc);
+  doc.save(`daybook-resumen-${params.dateStr}.pdf`);
+}
+
+export async function exportFullBackupPdf(params: {
+  userEmail: string;
+  timeZone: string;
+  calendars: CalendarPdfInfo[];
+  events: EventPdfRow[];
+  overtimeEntries: OvertimePdfRow[];
+  fileName: string;
+}) {
+  const { doc, autoTable } = await createEnterprisePdf(
+    'Daybook · Informe Completo de Datos',
+    `${params.userEmail} (${params.timeZone})`,
+  );
+
+  const calendarMap = new Map(params.calendars.map((c) => [c.id, { name: c.name }]));
+  const summary = computeOvertimeSummary(params.overtimeEntries);
+  const netSign = summary.netMinutes > 0 ? '+' : '';
+
+  const afterCardsY = drawSummaryBox(doc, 32, [
+    { label: 'CALENDARIOS', value: String(params.calendars.length) },
+    { label: 'TURNOS / EVENTOS', value: String(params.events.length) },
+    { label: 'APUNTES HORAS', value: String(params.overtimeEntries.length) },
+    { label: 'SALDO NETO', value: `${netSign}${formatMinutesToHoursMinutes(summary.netMinutes)}` },
+  ]);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(...SLATE_TEXT);
+  doc.text('1. Calendarios configurados', 14, afterCardsY + 2);
+
+  autoTable(doc, {
+    startY: afterCardsY + 5,
+    head: [['Nombre', 'Categoría', 'Ámbito']],
+    body:
+      params.calendars.length > 0
+        ? params.calendars.map((c) => [
+            sanitizePdfText(c.name),
+            c.category === 'work' ? 'Trabajo' : c.category === 'boxing' ? 'Boxeo' : 'Otro',
+            c.organization_id ? 'Empresa' : 'Personal',
+          ])
+        : [['Sin calendarios', '-', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  const afterCalY = getLastTableEndY(doc, afterCardsY + 20) + 8;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(...SLATE_TEXT);
+  doc.text('2. Turnos y eventos', 14, afterCalY);
+
+  const eventRows = buildBackupEventRows(params.events, calendarMap, params.timeZone);
+  autoTable(doc, {
+    startY: afterCalY + 3,
+    head: [['Fecha', 'Horario', 'Título', 'Calendario', 'Notas']],
+    body: eventRows.length > 0 ? eventRows : [['-', '-', 'Sin eventos registrados', '-', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    styles: { cellPadding: 2.3, overflow: 'linebreak' },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  const afterEventsY = getLastTableEndY(doc, afterCalY + 20) + 8;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(...SLATE_TEXT);
+  doc.text('3. Bolsa de horas extras', 14, afterEventsY);
+
+  const overtimeRows = buildOvertimePdfRows(params.overtimeEntries);
+  autoTable(doc, {
+    startY: afterEventsY + 3,
+    head: [['Fecha', 'Tipo', 'Duración', 'Estado', 'Notas']],
+    body: overtimeRows.length > 0 ? overtimeRows : [['-', '-', 'Sin apuntes de horas', '-', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    styles: { cellPadding: 2.3, overflow: 'linebreak' },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  addPdfFooters(doc);
+  doc.save(params.fileName);
+}

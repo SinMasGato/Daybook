@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   Download,
+  FileText,
   KeyRound,
   Loader2,
   Plus,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { exportOvertimePdf } from '@/lib/export/pdfReport';
 import {
   createOrgInvite,
   createOrganization,
@@ -49,9 +51,9 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
 };
 
 const ROLE_BADGE_CLASSES: Record<OrganizationRole, string> = {
-  owner: 'bg-emerald-50 text-[#2D6A4F] ring-1 ring-emerald-200/80',
-  manager: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/80',
-  employee: 'bg-stone-100 text-stone-700 ring-1 ring-stone-200/80',
+  owner: 'bg-[#E3FCEF] text-[#006644] ring-1 ring-[#ABF5D1]',
+  manager: 'bg-[#DEEBFF] text-[#0747A6] ring-1 ring-[#B3D4FF]',
+  employee: 'bg-[#F4F5F7] text-[#42526E] ring-1 ring-[#DFE1E6]',
 };
 
 export function TeamManagerView({
@@ -73,6 +75,7 @@ export function TeamManagerView({
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -223,11 +226,30 @@ export function TeamManagerView({
     URL.revokeObjectURL(url);
   }
 
+  async function handleExportPdf() {
+    if (overtimeEntries.length === 0 || !selectedOrg) return;
+    setExportingPdf(true);
+    try {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      await exportOvertimePdf({
+        title: `Daybook · Horas de ${selectedOrg.name}`,
+        subtitle: `Informe de equipo (${members.length} miembros)`,
+        fileName: `horas-equipo-${todayStr}.pdf`,
+        entries: overtimeEntries,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   return (
     <section className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Equipo y Empresa</h1>
-        <p className="mt-0.5 text-sm text-[#6B7280]">
+      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+        <p className="text-[11px] font-bold tracking-wider text-[#0052CC] uppercase">
+          Administración B2B
+        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">Equipo y Empresa</h1>
+        <p className="mt-0.5 text-sm text-[#5E6C84]">
           Gestión de organizaciones, miembros y aprobación de horas extras.
         </p>
       </div>
@@ -366,14 +388,29 @@ export function TeamManagerView({
                       Solicitudes pendientes ({pendingEntries.length})
                     </h2>
                     {overtimeEntries.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={handleExportCsv}
-                        className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-xl border border-stone-900/[0.08] bg-white px-3 text-xs font-semibold text-[#1C1917] shadow-xs transition active:scale-[0.98] hover:bg-stone-50"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Exportar Excel (CSV)
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExportCsv}
+                          className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 text-xs font-semibold text-[#172B4D] shadow-xs transition active:scale-[0.98] hover:bg-[#F4F5F7]"
+                        >
+                          <Download className="h-3.5 w-3.5 text-[#5E6C84]" />
+                          Excel (CSV)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExportPdf}
+                          disabled={exportingPdf}
+                          className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 text-xs font-semibold text-[#172B4D] shadow-xs transition active:scale-[0.98] hover:bg-[#F4F5F7] disabled:opacity-60"
+                        >
+                          {exportingPdf ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0052CC]" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5 text-[#0052CC]" />
+                          )}
+                          Exportar PDF
+                        </button>
+                      </div>
                     ) : null}
                   </div>
 

@@ -1,13 +1,21 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { CalendarDays, Clock, Plus, Sparkles, Sun, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  Briefcase,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Settings,
+  Users,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { getDailyFocusMessage } from '@/lib/daily-focus';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
-import {
-  BoxingGloveIcon,
-  ChefKnifeIcon,
-} from '@/components/icons/FriendlyIcons';
+import { listUserOrganizations } from '@/lib/services/organizationService';
+import { DashboardPdfButton } from '@/components/DashboardPdfButton';
 import {
   formatMinutesToHoursMinutes,
   formatTimeInZone,
@@ -50,25 +58,26 @@ export default async function TodayPage() {
   const windowStart = new Date(Date.UTC(y, m - 1, d - 1, 0, 0, 0)).toISOString();
   const windowEnd = new Date(Date.UTC(y, m - 1, d + 2, 0, 0, 0)).toISOString();
 
-  const [calendarsResult, eventsResult, overtimeResult] = await Promise.all([
+  const [calendarsResult, eventsResult, overtimeResult, orgsResult] = await Promise.all([
     // Sin filtro por user_id: RLS devuelve calendarios y eventos propios y de la organización.
     // select('*') evita errores si la columna deleted_at (migración 005) aún no existe.
     supabase.from('calendars').select('*'),
     supabase
       .from('events')
-      .select('id, calendar_id, title, start_time, end_time')
+      .select('id, calendar_id, title, start_time, end_time, notes')
       .gte('start_time', windowStart)
       .lt('start_time', windowEnd)
       .order('start_time', { ascending: true }),
     supabase
       .from('overtime_entries')
-      .select('entry_type, minutes')
+      .select('entry_type, minutes, status')
       .eq('user_id', user.id),
+    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
   ]);
 
+  const activeCalendars = (calendarsResult.data ?? []).filter((cal) => !cal.deleted_at);
   const calendarMap = new Map<string, { name: string; color: string; category: string }>();
-  for (const cal of calendarsResult.data ?? []) {
-    if (cal.deleted_at) continue;
+  for (const cal of activeCalendars) {
     calendarMap.set(cal.id, { name: cal.name, color: cal.color, category: cal.category });
   }
 
@@ -86,142 +95,308 @@ export default async function TodayPage() {
   }, 0);
   const peopleCountToday = new Set(todayEvents.map((ev) => ev.calendar_id)).size;
 
-  const { netMinutes } = computeOvertimeSummary(overtimeResult.data ?? []);
+  const overtimeRows = overtimeResult.data ?? [];
+  const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(overtimeRows);
+  const pendingCount = overtimeRows.filter((row) => row.status === 'pending').length;
+  const organizations = orgsResult.ok ? orgsResult.data : [];
+  const primaryOrg = organizations[0] ?? null;
+
+  const earnedRatio =
+    earnedMinutes + usedMinutes > 0
+      ? Math.round((earnedMinutes / (earnedMinutes + usedMinutes)) * 100)
+      : 0;
 
   return (
     <section className="space-y-5">
-      <div className="rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)]">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F] ring-1 ring-emerald-200/70">
-            <Sun className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#2D6A4F]">
-              <Sparkles className="h-3.5 w-3.5" />
-              {todayStr}
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">{greeting}</h1>
-            <p className="text-xs text-[#6B7280]">Resumen y enfoque del día</p>
-          </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-stone-200/70 bg-[#FAF8F5] px-4 py-3.5">
-          <p className="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
-            Enfoque de hoy
-          </p>
-          <p className="mt-1 text-sm leading-relaxed text-stone-700">{dailyFocusMessage}</p>
-        </div>
-      </div>
-
-      {/* 1. Agenda de hoy */}
-      <div className="rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)]">
-        <div className="mb-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F]">
-              <CalendarDays className="h-4 w-4" />
+      {/* Cabecera de consola estilo Salesforce / Jira */}
+      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#5E6C84]">
+              <span className="inline-flex items-center gap-1 text-[#0052CC]">
+                <Building2 className="h-3.5 w-3.5" />
+                {primaryOrg ? primaryOrg.name : 'Espacio personal'}
+              </span>
+              <span>/</span>
+              <span>Panel operativo</span>
+              <span className="rounded bg-[#F4F5F7] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#42526E]">
+                {todayStr}
+              </span>
             </div>
-            <h2 className="text-sm font-bold text-stone-800">Agenda de hoy</h2>
+            <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">{greeting}</h1>
+            <p className="text-xs text-[#5E6C84]">{dailyFocusMessage}</p>
           </div>
-          <Link
-            href="/calendar"
-            className="text-xs font-semibold text-[#2D6A4F] transition hover:text-emerald-900"
-          >
-            Ver calendario
-          </Link>
-        </div>
 
-        {todayEvents.length === 0 ? (
-          <p className="text-sm leading-relaxed text-stone-500">
-            Hoy tienes el día despejado.{' '}
-            <Link href="/calendar" className="font-semibold text-[#2D6A4F] underline underline-offset-2">
-              Añadir en calendario
+          <div className="flex flex-wrap items-center gap-2">
+            <DashboardPdfButton
+              dateStr={todayStr}
+              timeZone={timeZone}
+              userEmail={user.email ?? 'Usuario'}
+              todayEvents={todayEvents}
+              calendars={activeCalendars}
+              netMinutes={netMinutes}
+              earnedMinutes={earnedMinutes}
+              usedMinutes={usedMinutes}
+            />
+            <Link
+              href="/calendar"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 text-xs font-semibold text-[#172B4D] shadow-xs transition hover:bg-[#F4F5F7]"
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-[#5E6C84]" />
+              Cuadrante
             </Link>
-          </p>
-        ) : (
-          <ul className="space-y-2.5">
-            {todayEvents.map((ev) => {
-              const cal = calendarMap.get(ev.calendar_id);
-              return (
-                <li
-                  key={ev.id}
-                  className="flex items-center gap-3 rounded-2xl border border-stone-100 bg-[#FAF8F5] px-3.5 py-3"
-                >
-                  <span
-                    className="h-3 w-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: cal?.color ?? '#2D6A4F' }}
-                  />
-                  {cal?.category === 'work' ? (
-                    <ChefKnifeIcon className="h-5 w-5 shrink-0" />
-                  ) : cal?.category === 'boxing' ? (
-                    <BoxingGloveIcon className="h-5 w-5 shrink-0" />
-                  ) : null}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#1C1917]">{ev.title}</p>
-                    <p className="text-xs text-[#6B7280] tabular-nums">
-                      {formatTimeInZone(ev.start_time, timeZone)} -{' '}
-                      {formatTimeInZone(ev.end_time, timeZone)}
-                      {cal ? ` · ${cal.name}` : ''}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+            <Link
+              href="/overtime?new=true"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0052CC] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0747A6]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Apuntar horas
+            </Link>
+          </div>
+        </div>
       </div>
 
-      {/* 2. Cobertura de turnos hoy */}
-      <Link
-        href="/team"
-        className="block rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)] transition hover:border-emerald-700/30"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F]">
-              <Users className="h-4 w-4" />
-            </div>
-            <h2 className="text-sm font-bold text-stone-800">Cobertura de turnos hoy</h2>
+      {/* Tira de KPIs ejecutivos (4 métricas clave) */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-xl border border-[#DFE1E6] bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wider text-[#5E6C84] uppercase">
+              Turnos hoy
+            </span>
+            <CalendarDays className="h-4 w-4 text-[#0052CC]" />
           </div>
-          <span className="text-xs font-semibold text-[#2D6A4F]">Ver equipo</span>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-lg font-bold tabular-nums text-stone-800">
-            {todayEvents.length} {todayEvents.length === 1 ? 'turno' : 'turnos'} ·{' '}
-            {formatMinutesToHoursMinutes(plannedMinutesToday)} cubiertas
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[#172B4D]">
+            {todayEvents.length}
           </p>
-          <p className="text-xs font-semibold tabular-nums text-[#6B7280]">
-            {peopleCountToday} {peopleCountToday === 1 ? 'persona' : 'personas'} en agenda
+          <p className="mt-1 text-xs text-[#5E6C84]">
+            {peopleCountToday} {peopleCountToday === 1 ? 'calendario activo' : 'calendarios activos'}
           </p>
         </div>
-      </Link>
 
-      {/* 3. Bolsa de horas extras */}
-      <div className="rounded-3xl border border-emerald-900/10 bg-[#2D6A4F] p-5 text-white shadow-[0_4px_18px_rgba(45,106,79,0.18)]">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-2xl bg-white/15">
-              <Clock className="h-4 w-4 text-emerald-50" />
-            </div>
-            <h2 className="text-sm font-bold">Bolsa de horas extras</h2>
+        <div className="rounded-xl border border-[#DFE1E6] bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wider text-[#5E6C84] uppercase">
+              Cobertura hoy
+            </span>
+            <Users className="h-4 w-4 text-[#006644]" />
           </div>
-          <Link href="/overtime" className="text-xs font-semibold text-emerald-100 hover:text-white">
-            Ver historial
-          </Link>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[#172B4D]">
+            {formatMinutesToHoursMinutes(plannedMinutesToday)}
+          </p>
+          <p className="mt-1 text-xs text-[#5E6C84]">Horas programadas</p>
         </div>
 
-        <p className="mt-3 text-3xl font-bold tracking-tight text-white tabular-nums">
-          {netMinutes > 0 ? '+' : ''}
-          {formatMinutesToHoursMinutes(netMinutes)}
-        </p>
+        <div className="rounded-xl border border-[#DFE1E6] bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wider text-[#5E6C84] uppercase">
+              Bolsa neta
+            </span>
+            <Clock className="h-4 w-4 text-[#0052CC]" />
+          </div>
+          <p
+            className={`mt-2 text-2xl font-bold tabular-nums ${
+              netMinutes < 0 ? 'text-[#BF2600]' : 'text-[#006644]'
+            }`}
+          >
+            {netMinutes > 0 ? '+' : ''}
+            {formatMinutesToHoursMinutes(netMinutes)}
+          </p>
+          <p className="mt-1 text-xs tabular-nums text-[#5E6C84]">
+            +{formatMinutesToHoursMinutes(earnedMinutes)} / -{formatMinutesToHoursMinutes(usedMinutes)}
+          </p>
+        </div>
 
         <Link
-          href="/overtime?new=true"
-          className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#F7F5F2] px-4 text-sm font-semibold text-[#2D6A4F] transition-all duration-150 select-none hover:bg-white active:scale-[0.98]"
+          href="/team"
+          className="rounded-xl border border-[#DFE1E6] bg-white p-4 shadow-xs transition hover:border-[#0052CC]/40 hover:bg-[#FAFBFC]"
         >
-          <Plus className="h-4 w-4" />
-          Apuntar horas extras
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wider text-[#5E6C84] uppercase">
+              Estado equipo
+            </span>
+            <CheckCircle2 className="h-4 w-4 text-[#974F0C]" />
+          </div>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-[#172B4D]">
+            {pendingCount}
+          </p>
+          <p className="mt-1 flex items-center justify-between text-xs text-[#5E6C84]">
+            <span>{pendingCount === 1 ? 'Solicitud pendiente' : 'Solicitudes pendientes'}</span>
+            <ArrowRight className="h-3.5 w-3.5 text-[#0052CC]" />
+          </p>
         </Link>
+      </div>
+
+      {/* Consola principal de 12 columnas */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Cola de turnos del día (7 columnas) */}
+        <div className="rounded-xl border border-[#DFE1E6] bg-white shadow-xs lg:col-span-7">
+          <div className="flex items-center justify-between border-b border-[#DFE1E6] px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <Briefcase className="h-4 w-4 text-[#0052CC]" />
+              <h2 className="text-sm font-bold text-[#172B4D]">Agenda operativa de hoy</h2>
+              <span className="rounded-full bg-[#F4F5F7] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#42526E]">
+                {todayEvents.length}
+              </span>
+            </div>
+            <Link
+              href="/calendar"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0052CC] hover:underline"
+            >
+              Ver calendario
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {todayEvents.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-5 py-10 text-center">
+              <CalendarDays className="mb-2 h-8 w-8 text-slate-300" />
+              <p className="text-sm font-semibold text-[#172B4D]">Sin turnos programados hoy</p>
+              <p className="mt-1 text-xs text-[#5E6C84]">
+                Puedes crear un turno manualmente o importar una captura de cuadrante.
+              </p>
+              <Link
+                href="/calendar"
+                className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#E9F2FF] px-3 text-xs font-semibold text-[#0052CC] hover:bg-blue-100"
+              >
+                Abrir calendario
+              </Link>
+            </div>
+          ) : (
+            <ul className="divide-y divide-[#EBECF0]">
+              {todayEvents.map((ev) => {
+                const cal = calendarMap.get(ev.calendar_id);
+                const categoryLabel =
+                  cal?.category === 'work'
+                    ? 'Turno'
+                    : cal?.category === 'boxing'
+                      ? 'Actividad'
+                      : 'Agenda';
+                return (
+                  <li
+                    key={ev.id}
+                    className="flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-[#FAFBFC]"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="h-8 w-1 shrink-0 rounded-full"
+                        style={{ backgroundColor: cal?.color ?? '#0052CC' }}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#172B4D]">{ev.title}</p>
+                        <p className="mt-0.5 text-xs tabular-nums text-[#5E6C84]">
+                          {formatTimeInZone(ev.start_time, timeZone)} -{' '}
+                          {formatTimeInZone(ev.end_time, timeZone)}
+                          {cal ? ` · ${cal.name}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-bold uppercase ${
+                        cal?.category === 'work'
+                          ? 'bg-[#DEEBFF] text-[#0747A6]'
+                          : cal?.category === 'boxing'
+                            ? 'bg-[#FFFAE6] text-[#974F0C]'
+                            : 'bg-[#F4F5F7] text-[#42526E]'
+                      }`}
+                    >
+                      {categoryLabel}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* Panel derecho de métricas y acciones rápidas (5 columnas) */}
+        <div className="space-y-4 lg:col-span-5">
+          <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[#0052CC]" />
+                <h2 className="text-sm font-bold text-[#172B4D]">Balance de Horas Extras</h2>
+              </div>
+              <Link href="/overtime" className="text-xs font-semibold text-[#0052CC] hover:underline">
+                Historial
+              </Link>
+            </div>
+
+            <div className="mt-4 flex items-baseline justify-between gap-2">
+              <p
+                className={`text-3xl font-bold tracking-tight tabular-nums ${
+                  netMinutes < 0 ? 'text-[#BF2600]' : 'text-[#172B4D]'
+                }`}
+              >
+                {netMinutes > 0 ? '+' : ''}
+                {formatMinutesToHoursMinutes(netMinutes)}
+              </p>
+              <span className="rounded bg-[#E3FCEF] px-2 py-0.5 text-[11px] font-bold text-[#006644]">
+                Saldo neto
+              </span>
+            </div>
+
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#EBECF0]">
+              <div
+                className="h-full rounded-full bg-[#0052CC] transition-all"
+                style={{ width: `${earnedRatio}%` }}
+              />
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <div className="rounded-lg border border-[#DFE1E6] bg-[#F4F5F7] px-3 py-2">
+                <p className="text-[10px] font-bold tracking-wider text-[#5E6C84] uppercase">
+                  + Ganadas
+                </p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-[#006644]">
+                  +{formatMinutesToHoursMinutes(earnedMinutes)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#DFE1E6] bg-[#F4F5F7] px-3 py-2">
+                <p className="text-[10px] font-bold tracking-wider text-[#5E6C84] uppercase">
+                  - Disfrutadas
+                </p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-[#974F0C]">
+                  -{formatMinutesToHoursMinutes(usedMinutes)}
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/overtime?new=true"
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0052CC] px-4 text-sm font-semibold text-white transition hover:bg-[#0747A6] active:scale-[0.98]"
+            >
+              <Plus className="h-4 w-4" />
+              Registrar horas extras
+            </Link>
+          </div>
+
+          <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+            <h2 className="text-sm font-bold text-[#172B4D]">Accesos rápidos</h2>
+            <div className="mt-3 divide-y divide-[#EBECF0] rounded-lg border border-[#DFE1E6]">
+              <Link
+                href="/team"
+                className="flex min-h-11 items-center justify-between px-3.5 text-sm font-medium text-[#172B4D] hover:bg-[#FAFBFC]"
+              >
+                <span className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-[#0052CC]" />
+                  Aprobaciones y equipo
+                </span>
+                <ArrowRight className="h-4 w-4 text-[#5E6C84]" />
+              </Link>
+              <Link
+                href="/settings"
+                className="flex min-h-11 items-center justify-between px-3.5 text-sm font-medium text-[#172B4D] hover:bg-[#FAFBFC]"
+              >
+                <span className="flex items-center gap-2">
+                  <Settings className="h-4 w-4 text-[#5E6C84]" />
+                  Copias (JSON / PDF) y 2FA
+                </span>
+                <ArrowRight className="h-4 w-4 text-[#5E6C84]" />
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

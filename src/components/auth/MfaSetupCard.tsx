@@ -361,7 +361,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
             type="button"
             disabled={busy}
             onClick={handleStartEnroll}
-            className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98] disabled:opacity-50"
           >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -437,7 +437,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
             <button
               type="submit"
               disabled={busy || code.length !== 6}
-              className="inline-flex min-h-11 flex-1 select-none items-center justify-center gap-2 rounded-xl bg-[#2D6A4F] px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
+              className="inline-flex min-h-11 flex-1 select-none items-center justify-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0747A6] disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Verificar y activar
