@@ -92,12 +92,57 @@ export interface Database {
           },
         ];
       };
+      organization_invites: {
+        Row: {
+          id: string;
+          organization_id: string;
+          invite_code: string;
+          invited_email: string | null;
+          role: 'manager' | 'employee';
+          created_by: string;
+          used_by: string | null;
+          used_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          invite_code: string;
+          invited_email?: string | null;
+          role?: 'manager' | 'employee';
+          created_by: string;
+          used_by?: string | null;
+          used_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          invite_code?: string;
+          invited_email?: string | null;
+          role?: 'manager' | 'employee';
+          created_by?: string;
+          used_by?: string | null;
+          used_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'organization_invites_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       user_settings: {
         Row: {
           user_id: string;
           timezone: string;
           overtime_reminder_enabled: boolean;
           overtime_reminder_delay_minutes: number;
+          show_medications?: boolean;
           created_at: string;
         };
         Insert: {
@@ -105,6 +150,7 @@ export interface Database {
           timezone?: string;
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
+          show_medications?: boolean;
           created_at?: string;
         };
         Update: {
@@ -112,6 +158,7 @@ export interface Database {
           timezone?: string;
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
+          show_medications?: boolean;
           created_at?: string;
         };
         Relationships: [];
@@ -393,6 +440,10 @@ export interface Database {
       };
       create_organization: {
         Args: { org_name: string; org_slug: string };
+        Returns: Database['public']['Tables']['organizations']['Row'];
+      };
+      join_organization_by_code: {
+        Args: { p_code: string };
         Returns: Database['public']['Tables']['organizations']['Row'];
       };
       check_rate_limit: {

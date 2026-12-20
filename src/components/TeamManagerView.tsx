@@ -7,16 +7,24 @@ import {
   Building2,
   Check,
   Clock,
+  Copy,
   Download,
+  KeyRound,
   Loader2,
   Plus,
+  Trash2,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
+  createOrgInvite,
   createOrganization,
+  joinOrganizationByCode,
+  revokeOrgInvite,
   type MembershipRow,
+  type OrganizationInviteRow,
   type OrganizationWithRole,
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
@@ -31,6 +39,7 @@ interface TeamManagerViewProps {
   selectedOrgId: string | null;
   members: MembershipRow[];
   overtimeEntries: OvertimeEntryRow[];
+  invites?: OrganizationInviteRow[];
 }
 
 const ROLE_LABELS: Record<OrganizationRole, string> = {
@@ -52,10 +61,17 @@ export function TeamManagerView({
   selectedOrgId,
   members,
   overtimeEntries,
+  invites = [],
 }: TeamManagerViewProps) {
   const router = useRouter();
   const [orgName, setOrgName] = useState('');
   const [creatingOrg, setCreatingOrg] = useState(false);
+  const [joinCode, setJoinCode] = useState('');
+  const [joiningOrg, setJoiningOrg] = useState(false);
+  const [inviteRole, setInviteRole] = useState<'employee' | 'manager'>('employee');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [creatingInvite, setCreatingInvite] = useState(false);
+  const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -89,6 +105,85 @@ export function TeamManagerView({
     } finally {
       setCreatingOrg(false);
     }
+  }
+
+  async function handleJoinOrg(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setJoiningOrg(true);
+
+    try {
+      const supabase = createClient();
+      const result = await joinOrganizationByCode(supabase, joinCode);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setJoinCode('');
+      setNotice(`Te has unido a "${result.data.name}".`);
+      router.push(`/team?org=${result.data.id}`);
+      router.refresh();
+    } catch {
+      setError('Error de conexión al unirte a la empresa.');
+    } finally {
+      setJoiningOrg(false);
+    }
+  }
+
+  async function handleCreateInvite(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selectedOrg) return;
+    setError(null);
+    setNotice(null);
+    setCreatingInvite(true);
+
+    try {
+      const supabase = createClient();
+      const result = await createOrgInvite(supabase, {
+        organizationId: selectedOrg.id,
+        role: inviteRole,
+        invitedEmail: inviteEmail,
+        createdBy: userId,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setInviteEmail('');
+      setNotice(`Invitación creada: ${result.data.invite_code}`);
+      router.refresh();
+    } catch {
+      setError('Error al generar el código de invitación.');
+    } finally {
+      setCreatingInvite(false);
+    }
+  }
+
+  async function handleCopyInvite(invite: OrganizationInviteRow) {
+    const text = `Únete a ${selectedOrg?.name ?? 'nuestra empresa'} en Daybook con el código: ${invite.invite_code}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedInviteId(invite.id);
+      setTimeout(() => setCopiedInviteId(null), 2000);
+    } catch {
+      setNotice(`Código: ${invite.invite_code}`);
+    }
+  }
+
+  async function handleRevokeInvite(inviteId: string) {
+    setError(null);
+    setNotice(null);
+    const supabase = createClient();
+    const result = await revokeOrgInvite(supabase, inviteId);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setNotice('Invitación revocada.');
+    router.refresh();
   }
 
   async function handleReview(entryId: string, status: 'approved' | 'rejected') {
@@ -425,12 +520,120 @@ export function TeamManagerView({
                   ))}
                 </ul>
               </div>
+
+              {/* Invitar empleados (solo owner / manager) */}
+              {canManage && selectedOrg ? (
+                <div className="space-y-3 rounded-2xl border border-stone-900/[0.06] bg-white p-5 shadow-sm">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
+                    <UserPlus className="h-4 w-4 text-[#2D6A4F]" />
+                    <span>Invitar empleados</span>
+                  </div>
+
+                  <form onSubmit={handleCreateInvite} className="grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr_auto]">
+                    <select
+                      aria-label="Rol del invitado"
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value as 'employee' | 'manager')}
+                      className="min-h-11 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                    >
+                      <option value="employee">Empleado</option>
+                      <option value="manager">Encargado</option>
+                    </select>
+                    <input
+                      type="email"
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="Email opcional"
+                      className="min-h-11 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={creatingInvite}
+                      className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {creatingInvite ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                      Generar código
+                    </button>
+                  </form>
+
+                  {invites.length > 0 ? (
+                    <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200/70">
+                      {invites.map((invite) => (
+                        <li
+                          key={invite.id}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-mono font-semibold text-[#1C1917]">
+                              {invite.invite_code}
+                            </p>
+                            <p className="text-xs text-[#6B7280]">
+                              {ROLE_LABELS[invite.role]}
+                              {invite.invited_email ? ` · ${invite.invited_email}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyInvite(invite)}
+                              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                            >
+                              {copiedInviteId === invite.id ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-700" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              {copiedInviteId === invite.id ? 'Copiado' : 'Copiar invitación'}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Revocar invitación"
+                              onClick={() => handleRevokeInvite(invite.id)}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
             </>
           ) : (
             <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-8 text-center text-sm text-[#6B7280]">
-              Todavía no perteneces a ninguna organización. Crea la primera arriba.
+              Todavía no perteneces a ninguna organización. Crea la primera arriba o únete con un código.
             </div>
           )}
+
+          {/* Unirse a una empresa con código */}
+          <form
+            onSubmit={handleJoinOrg}
+            className="space-y-3 rounded-2xl border border-stone-900/[0.06] bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
+              <KeyRound className="h-4 w-4 text-[#2D6A4F]" />
+              <span>Unirse a una empresa con código</span>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value)}
+                placeholder="DBK-XXXXXX"
+                className="min-h-11 flex-1 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 font-mono text-base uppercase text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+              />
+              <button
+                type="submit"
+                disabled={joiningOrg || !joinCode.trim()}
+                className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-xl border border-[#2D6A4F] bg-emerald-50 px-4 text-sm font-semibold text-[#2D6A4F] transition-all duration-150 hover:bg-emerald-100 active:scale-[0.98] disabled:opacity-50"
+              >
+                {joiningOrg ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Unirme
+              </button>
+            </div>
+          </form>
         </>
       ) : null}
     </section>

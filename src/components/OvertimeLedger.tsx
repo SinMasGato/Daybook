@@ -9,6 +9,7 @@ import type { Database, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { overtimeEntrySchema } from '@/lib/validation/overtime';
 import { buildOvertimeCsv, computeOvertimeSummary } from '@/lib/services/overtimeService';
+import type { OrganizationWithRole } from '@/lib/services/organizationService';
 
 type OvertimeRow = Database['public']['Tables']['overtime_entries']['Row'];
 
@@ -25,6 +26,7 @@ interface OvertimeLedgerProps {
   entries: OvertimeRow[];
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
+  organizations?: OrganizationWithRole[];
 }
 
 const UNDO_TIMEOUT_MS = 6000;
@@ -35,6 +37,7 @@ export function OvertimeLedger({
   entries,
   workEvents,
   openNewOnLoad,
+  organizations = [],
 }: OvertimeLedgerProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
@@ -47,6 +50,7 @@ export function OvertimeLedger({
   const [hoursInput, setHoursInput] = useState('0');
   const [minutesInput, setMinutesInput] = useState('30');
   const [eventId, setEventId] = useState('');
+  const [selectedOrgId, setSelectedOrgId] = useState('');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,6 +92,7 @@ export function OvertimeLedger({
     setHoursInput('0');
     setMinutesInput('30');
     setEventId('');
+    setSelectedOrgId('');
     setNotes('');
     setFormError(null);
     setFormOpen(true);
@@ -100,6 +105,7 @@ export function OvertimeLedger({
     setHoursInput(String(Math.floor(entry.minutes / 60)));
     setMinutesInput(String(entry.minutes % 60));
     setEventId(entry.event_id ?? '');
+    setSelectedOrgId(entry.organization_id ?? '');
     setNotes(entry.notes ?? '');
     setFormError(null);
     setFormOpen(true);
@@ -134,12 +140,16 @@ export function OvertimeLedger({
     setSaving(true);
     try {
       const supabase = createClient();
+      const orgIdToSave = selectedOrgId || null;
       const payload = {
         entry_date: parsed.data.entry_date,
         entry_type: parsed.data.entry_type,
         minutes: parsed.data.minutes,
         event_id: parsed.data.event_id ?? null,
         notes: parsed.data.notes ?? null,
+        ...(orgIdToSave
+          ? { organization_id: orgIdToSave, status: 'pending' as const }
+          : { organization_id: null }),
       };
 
       const { error } = editingEntry
@@ -462,6 +472,30 @@ export function OvertimeLedger({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
+            {organizations.length > 0 ? (
+              <div>
+                <label
+                  htmlFor="overtime-org-scope"
+                  className="mb-1 block text-xs font-semibold text-stone-600"
+                >
+                  Tipo de registro
+                </label>
+                <select
+                  id="overtime-org-scope"
+                  value={selectedOrgId}
+                  onChange={(e) => setSelectedOrgId(e.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                >
+                  <option value="">Personal</option>
+                  {organizations.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name} (pendiente de aprobación)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"

@@ -16,7 +16,7 @@ export default async function SettingsPage() {
 
   const { data: settings } = await supabase
     .from('user_settings')
-    .select('timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes')
+    .select('timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, show_medications')
     .eq('user_id', user.id)
     .maybeSingle();
 
@@ -25,6 +25,7 @@ export default async function SettingsPage() {
       initialTimezone={settings?.timezone ?? 'Europe/Madrid'}
       initialOvertimeEnabled={settings?.overtime_reminder_enabled ?? true}
       initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}
+      initialShowMedications={settings?.show_medications ?? true}
     />
   );
 }

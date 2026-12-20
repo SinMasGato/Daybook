@@ -1,10 +1,12 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import {
+  listOrgInvites,
   listOrgMembers,
   listOrgOvertimeEntries,
   listUserOrganizations,
   type MembershipRow,
+  type OrganizationInviteRow,
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
 import { TeamManagerView } from '@/components/TeamManagerView';
@@ -35,6 +37,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
         selectedOrgId={null}
         members={[]}
         overtimeEntries={[]}
+        invites={[]}
       />
     );
   }
@@ -47,11 +50,16 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
 
   let members: MembershipRow[] = [];
   let overtimeEntries: OvertimeEntryRow[] = [];
+  let invites: OrganizationInviteRow[] = [];
 
   if (selectedOrg) {
-    const [membersResult, overtimeResult] = await Promise.all([
+    const isManager = selectedOrg.role === 'owner' || selectedOrg.role === 'manager';
+    const [membersResult, overtimeResult, invitesResult] = await Promise.all([
       listOrgMembers(supabase, selectedOrg.id),
       listOrgOvertimeEntries(supabase, selectedOrg.id),
+      isManager
+        ? listOrgInvites(supabase, selectedOrg.id)
+        : Promise.resolve({ ok: true as const, data: [] as OrganizationInviteRow[] }),
     ]);
 
     if (membersResult.ok) {
@@ -59,6 +67,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
     }
     if (overtimeResult.ok) {
       overtimeEntries = overtimeResult.data;
+    }
+    if (invitesResult.ok) {
+      invites = invitesResult.data;
     }
   }
 
@@ -70,6 +81,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       selectedOrgId={selectedOrg?.id ?? null}
       members={members}
       overtimeEntries={overtimeEntries}
+      invites={invites}
     />
   );
 }

@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 import {
   createOrganization,
+  generateInviteCode,
+  joinOrganizationByCode,
   listUserOrganizations,
   normalizeOrgSlug,
 } from '@/lib/services/organizationService';
@@ -110,5 +112,43 @@ describe('listUserOrganizations', () => {
       ok: true,
       data: [{ ...orgRow, role: 'owner' }],
     });
+  });
+});
+
+describe('generateInviteCode', () => {
+  it('genera código DBK-XXXXXX sin caracteres ambiguos (O, 0, I, 1)', () => {
+    for (let i = 0; i < 20; i += 1) {
+      const code = generateInviteCode();
+      expect(code).toMatch(/^DBK-[A-HJ-NP-Z2-9]{6}$/);
+    }
+  });
+});
+
+describe('joinOrganizationByCode', () => {
+  it('rechaza códigos vacíos sin llamar a Supabase', async () => {
+    const rpc = vi.fn();
+    const mockSupabase = { rpc } as unknown as SupabaseClient<Database>;
+
+    const result = await joinOrganizationByCode(mockSupabase, '   ');
+    expect(result.ok).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('llama a rpc join_organization_by_code en mayúsculas y sin espacios', async () => {
+    const fakeOrg = {
+      id: 'org-2',
+      name: 'Bistro Norte',
+      slug: 'bistro-norte',
+      created_by: 'user-owner',
+      created_at: '2026-12-20T10:00:00Z',
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: fakeOrg, error: null });
+    const mockSupabase = { rpc } as unknown as SupabaseClient<Database>;
+
+    const result = await joinOrganizationByCode(mockSupabase, '  dbk-ab34cd  ');
+    expect(rpc).toHaveBeenCalledWith('join_organization_by_code', {
+      p_code: 'DBK-AB34CD',
+    });
+    expect(result).toEqual({ ok: true, data: fakeOrg });
   });
 });

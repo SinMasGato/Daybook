@@ -62,7 +62,7 @@ function buildPrompt(mode: ParseMode, referenceDate: string): string {
       'Devuelve EXCLUSIVAMENTE un objeto JSON válido con la estructura:',
       '{ "items": [{ "title": string, "personName": string | null, "suggestedCategory": "work" | "boxing", "date": "YYYY-MM-DD", "startTime": "HH:MM", "endTime": "HH:MM", "confidence": "high" | "medium" | "low" }], "warnings": string[] }',
       'Reglas estrictas:',
-      '- Si el cuadrante tiene varios nombres/personas (ej. Juan, Naye, Soto, Pica), devuelve personName con el nombre exacto de cada persona y un título claro (ej. "Turno Naye").',
+      '- Si el cuadrante tiene varios nombres/personas (ej. Juan, Naye, Soto, Toñin), devuelve personName con el nombre exacto de cada persona y un título claro (ej. "Turno Naye").',
       '- Si una celda tiene turno partido (ej. 12-16 / 19:30-23:30), devuelve dos items separados para esa fecha y persona.',
       '- Omite celdas "OFF", "LIBRE", "DESC" o vacías.',
       '- Si un turno termina a medianoche o cruza la medianoche (ej. 20:00 - 00:00), devuelve startTime: "20:00" y endTime: "00:00".',

@@ -1,6 +1,10 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { OvertimeLedger } from '@/components/OvertimeLedger';
+import {
+  listUserOrganizations,
+  type OrganizationWithRole,
+} from '@/lib/services/organizationService';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,11 +26,11 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const openNewOnLoad =
     params.new === 'true' || (Array.isArray(params.new) && params.new[0] === 'true');
 
-  const [settingsResult, entriesResult, workCalendarsResult] = await Promise.all([
+  const [settingsResult, entriesResult, workCalendarsResult, orgsResult] = await Promise.all([
     supabase.from('user_settings').select('timezone').eq('user_id', user.id).maybeSingle(),
     supabase
       .from('overtime_entries')
-      .select('id, user_id, event_id, entry_date, entry_type, minutes, notes, created_at')
+      .select('id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at')
       .eq('user_id', user.id)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false }),
@@ -35,7 +39,10 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       .select('id')
       .eq('user_id', user.id)
       .eq('category', 'work'),
+    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
   ]);
+
+  const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
 
   const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
   const workCalendarIds = (workCalendarsResult.data ?? []).map((c) => c.id);
@@ -66,6 +73,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       entries={entriesResult.data ?? []}
       workEvents={workEvents}
       openNewOnLoad={openNewOnLoad}
+      organizations={organizations}
     />
   );
 }

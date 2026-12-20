@@ -17,6 +17,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import type { Database } from '@/types/database';
+import type { OrganizationWithRole } from '@/lib/services/organizationService';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
@@ -25,21 +26,29 @@ interface ProtectedShellProps {
   userEmail: string;
   calendars: CalendarRow[];
   timezone: string;
+  showMedications?: boolean;
+  organizations?: OrganizationWithRole[];
 }
-
-const NAV_ITEMS = [
-  { href: '/', label: 'Hoy', icon: Home },
-  { href: '/calendar', label: 'Calendario', icon: CalendarDays },
-  { href: '/overtime', label: 'Horas Extras', icon: Clock },
-  { href: '/meds', label: 'Medicinas', icon: Pill },
-] as const;
 
 export function ProtectedShell({
   children,
   userEmail,
   calendars,
   timezone,
+  showMedications = true,
+  organizations = [],
 }: ProtectedShellProps) {
+  const navItems = [
+    { href: '/', label: 'Hoy', icon: Home },
+    { href: '/calendar', label: 'Calendario', icon: CalendarDays },
+    { href: '/overtime', label: 'Horas Extras', icon: Clock },
+    showMedications
+      ? { href: '/meds', label: 'Medicinas', icon: Pill }
+      : { href: '/team', label: 'Equipo', icon: Users },
+  ] as const;
+  const managedOrganizations = organizations.filter(
+    (o) => o.role === 'owner' || o.role === 'manager',
+  );
   const pathname = usePathname();
   const router = useRouter();
   const [importOpen, setImportOpen] = useState(false);
@@ -117,7 +126,7 @@ export function ProtectedShell({
         className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200/70 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
       >
         <div className="mx-auto grid max-w-3xl grid-cols-4 gap-1 px-2 py-1.5">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 
@@ -144,6 +153,7 @@ export function ProtectedShell({
         onClose={() => setImportOpen(false)}
         calendars={calendars}
         timezone={timezone}
+        managedOrganizations={managedOrganizations}
       />
     </div>
   );

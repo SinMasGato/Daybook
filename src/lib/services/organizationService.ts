@@ -5,6 +5,21 @@ import type { Result } from '@/lib/types/result';
 export type OrganizationRow = Database['public']['Tables']['organizations']['Row'];
 export type MembershipRow = Database['public']['Tables']['memberships']['Row'];
 export type OvertimeEntryRow = Database['public']['Tables']['overtime_entries']['Row'];
+export type OrganizationInviteRow = Database['public']['Tables']['organization_invites']['Row'];
+
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Genera un código de invitación legible con formato DBK-XXXXXX (sin O/0/I/1).
+ */
+export function generateInviteCode(): string {
+  let suffix = '';
+  for (let i = 0; i < 6; i += 1) {
+    const idx = Math.floor(Math.random() * INVITE_ALPHABET.length);
+    suffix += INVITE_ALPHABET[idx];
+  }
+  return `DBK-${suffix}`;
+}
 
 export interface OrganizationWithRole extends OrganizationRow {
   role: OrganizationRole;
@@ -131,4 +146,89 @@ export async function listOrgOvertimeEntries(
   }
 
   return { ok: true, data: data ?? [] };
+}
+
+export async function listOrgInvites(
+  supabase: SupabaseClient<Database>,
+  organizationId: string,
+): Promise<Result<OrganizationInviteRow[]>> {
+  const { data, error } = await supabase
+    .from('organization_invites')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .is('used_at', null)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return { ok: false, error: 'No se pudieron cargar las invitaciones pendientes.' };
+  }
+
+  return { ok: true, data: data ?? [] };
+}
+
+export async function createOrgInvite(
+  supabase: SupabaseClient<Database>,
+  params: {
+    organizationId: string;
+    role: 'manager' | 'employee';
+    invitedEmail?: string | null;
+    createdBy: string;
+  },
+): Promise<Result<OrganizationInviteRow>> {
+  const inviteCode = generateInviteCode();
+  const normalizedEmail = params.invitedEmail?.trim().toLowerCase() || null;
+
+  const { data, error } = await supabase
+    .from('organization_invites')
+    .insert({
+      organization_id: params.organizationId,
+      invite_code: inviteCode,
+      invited_email: normalizedEmail,
+      role: params.role,
+      created_by: params.createdBy,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? 'No se pudo generar la invitación.' };
+  }
+
+  return { ok: true, data };
+}
+
+export async function revokeOrgInvite(
+  supabase: SupabaseClient<Database>,
+  inviteId: string,
+): Promise<Result<void>> {
+  const { error } = await supabase
+    .from('organization_invites')
+    .delete()
+    .eq('id', inviteId);
+
+  if (error) {
+    return { ok: false, error: 'No se pudo revocar la invitación.' };
+  }
+
+  return { ok: true, data: undefined };
+}
+
+export async function joinOrganizationByCode(
+  supabase: SupabaseClient<Database>,
+  code: string,
+): Promise<Result<OrganizationRow>> {
+  const normalizedCode = code.trim().toUpperCase();
+  if (!normalizedCode) {
+    return { ok: false, error: 'Introduce un código de invitación válido.' };
+  }
+
+  const { data, error } = await supabase.rpc('join_organization_by_code', {
+    p_code: normalizedCode,
+  });
+
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? 'Código de invitación inválido o caducado.' };
+  }
+
+  return { ok: true, data };
 }

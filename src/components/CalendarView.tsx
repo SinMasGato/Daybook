@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
 import { addDaysToIsoDate, formatTimeInZone, getLocalDateParts } from '@/lib/time';
@@ -89,6 +89,31 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const [editingCalendar, setEditingCalendar] = useState<CalendarRow | null>(null);
+  const [calName, setCalName] = useState('');
+  const [calColor, setCalColor] = useState('#2D6A4F');
+  const [savingCalendar, setSavingCalendar] = useState(false);
+
+  async function handleSaveCalendar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingCalendar || !calName.trim()) return;
+    setSavingCalendar(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('calendars')
+        .update({ name: calName.trim(), color: calColor })
+        .eq('id', editingCalendar.id)
+        .eq('user_id', userId);
+      if (!error) {
+        setEditingCalendar(null);
+        router.refresh();
+      }
+    } finally {
+      setSavingCalendar(false);
+    }
+  }
 
   const calendarMap = useMemo(() => {
     const map = new Map<string, CalendarRow>();
@@ -410,28 +435,41 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                   ? 'border-orange-600 bg-orange-600 text-white'
                   : 'border-[#2D6A4F] bg-[#2D6A4F] text-white';
             return (
-              <button
-                key={cal.id}
-                type="button"
-                onClick={() => toggleCalendar(cal.id)}
-                aria-pressed={active}
-                className={`inline-flex min-h-11 select-none items-center gap-2 rounded-full border px-4 text-sm font-medium transition-all duration-150 active:scale-[0.98] ${
-                  active
-                    ? activeCategoryClass
-                    : 'border-stone-900/[0.08] bg-white text-stone-600'
-                }`}
-              >
-                <span
-                  className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
-                  style={{ backgroundColor: cal.color }}
-                />
-                {cal.category === 'work' ? (
-                  <ChefKnifeIcon className="h-4 w-4 shrink-0" />
-                ) : cal.category === 'boxing' ? (
-                  <BoxingGloveIcon className="h-4 w-4 shrink-0" />
-                ) : null}
-                {cal.name}
-              </button>
+              <div key={cal.id} className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => toggleCalendar(cal.id)}
+                  aria-pressed={active}
+                  className={`inline-flex min-h-11 select-none items-center gap-2 rounded-full border px-4 text-sm font-medium transition-all duration-150 active:scale-[0.98] ${
+                    active
+                      ? activeCategoryClass
+                      : 'border-stone-900/[0.08] bg-white text-stone-600'
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
+                    style={{ backgroundColor: cal.color }}
+                  />
+                  {cal.category === 'work' ? (
+                    <ChefKnifeIcon className="h-4 w-4 shrink-0" />
+                  ) : cal.category === 'boxing' ? (
+                    <BoxingGloveIcon className="h-4 w-4 shrink-0" />
+                  ) : null}
+                  {cal.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Editar ${cal.name}`}
+                  onClick={() => {
+                    setEditingCalendar(cal);
+                    setCalName(cal.name);
+                    setCalColor(cal.color);
+                  }}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-900/[0.08] bg-white text-stone-500 transition hover:bg-stone-100 hover:text-[#1C1917]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              </div>
             );
           })}
         </div>
@@ -793,6 +831,72 @@ export function CalendarView({ userId, timeZone, calendars, events }: CalendarVi
                 >
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   {editingEvent ? 'Guardar cambios' : 'Crear evento'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal para editar nombre y color de un calendario/empleado */}
+      {editingCalendar ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-3xl border border-stone-900/[0.06] bg-white p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#1C1917]">Editar calendario</h2>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={() => setEditingCalendar(null)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCalendar} className="space-y-4">
+              <div>
+                <label htmlFor="edit-cal-name" className="mb-1 block text-xs font-semibold text-stone-600">
+                  Nombre
+                </label>
+                <input
+                  id="edit-cal-name"
+                  type="text"
+                  required
+                  value={calName}
+                  onChange={(e) => setCalName(e.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-cal-color" className="mb-1 block text-xs font-semibold text-stone-600">
+                  Color
+                </label>
+                <div className="flex items-center gap-3">
+                  <input
+                    id="edit-cal-color"
+                    type="color"
+                    value={calColor}
+                    onChange={(e) => setCalColor(e.target.value)}
+                    className="h-11 w-14 cursor-pointer rounded-xl border border-stone-200 bg-white p-1"
+                  />
+                  <span className="font-mono text-xs text-stone-500">{calColor}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditingCalendar(null)}
+                  className="min-h-11 flex-1 rounded-2xl border border-stone-200 bg-white text-sm font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCalendar || !calName.trim()}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  {savingCalendar ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Guardar
                 </button>
               </div>
             </form>

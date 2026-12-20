@@ -12,6 +12,7 @@ import type {
   ScheduleParsedItem,
 } from '@/lib/ai/schemas';
 import type { Database } from '@/types/database';
+import type { OrganizationWithRole } from '@/lib/services/organizationService';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
@@ -21,6 +22,7 @@ interface ScreenshotImporterProps {
   calendars: CalendarRow[];
   timezone: string;
   initialMode?: ParseMode;
+  managedOrganizations?: OrganizationWithRole[];
 }
 
 interface EditableScheduleRow extends ScheduleParsedItem {
@@ -130,9 +132,11 @@ export function ScreenshotImporter({
   calendars,
   timezone,
   initialMode = 'schedule',
+  managedOrganizations = [],
 }: ScreenshotImporterProps) {
   const router = useRouter();
   const [mode, setMode] = useState<ParseMode>(initialMode);
+  const [targetOrgId, setTargetOrgId] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [step, setStep] = useState<'upload' | 'review'>('upload');
@@ -436,6 +440,7 @@ export function ScreenshotImporter({
               .from('calendars')
               .insert({
                 user_id: user.id,
+                organization_id: targetOrgId || null,
                 name: personName,
                 category: 'work',
                 color: nextPaletteColor(),
@@ -464,6 +469,7 @@ export function ScreenshotImporter({
           const endIso = buildIsoWithLocalOffset(endDate, row.endTime, timezone);
           return {
             user_id: user.id,
+            organization_id: targetOrgId || null,
             calendar_id: calendarId,
             title: row.title.trim(),
             start_time: startIso,
@@ -637,6 +643,30 @@ export function ScreenshotImporter({
 
         {step === 'upload' ? (
           <form onSubmit={handleAnalyze} className="space-y-4">
+            {mode === 'schedule' && managedOrganizations.length > 0 ? (
+              <div>
+                <label
+                  htmlFor="import-target-org"
+                  className="mb-1 block text-xs font-semibold text-stone-600"
+                >
+                  Guardar en
+                </label>
+                <select
+                  id="import-target-org"
+                  value={targetOrgId}
+                  onChange={(e) => setTargetOrgId(e.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                >
+                  <option value="">Personal</option>
+                  {managedOrganizations.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name} (equipo compartido)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
