@@ -5,25 +5,9 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
-    # Ignora saltos de versión mayor incompatibles mientras Daybook permanezca en Next.js 15 / Zod 3.
+    # Ignora todos los saltos de versión mayor no planificados (ej. TypeScript 7, Next o Zod futuros).
     ignore:
-      - dependency-name: "next"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "eslint-config-next"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "eslint"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@eslint/eslintrc"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "zod"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react-dom"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     # Agrupa actualizaciones menores y parches en una sola PR semanal.
     groups:

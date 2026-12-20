@@ -54,27 +54,39 @@ export function SettingsView({
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
-    setIsStandalone(standalone);
+    let active = true;
 
-    const supported =
-      'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-    setPushSupported(supported);
+    async function checkDeviceCapabilities() {
+      await Promise.resolve();
+      if (!active) return;
 
-    if ('Notification' in window) {
-      setNotificationPermission(Notification.permission);
-    }
+      const standalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+      setIsStandalone(standalone);
 
-    if (supported) {
-      navigator.serviceWorker.getRegistration('/sw.js').then((reg) => {
+      const supported =
+        'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+      setPushSupported(supported);
+
+      if ('Notification' in window) {
+        setNotificationPermission(Notification.permission);
+      }
+
+      if (supported) {
+        const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+        if (!active) return;
         setSwActive(Boolean(reg));
-        reg?.pushManager.getSubscription().then((sub) => {
-          setPushActive(Boolean(sub));
-        });
-      });
+        const sub = await reg?.pushManager.getSubscription();
+        if (!active) return;
+        setPushActive(Boolean(sub));
+      }
     }
+
+    void checkDeviceCapabilities();
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleSaveSettings(e: React.FormEvent) {

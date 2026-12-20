@@ -37,9 +37,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const loadMfaState = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchMfaState = useCallback(async () => {
     try {
       const supabase = createClient();
       const [{ data: aalData }, { data: factorsData, error: factorsError }] = await Promise.all([
@@ -48,27 +46,54 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
       ]);
 
       if (factorsError) {
-        setError('No se pudo consultar la configuración de verificación en dos pasos.');
-        return;
+        return { error: 'No se pudo consultar la configuración de verificación en dos pasos.' };
       }
 
-      setCurrentLevel(aalData?.currentLevel ?? null);
       const totpFactors = (factorsData?.totp ?? []).map((f) => ({
         id: f.id,
         friendlyName: f.friendly_name ?? 'App autenticadora',
         createdAt: f.created_at,
       }));
-      setVerifiedFactors(totpFactors);
+
+      return {
+        currentLevel: aalData?.currentLevel ?? null,
+        totpFactors,
+        error: null,
+      };
     } catch {
-      setError('Error de conexión al cargar la seguridad de la cuenta.');
-    } finally {
-      setLoading(false);
+      return { error: 'Error de conexión al cargar la seguridad de la cuenta.' };
     }
   }, []);
 
+  const loadMfaState = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const result = await fetchMfaState();
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setCurrentLevel(result.currentLevel ?? null);
+      setVerifiedFactors(result.totpFactors ?? []);
+    }
+    setLoading(false);
+  }, [fetchMfaState]);
+
   useEffect(() => {
-    void loadMfaState();
-  }, [loadMfaState]);
+    let active = true;
+    void fetchMfaState().then((result) => {
+      if (!active) return;
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setCurrentLevel(result.currentLevel ?? null);
+        setVerifiedFactors(result.totpFactors ?? []);
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchMfaState]);
 
   async function handleStartEnroll() {
     setBusy(true);

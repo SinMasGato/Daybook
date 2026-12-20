@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -136,6 +136,7 @@ export function ScreenshotImporter({
 }: ScreenshotImporterProps) {
   const router = useRouter();
   const [mode, setMode] = useState<ParseMode>(initialMode);
+  const [prevOpen, setPrevOpen] = useState(open);
   const [targetOrgId, setTargetOrgId] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [progressLabel, setProgressLabel] = useState<string | null>(null);
@@ -153,11 +154,12 @@ export function ScreenshotImporter({
     Array<{ id: string; calendar_id: string; title: string; start_time: string }>
   >([]);
 
-  useEffect(() => {
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setMode(initialMode);
     }
-  }, [open, initialMode]);
+  }
 
   if (!open) return null;
 

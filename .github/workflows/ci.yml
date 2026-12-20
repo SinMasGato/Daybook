@@ -24,8 +24,8 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      - name: Auditar vulnerabilidades críticas (npm audit)
-        run: npm audit --audit-level=critical
+      - name: Auditar vulnerabilidades altas y críticas (npm audit)
+        run: npm audit --audit-level=high
 
       - name: Comprobar tipos (TypeScript)
         run: npm run typecheck
