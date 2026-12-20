@@ -48,7 +48,7 @@ export async function POST() {
   webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
 
   const payload = JSON.stringify({
-    title: 'Guerreando mi amor',
+    title: 'Daybook',
     body: '¡Avisos activos! Así recibirás tus recordatorios.',
     url: '/',
   });

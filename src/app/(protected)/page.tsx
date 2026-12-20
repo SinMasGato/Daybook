@@ -1,13 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { CalendarDays, Clock, Heart, Pill, Plus, Sparkles } from 'lucide-react';
+import { CalendarDays, Clock, Pill, Plus, Sparkles, Sun } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { getDailyLoveMessage } from '@/lib/daily-love';
+import { getDailyFocusMessage } from '@/lib/daily-focus';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import {
   BoxingGloveIcon,
   ChefKnifeIcon,
-  PuppyIcon,
 } from '@/components/icons/FriendlyIcons';
 import {
   formatMinutesToHoursMinutes,
@@ -44,7 +43,7 @@ export default async function TodayPage() {
   const localNow = getLocalDateParts(new Date(), timeZone);
   const todayStr = localNow.dateStr;
   const greeting = getGreeting(localNow.timeStr);
-  const dailyLoveMessage = getDailyLoveMessage(todayStr);
+  const dailyFocusMessage = getDailyFocusMessage(todayStr);
 
   // Ventana amplia UTC para cubrir cualquier offset horario del día local.
   const [y, m, d] = todayStr.split('-').map(Number);
@@ -115,22 +114,24 @@ export default async function TodayPage() {
     <section className="space-y-5">
       <div className="rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-[0_2px_12px_rgba(28,25,23,0.04)]">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50/90 ring-1 ring-amber-200/60">
-            <PuppyIcon className="h-9 w-9" />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F] ring-1 ring-emerald-200/70">
+            <Sun className="h-6 w-6" />
           </div>
           <div className="min-w-0">
             <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#2D6A4F]">
               <Sparkles className="h-3.5 w-3.5" />
               {todayStr}
             </p>
-            <h1 className="text-2xl font-bold tracking-tight text-stone-800">{greeting}</h1>
-            <p className="text-xs text-stone-500">Todo organizado, un paso a la vez.</p>
+            <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">{greeting}</h1>
+            <p className="text-xs text-[#6B7280]">Resumen y enfoque del día</p>
           </div>
         </div>
 
-        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-200/60 bg-gradient-to-br from-rose-50/80 via-amber-50/40 to-white px-4 py-3.5">
-          <Heart className="mt-0.5 h-4 w-4 shrink-0 fill-rose-400 text-rose-400" />
-          <p className="text-sm leading-relaxed text-stone-700">{dailyLoveMessage}</p>
+        <div className="mt-4 rounded-2xl border border-stone-200/70 bg-[#FAF8F5] px-4 py-3.5">
+          <p className="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+            Enfoque de hoy
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-stone-700">{dailyFocusMessage}</p>
         </div>
       </div>
 

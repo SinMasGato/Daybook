@@ -1,4 +1,4 @@
-# Guerreando mi amor (Daybook)
+# Daybook
 
 **PWA *mobile-first* para iOS Safari** diseñada para centralizar turnos de trabajo, entrenamientos, bolsa de horas extras, control diario de medicación y digitalización de horarios/recetas mediante **IA multimodal**, con notificaciones **Web Push** nativas en iPhone.
 

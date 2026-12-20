@@ -1,6 +1,6 @@
 {
-  "name": "Guerreando mi amor",
-  "short_name": "Guerreando",
+  "name": "Daybook",
+  "short_name": "Daybook",
   "description": "Agenda personal de turnos, boxeo, horas extras y medicación",
   "start_url": "/",
   "display": "standalone",

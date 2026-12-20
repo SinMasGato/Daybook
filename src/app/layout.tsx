@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Guerreando mi amor',
+  title: 'Daybook',
   description: 'Agenda personal de trabajo, boxeo, horas extras y medicación.',
   manifest: '/manifest.webmanifest',
   icons: {
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Guerreando mi amor',
+    title: 'Daybook',
   },
 };
 

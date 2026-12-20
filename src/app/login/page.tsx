@@ -1,6 +1,6 @@
 import Link from 'next/link';
+import { CalendarCheck2 } from 'lucide-react';
 import { LoginForm } from '@/components/auth/LoginForm';
-import { PuppyIcon } from '@/components/icons/FriendlyIcons';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,10 +16,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     <main className="flex min-h-dvh flex-col items-center justify-center bg-[#F7F5F2] px-4 py-10">
       <div className="w-full max-w-sm rounded-3xl border border-stone-200/70 bg-white/95 p-7 shadow-[0_4px_24px_rgba(28,25,23,0.05)]">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-50/90 ring-1 ring-amber-200/60">
-            <PuppyIcon className="h-11 w-11" />
+          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-50 text-[#2D6A4F] ring-1 ring-emerald-200/70">
+            <CalendarCheck2 className="h-9 w-9" />
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-[#1C1917]">Guerreando mi amor</h1>
+          <h1 className="text-xl font-bold tracking-tight text-[#1C1917]">Daybook</h1>
           <p className="mt-1 text-sm text-[#6B7280]">Acceso privado a tu agenda personal</p>
         </div>
 

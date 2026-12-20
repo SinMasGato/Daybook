@@ -15,7 +15,7 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'Guerreando mi amor',
+    title: 'Daybook',
     body: 'Tienes un recordatorio pendiente.',
     url: '/',
   };

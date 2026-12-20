@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  CalendarCheck2,
   CalendarDays,
   Clock,
   Home,
@@ -14,7 +15,6 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
-import { PuppyIcon } from '@/components/icons/FriendlyIcons';
 import type { Database } from '@/types/database';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
@@ -64,8 +64,8 @@ export function ProtectedShell({
               href="/"
               className="inline-flex min-h-11 items-center gap-2 text-base font-bold tracking-tight text-[#1C1917] select-none"
             >
-              <PuppyIcon className="h-6 w-6 shrink-0" />
-              Guerreando mi amor
+              <CalendarCheck2 className="h-5 w-5 shrink-0 text-[#2D6A4F]" />
+              Daybook
             </Link>
             <p className="-mt-2 truncate text-xs text-[#6B7280]">{userEmail}</p>
           </div>
