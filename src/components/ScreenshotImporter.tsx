@@ -426,9 +426,12 @@ export function ScreenshotImporter({
           ),
         );
 
+        const normalizedTargetOrgId = targetOrgId || null;
+
         for (const personName of distinctPersons) {
           const lower = personName.toLowerCase();
           const match = knownCalendars.find((c) => {
+            if ((c.organization_id ?? null) !== normalizedTargetOrgId) return false;
             const cLower = c.name.trim().toLowerCase();
             return cLower === lower || cLower === `trabajo · ${lower}` || cLower === `trabajo - ${lower}`;
           });
@@ -440,7 +443,7 @@ export function ScreenshotImporter({
               .from('calendars')
               .insert({
                 user_id: user.id,
-                organization_id: targetOrgId || null,
+                organization_id: normalizedTargetOrgId,
                 name: personName,
                 category: 'work',
                 color: nextPaletteColor(),
@@ -456,10 +459,45 @@ export function ScreenshotImporter({
           }
         }
 
+        // Asegura que los eventos de empresa se vinculen siempre a un calendario del mismo ámbito.
+        let fallbackOrgCalendarId: string | null = null;
+        if (normalizedTargetOrgId) {
+          const existingOrgCal = knownCalendars.find(
+            (c) => (c.organization_id ?? null) === normalizedTargetOrgId,
+          );
+          if (existingOrgCal) {
+            fallbackOrgCalendarId = existingOrgCal.id;
+          } else {
+            const { data: createdFallback, error: fallbackError } = await supabase
+              .from('calendars')
+              .insert({
+                user_id: user.id,
+                organization_id: normalizedTargetOrgId,
+                name: 'General',
+                category: 'work',
+                color: nextPaletteColor(),
+                is_visible: true,
+              })
+              .select()
+              .single();
+            if (!fallbackError && createdFallback) {
+              knownCalendars.push(createdFallback);
+              fallbackOrgCalendarId = createdFallback.id;
+            }
+          }
+        }
+
         const inserts = selectedRows.map((row) => {
           const personKey = row.personName?.trim().toLowerCase();
-          const calendarId =
+          let calendarId =
             (personKey ? resolvedCalendarByPerson.get(personKey) : undefined) ?? row.calendarId;
+          const resolvedCal = knownCalendars.find((c) => c.id === calendarId);
+          if (
+            normalizedTargetOrgId &&
+            (resolvedCal?.organization_id ?? null) !== normalizedTargetOrgId
+          ) {
+            calendarId = fallbackOrgCalendarId ?? calendarId;
+          }
           if (!calendarId) {
             throw new Error('Selecciona un calendario destino para cada fila.');
           }
@@ -469,7 +507,7 @@ export function ScreenshotImporter({
           const endIso = buildIsoWithLocalOffset(endDate, row.endTime, timezone);
           return {
             user_id: user.id,
-            organization_id: targetOrgId || null,
+            organization_id: normalizedTargetOrgId,
             calendar_id: calendarId,
             title: row.title.trim(),
             start_time: startIso,
@@ -491,7 +529,6 @@ export function ScreenshotImporter({
             await supabase
               .from('events')
               .delete()
-              .eq('user_id', user.id)
               .in(
                 'id',
                 matchingExisting.map((ev) => ev.id),
@@ -525,6 +562,7 @@ export function ScreenshotImporter({
           return;
         }
 
+        const normalizedTargetOrgId = targetOrgId || null;
         const inserts = selectedRows.map((row) => {
           const totalMinutes = Math.max(0, Math.trunc(row.hours)) * 60 + Math.max(0, Math.trunc(row.mins));
           if (totalMinutes < 1 || totalMinutes > 1440) {
@@ -537,6 +575,9 @@ export function ScreenshotImporter({
             minutes: totalMinutes,
             event_id: null,
             notes: row.notes?.trim() || null,
+            ...(normalizedTargetOrgId
+              ? { organization_id: normalizedTargetOrgId, status: 'pending' as const }
+              : { organization_id: null }),
           };
         });
 

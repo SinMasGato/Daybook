@@ -114,8 +114,7 @@ export function CalendarView({
       const { error } = await supabase
         .from('calendars')
         .update({ name: newName, color: calColor })
-        .eq('id', editingCalendar.id)
-        .eq('user_id', userId);
+        .eq('id', editingCalendar.id);
       if (!error) {
         if (oldName && oldName !== newName) {
           const matchingEvents = events.filter(
@@ -126,8 +125,7 @@ export function CalendarView({
               supabase
                 .from('events')
                 .update({ title: ev.title.replaceAll(oldName, newName) })
-                .eq('id', ev.id)
-                .eq('user_id', userId),
+                .eq('id', ev.id),
             ),
           );
         }
@@ -146,8 +144,7 @@ export function CalendarView({
       const { error } = await supabase
         .from('calendars')
         .update({ deleted_at: new Date().toISOString() })
-        .eq('id', cal.id)
-        .eq('user_id', userId);
+        .eq('id', cal.id);
       if (!error) {
         await recordAuditEvent(supabase, {
           organizationId: cal.organization_id ?? null,
@@ -170,8 +167,7 @@ export function CalendarView({
     const { error } = await supabase
       .from('calendars')
       .update({ deleted_at: null })
-      .eq('id', cal.id)
-      .eq('user_id', userId);
+      .eq('id', cal.id);
     if (!error) {
       await recordAuditEvent(supabase, {
         organizationId: cal.organization_id ?? null,
@@ -251,17 +247,20 @@ export function CalendarView({
     void supabase
       .from('calendars')
       .update({ is_visible: nextVisible })
-      .eq('id', id)
-      .eq('user_id', userId);
+      .eq('id', id);
   }
 
   function setAllCalendarsVisible(visible: boolean) {
     setVisibleCalendarIds(visible ? new Set(calendars.map((c) => c.id)) : new Set());
+    if (calendars.length === 0) return;
     const supabase = createClient();
     void supabase
       .from('calendars')
       .update({ is_visible: visible })
-      .eq('user_id', userId);
+      .in(
+        'id',
+        calendars.map((c) => c.id),
+      );
   }
 
   function shiftRange(direction: -1 | 1) {
@@ -329,8 +328,10 @@ export function CalendarView({
     setSaving(true);
     try {
       const supabase = createClient();
+      const selectedCal = calendars.find((c) => c.id === parsed.data.calendar_id);
       const payload = {
         calendar_id: parsed.data.calendar_id,
+        organization_id: selectedCal?.organization_id ?? null,
         title: parsed.data.title,
         notes: parsed.data.notes ?? null,
         start_time: parsed.data.start_time,
@@ -342,7 +343,6 @@ export function CalendarView({
             .from('events')
             .update(payload)
             .eq('id', editingEvent.id)
-            .eq('user_id', userId)
         : await supabase.from('events').insert({ ...payload, user_id: userId });
 
       if (error) {
@@ -370,8 +370,7 @@ export function CalendarView({
       const { error } = await supabase
         .from('events')
         .delete()
-        .eq('id', editingEvent.id)
-        .eq('user_id', userId);
+        .eq('id', editingEvent.id);
 
       if (error) {
         setFormError('No se pudo borrar el evento. Inténtalo de nuevo.');

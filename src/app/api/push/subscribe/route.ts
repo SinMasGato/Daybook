@@ -1,21 +1,32 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { isSafePushEndpoint } from '@/lib/security/push-endpoint';
 
 export const dynamic = 'force-dynamic';
 
 const subscribeSchema = z.object({
-  endpoint: z.string().url().refine((u) => u.startsWith('https://'), {
-    message: 'El endpoint debe usar HTTPS.',
-  }),
+  endpoint: z
+    .string()
+    .min(1)
+    .max(2048)
+    .refine(isSafePushEndpoint, {
+      message: 'El endpoint push debe ser una URL HTTPS externa válida.',
+    }),
   keys: z.object({
-    p256dh: z.string().min(1),
-    auth: z.string().min(1),
+    p256dh: z.string().min(1).max(512),
+    auth: z.string().min(1).max(256),
   }),
 });
 
 const unsubscribeSchema = z.object({
-  endpoint: z.string().url(),
+  endpoint: z
+    .string()
+    .min(1)
+    .max(2048)
+    .refine(isSafePushEndpoint, {
+      message: 'El endpoint push debe ser una URL HTTPS externa válida.',
+    }),
 });
 
 export async function POST(request: Request) {

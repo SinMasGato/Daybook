@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildContentSecurityPolicy } from '../lib/security/csp';
+import { isSafePushEndpoint } from '../lib/security/push-endpoint';
+
+describe('buildContentSecurityPolicy', () => {
+  it('incluye únicamente el origen exacto de Supabase en connect-src sin comodines', () => {
+    const csp = buildContentSecurityPolicy('https://pwvrobgcvuhmhqikdyea.supabase.co', false);
+
+    expect(csp).toContain(
+      "connect-src 'self' https://pwvrobgcvuhmhqikdyea.supabase.co wss://pwvrobgcvuhmhqikdyea.supabase.co",
+    );
+    expect(csp).not.toContain('*.supabase.co');
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).not.toContain("'unsafe-eval'");
+  });
+
+  it('añade unsafe-eval solo en desarrollo y restringe connect-src si la URL es inválida', () => {
+    const csp = buildContentSecurityPolicy('not-a-valid-url', true);
+
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("'unsafe-eval'");
+  });
+});
+
+describe('isSafePushEndpoint', () => {
+  it('acepta endpoints HTTPS públicos legítimos de notificaciones push', () => {
+    expect(isSafePushEndpoint('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
+    expect(isSafePushEndpoint('https://web.push.apple.com/abc')).toBe(true);
+    expect(isSafePushEndpoint('https://updates.push.services.mozilla.com:443/wpush/v2/xyz')).toBe(
+      true,
+    );
+  });
+
+  it('bloquea HTTP, localhost, IPs privadas/metadatos, puertos no estándar y credenciales', () => {
+    expect(isSafePushEndpoint('http://fcm.googleapis.com/fcm/send/abc')).toBe(false);
+    expect(isSafePushEndpoint('https://localhost/push')).toBe(false);
+    expect(isSafePushEndpoint('https://127.0.0.1/push')).toBe(false);
+    expect(isSafePushEndpoint('https://169.254.169.254/latest/meta-data')).toBe(false);
+    expect(isSafePushEndpoint('https://192.168.1.10/push')).toBe(false);
+    expect(isSafePushEndpoint('https://[::1]/push')).toBe(false);
+    expect(isSafePushEndpoint('https://fcm.googleapis.com:8443/fcm/send/abc')).toBe(false);
+    expect(isSafePushEndpoint('https://user:pass@fcm.googleapis.com/fcm/send/abc')).toBe(false);
+    expect(isSafePushEndpoint('https://service.internal/push')).toBe(false);
+    expect(isSafePushEndpoint('https://printer.local/push')).toBe(false);
+  });
+});
+
+describe('invariantes de seguridad en migraciones SQL 005 y 006', () => {
+  const migration005 = readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/005_audit_and_soft_delete.sql'),
+    'utf8',
+  );
+  const migration006 = readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/006_rls_fk_hardening.sql'),
+    'utf8',
+  );
+
+  it('mantiene audit_logs estrictamente inmutable (sin políticas UPDATE ni DELETE)', () => {
+    expect(migration005).not.toMatch(/ON\s+public\.audit_logs\s+FOR\s+UPDATE/i);
+    expect(migration005).not.toMatch(/ON\s+public\.audit_logs\s+FOR\s+DELETE/i);
+    expect(migration006).not.toMatch(/ON\s+public\.audit_logs\s+FOR\s+UPDATE/i);
+    expect(migration006).not.toMatch(/ON\s+public\.audit_logs\s+FOR\s+DELETE/i);
+  });
+
+  it('valida integridad multi-tenant de claves foráneas y membresía en migración 006', () => {
+    expect(migration006).toContain('FROM public.calendars c');
+    expect(migration006).toContain('c.id = events.calendar_id');
+    expect(migration006).toContain('FROM public.events e');
+    expect(migration006).toContain('e.id = overtime_entries.event_id');
+    expect(migration006).toContain('public.is_org_member(organization_id)');
+    expect(migration006).toContain('public.check_org_rate_limit');
+  });
+});

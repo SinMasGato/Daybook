@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
 import { getSupabasePublicEnv } from '@/lib/env';
+import { buildContentSecurityPolicy } from '@/lib/security/csp';
 import { sanitizeNextPath } from '@/lib/security/redirect';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
@@ -22,6 +23,18 @@ function isPublicPath(pathname: string): boolean {
   if (pathname.startsWith('/_next/')) return true;
   if (pathname.startsWith('/icons/')) return true;
   return false;
+}
+
+/**
+ * Aplica la política Content-Security-Policy con origen exacto de Supabase.
+ */
+function applySecurityHeaders(res: NextResponse): NextResponse {
+  const csp = buildContentSecurityPolicy(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NODE_ENV === 'development',
+  );
+  res.headers.set('Content-Security-Policy', csp);
+  return res;
 }
 
 export async function middleware(request: NextRequest) {
@@ -45,7 +58,7 @@ export async function middleware(request: NextRequest) {
     pathname === '/sw.js' ||
     pathname === '/favicon.ico'
   ) {
-    return response;
+    return applySecurityHeaders(response);
   }
 
   const { url, anonKey } = getSupabasePublicEnv();
@@ -81,17 +94,17 @@ export async function middleware(request: NextRequest) {
     loginUrl.pathname = '/login';
     const nextPath = sanitizeNextPath(`${pathname}${search}`);
     loginUrl.search = nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : '';
-    return NextResponse.redirect(loginUrl);
+    return applySecurityHeaders(NextResponse.redirect(loginUrl));
   }
 
   if (user && pathname === '/login') {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = '/';
     homeUrl.search = '';
-    return NextResponse.redirect(homeUrl);
+    return applySecurityHeaders(NextResponse.redirect(homeUrl));
   }
 
-  return response;
+  return applySecurityHeaders(response);
 }
 
 export const config = {

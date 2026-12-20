@@ -1,53 +1,104 @@
 import { z } from 'zod';
 
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_24H_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MIN_ALLOWED_YEAR = 2020;
+const MAX_ALLOWED_YEAR = 2035;
+const MAX_DURATION_MINUTES = 960; // 16 horas por registro o turno individual.
+
+/**
+ * Comprueba que una fecha YYYY-MM-DD exista realmente en el calendario
+ * y esté dentro de un rango de años razonable para evitar datos absurdos o inyectados.
+ */
+export function isValidReasonableIsoDate(value: string): boolean {
+  if (!ISO_DATE_REGEX.test(value)) return false;
+
+  const [year, month, day] = value.split('-').map(Number);
+  if (year < MIN_ALLOWED_YEAR || year > MAX_ALLOWED_YEAR) return false;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+/**
+ * Calcula la duración de un turno en minutos, contemplando el cruce de medianoche.
+ * Si startTime === endTime devuelve 1440 minutos (24h).
+ */
+export function getShiftDurationMinutes(startTime: string, endTime: string): number {
+  const [startHour, startMin] = startTime.split(':').map(Number);
+  const [endHour, endMin] = endTime.split(':').map(Number);
+  const startTotal = startHour * 60 + startMin;
+  const endTotal = endHour * 60 + endMin;
+  return endTotal <= startTotal ? endTotal + 1440 - startTotal : endTotal - startTotal;
+}
+
 export const parseModeSchema = z.enum(['schedule', 'medication', 'overtime']);
 export type ParseMode = z.infer<typeof parseModeSchema>;
 
-export const referenceDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha de referencia inválida');
+export const referenceDateSchema = z
+  .string()
+  .regex(ISO_DATE_REGEX, 'Fecha de referencia inválida')
+  .refine(isValidReasonableIsoDate, 'Fecha fuera de rango razonable');
 
-export const scheduleItemSchema = z.object({
-  title: z.string().trim().min(1).max(160),
-  personName: z.string().trim().max(60).nullable().optional(),
-  suggestedCategory: z.enum(['work', 'boxing']),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  confidence: z.enum(['high', 'medium', 'low']),
-});
+const isoDateSchema = z
+  .string()
+  .regex(ISO_DATE_REGEX)
+  .refine(isValidReasonableIsoDate, 'Fecha inválida o fuera de rango razonable');
+
+const warningsSchema = z.array(z.string().max(300)).max(20);
+
+export const scheduleItemSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    personName: z.string().trim().max(60).nullable().optional(),
+    suggestedCategory: z.enum(['work', 'boxing']),
+    date: isoDateSchema,
+    startTime: z.string().regex(TIME_24H_REGEX),
+    endTime: z.string().regex(TIME_24H_REGEX),
+    confidence: z.enum(['high', 'medium', 'low']),
+  })
+  .refine((item) => getShiftDurationMinutes(item.startTime, item.endTime) <= MAX_DURATION_MINUTES, {
+    message: 'Un turno individual no puede superar 16 horas.',
+  });
 export type ScheduleParsedItem = z.infer<typeof scheduleItemSchema>;
 
 export const scheduleParseResponseSchema = z.object({
-  items: z.array(scheduleItemSchema),
-  warnings: z.array(z.string()),
+  items: z.array(scheduleItemSchema).max(60),
+  warnings: warningsSchema,
 });
 export type ScheduleParseResponse = z.infer<typeof scheduleParseResponseSchema>;
 
 export const medicationItemSchema = z.object({
   name: z.string().trim().min(1).max(100),
   dosage: z.string().trim().max(100).nullable().optional(),
-  scheduleTimes: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).min(1),
+  scheduleTimes: z.array(z.string().regex(TIME_24H_REGEX)).min(1).max(12),
   notes: z.string().trim().max(500).nullable().optional(),
   confidence: z.enum(['high', 'medium', 'low']),
 });
 export type MedicationParsedItem = z.infer<typeof medicationItemSchema>;
 
 export const medicationParseResponseSchema = z.object({
-  items: z.array(medicationItemSchema),
-  warnings: z.array(z.string()),
+  items: z.array(medicationItemSchema).max(30),
+  warnings: warningsSchema,
 });
 export type MedicationParseResponse = z.infer<typeof medicationParseResponseSchema>;
 
 export const overtimeItemSchema = z.object({
-  entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  entryDate: isoDateSchema,
   entryType: z.enum(['earned', 'used']),
-  minutes: z.number().int().min(1).max(1440),
+  minutes: z.number().int().min(1).max(MAX_DURATION_MINUTES),
   notes: z.string().trim().max(500).nullable().optional(),
   confidence: z.enum(['high', 'medium', 'low']),
 });
 export type OvertimeParsedItem = z.infer<typeof overtimeItemSchema>;
 
 export const overtimeParseResponseSchema = z.object({
-  items: z.array(overtimeItemSchema),
-  warnings: z.array(z.string()),
+  items: z.array(overtimeItemSchema).max(60),
+  warnings: warningsSchema,
 });
 export type OvertimeParseResponse = z.infer<typeof overtimeParseResponseSchema>;

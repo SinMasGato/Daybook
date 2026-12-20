@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as webpush from 'web-push';
 import { createClient } from '@/lib/supabase/server';
+import { isSafePushEndpoint } from '@/lib/security/push-endpoint';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,26 @@ export async function POST() {
 
   if (authError || !user) {
     return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  }
+
+  // Límite distribuido en Supabase (fail-open si la migración 003 aún no está aplicada).
+  try {
+    const { data: allowed, error: rateLimitError } = await supabase.rpc('check_rate_limit', {
+      p_endpoint: 'push_test',
+      p_max_requests: 5,
+      p_window_seconds: 300,
+    });
+    if (!rateLimitError && allowed === false) {
+      return NextResponse.json(
+        {
+          error:
+            'Has superado el límite temporal de avisos de prueba (5 cada 5 minutos). Espera un poco.',
+        },
+        { status: 429 },
+      );
+    }
+  } catch {
+    // Fail-open: no bloquear el servicio si la RPC aún no existe.
   }
 
   const vapidPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -57,6 +78,9 @@ export async function POST() {
   let cleaned = 0;
 
   for (const sub of subscriptions) {
+    if (!isSafePushEndpoint(sub.endpoint)) {
+      continue;
+    }
     try {
       await webpush.sendNotification(
         {
