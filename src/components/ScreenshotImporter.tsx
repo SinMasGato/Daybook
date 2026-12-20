@@ -52,6 +52,7 @@ const CONFIDENCE_LABELS: Record<'high' | 'medium' | 'low', { label: string; clas
 
 const MAX_DIMENSION_PX = 1600;
 const COMPRESS_THRESHOLD_BYTES = 1.5 * 1024 * 1024;
+const MAX_FILES_PER_BATCH = 6;
 
 function buildIsoWithLocalOffset(dateStr: string, timeStr: string, timeZone: string): string {
   const [year, month, day] = dateStr.split('-').map(Number);
@@ -132,7 +133,8 @@ export function ScreenshotImporter({
 }: ScreenshotImporterProps) {
   const router = useRouter();
   const [mode, setMode] = useState<ParseMode>(initialMode);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [step, setStep] = useState<'upload' | 'review'>('upload');
   const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -156,7 +158,8 @@ export function ScreenshotImporter({
   if (!open) return null;
 
   function resetAndClose() {
-    setFile(null);
+    setFiles([]);
+    setProgressLabel(null);
     setStep('upload');
     setAnalyzing(false);
     setSaving(false);
@@ -176,10 +179,43 @@ export function ScreenshotImporter({
     return match?.id ?? calendars[0]?.id ?? '';
   }
 
+  function handleAddFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+    setFiles((prev) => {
+      const seen = new Set(prev.map((f) => `${f.name}::${f.size}`));
+      const merged = [...prev];
+      let exceeded = false;
+
+      for (const candidate of incoming) {
+        const key = `${candidate.name}::${candidate.size}`;
+        if (seen.has(key)) continue;
+        if (merged.length >= MAX_FILES_PER_BATCH) {
+          exceeded = true;
+          continue;
+        }
+        seen.add(key);
+        merged.push(candidate);
+      }
+
+      if (exceeded) {
+        setError(`Máximo ${MAX_FILES_PER_BATCH} imágenes por lote. Se añadieron las primeras.`);
+      } else {
+        setError(null);
+      }
+
+      return merged;
+    });
+  }
+
+  function handleRemoveFile(index: number) {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  }
+
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
-    if (!file) {
-      setError('Selecciona una captura o foto antes de analizar.');
+    if (files.length === 0) {
+      setError('Selecciona una o más capturas o fotos antes de analizar.');
       return;
     }
 
@@ -187,33 +223,67 @@ export function ScreenshotImporter({
     setError(null);
 
     try {
-      const preparedFile = await prepareImageForUpload(file);
       const referenceDate = getLocalDateParts(new Date(), timezone).dateStr;
-      const formData = new FormData();
-      formData.append('mode', mode);
-      formData.append('referenceDate', referenceDate);
-      formData.append('file', preparedFile);
+      const combinedItems: Array<ScheduleParsedItem | MedicationParsedItem | OvertimeParsedItem> = [];
+      const combinedWarnings: string[] = [];
+      let succeededCount = 0;
 
-      const response = await fetch('/api/ai/parse-screenshot', {
-        method: 'POST',
-        body: formData,
-      });
+      for (let i = 0; i < files.length; i += 1) {
+        const currentFile = files[i];
+        setProgressLabel(`Analizando ${i + 1} de ${files.length}...`);
 
-      const payload = (await response.json()) as {
-        error?: string;
-        items?: ScheduleParsedItem[] | MedicationParsedItem[] | OvertimeParsedItem[];
-        warnings?: string[];
-      };
+        try {
+          const preparedFile = await prepareImageForUpload(currentFile);
+          const formData = new FormData();
+          formData.append('mode', mode);
+          formData.append('referenceDate', referenceDate);
+          formData.append('file', preparedFile);
 
-      if (!response.ok) {
-        setError(payload.error ?? 'No se pudo analizar la captura.');
+          const response = await fetch('/api/ai/parse-screenshot', {
+            method: 'POST',
+            body: formData,
+          });
+
+          const payload = (await response.json()) as {
+            error?: string;
+            items?: ScheduleParsedItem[] | MedicationParsedItem[] | OvertimeParsedItem[];
+            warnings?: string[];
+          };
+
+          if (!response.ok) {
+            combinedWarnings.push(
+              `${currentFile.name}: ${payload.error ?? 'No se pudo analizar la captura.'}`,
+            );
+            continue;
+          }
+
+          succeededCount += 1;
+          if (payload.items && payload.items.length > 0) {
+            combinedItems.push(...payload.items);
+          }
+          if (payload.warnings && payload.warnings.length > 0) {
+            for (const warning of payload.warnings) {
+              combinedWarnings.push(
+                files.length > 1 ? `${currentFile.name}: ${warning}` : warning,
+              );
+            }
+          }
+        } catch {
+          combinedWarnings.push(`${currentFile.name}: Error de conexión al analizar la imagen.`);
+        }
+      }
+
+      if (succeededCount === 0) {
+        setError(
+          combinedWarnings[0] ?? 'No se pudo analizar ninguna de las imágenes seleccionadas.',
+        );
         return;
       }
 
-      setWarnings(payload.warnings ?? []);
+      setWarnings(combinedWarnings);
 
       if (mode === 'schedule') {
-        const items = (payload.items ?? []) as ScheduleParsedItem[];
+        const items = combinedItems as ScheduleParsedItem[];
         setScheduleRows(
           items.map((item, idx) => ({
             ...item,
@@ -247,7 +317,7 @@ export function ScreenshotImporter({
           setExistingScheduleCount(0);
         }
       } else if (mode === 'overtime') {
-        const items = (payload.items ?? []) as OvertimeParsedItem[];
+        const items = combinedItems as OvertimeParsedItem[];
         const duplicateKeys = new Set<string>();
         const uniqueDates = Array.from(new Set(items.map((item) => item.entryDate)));
 
@@ -283,7 +353,7 @@ export function ScreenshotImporter({
           }),
         );
       } else {
-        const items = (payload.items ?? []) as MedicationParsedItem[];
+        const items = combinedItems as MedicationParsedItem[];
         setMedRows(
           items.map((item, idx) => ({
             ...item,
@@ -295,9 +365,10 @@ export function ScreenshotImporter({
 
       setStep('review');
     } catch {
-      setError('Error de conexión al analizar la imagen.');
+      setError('Error de conexión al analizar las imágenes.');
     } finally {
       setAnalyzing(false);
+      setProgressLabel(null);
     }
   }
 
@@ -602,36 +673,63 @@ export function ScreenshotImporter({
               </button>
             </div>
 
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-stone-300 bg-[#FAF8F5] px-4 py-8 text-center transition hover:border-emerald-700/50">
+            <label className="flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-stone-300 bg-[#FAF8F5] px-4 py-8 text-center transition active:scale-[0.98] hover:border-emerald-700/50">
               <Upload className="mb-2 h-6 w-6 text-[#2D6A4F]" />
-              <span className="text-sm font-medium text-stone-800">
-                {file ? file.name : 'Toca para subir una captura o hacer una foto'}
+              <span className="text-base font-medium text-stone-800">
+                {files.length === 0
+                  ? 'Toca para subir capturas o hacer fotos'
+                  : files.length === 1
+                    ? '1 imagen seleccionada (toca para añadir más)'
+                    : `${files.length} imágenes seleccionadas (toca para añadir más)`}
               </span>
               <span className="mt-1 text-xs text-stone-500">
-                JPG, PNG, WebP o HEIC · Se optimiza en tu dispositivo
+                JPG, PNG, WebP o HEIC · Hasta {MAX_FILES_PER_BATCH} imágenes por lote
               </span>
               <input
                 type="file"
                 accept="image/*"
+                multiple
                 className="sr-only"
                 onChange={(e) => {
-                  const selected = e.target.files?.[0] ?? null;
-                  setFile(selected);
-                  setError(null);
+                  handleAddFiles(e.target.files);
+                  e.target.value = '';
                 }}
               />
             </label>
 
+            {files.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {files.map((item, idx) => (
+                  <span
+                    key={`${item.name}::${item.size}`}
+                    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-700 shadow-xs"
+                  >
+                    <span className="truncate max-w-[180px]">{item.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFile(idx)}
+                      aria-label={`Quitar ${item.name}`}
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
             <button
               type="submit"
-              disabled={analyzing || !file}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
+              disabled={analyzing || files.length === 0}
+              className="inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-3 text-base font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
             >
               {analyzing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Analizando imagen...
+                  {progressLabel ?? 'Analizando imágenes...'}
                 </>
+              ) : files.length > 1 ? (
+                `Analizar ${files.length} imágenes`
               ) : (
                 'Analizar imagen'
               )}
