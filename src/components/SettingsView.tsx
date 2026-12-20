@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, Check, ChevronRight, Download, Loader2, Send, Smartphone, Users } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Download, Loader2, Send, ShieldCheck, Smartphone, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
 
 interface SettingsViewProps {
   initialTimezone: string;
@@ -472,6 +473,16 @@ export function SettingsView({
               ) : null}
             </>
           )}
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Seguridad de cuenta (2FA)
+        </h2>
+        <div className="overflow-hidden rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+          <MfaSetupCard />
         </div>
       </section>
 

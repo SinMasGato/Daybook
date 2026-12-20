@@ -49,13 +49,17 @@ describe('isSafePushEndpoint', () => {
   });
 });
 
-describe('invariantes de seguridad en migraciones SQL 005 y 006', () => {
+describe('invariantes de seguridad en migraciones SQL 005, 006 y 007', () => {
   const migration005 = readFileSync(
     resolve(process.cwd(), 'supabase/migrations/005_audit_and_soft_delete.sql'),
     'utf8',
   );
   const migration006 = readFileSync(
     resolve(process.cwd(), 'supabase/migrations/006_rls_fk_hardening.sql'),
+    'utf8',
+  );
+  const migration007 = readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/007_mfa_restrictive_rls.sql'),
     'utf8',
   );
 
@@ -73,5 +77,18 @@ describe('invariantes de seguridad en migraciones SQL 005 y 006', () => {
     expect(migration006).toContain('e.id = overtime_entries.event_id');
     expect(migration006).toContain('public.is_org_member(organization_id)');
     expect(migration006).toContain('public.check_org_rate_limit');
+  });
+
+  it('impone políticas AS RESTRICTIVE para exigir aal2 cuando existe factor MFA verificado en 007', () => {
+    expect(migration007).toContain('AS RESTRICTIVE');
+    expect(migration007).toContain('FROM auth.mfa_factors');
+    expect(migration007).toContain("array['aal2']");
+    expect(migration007).toContain('ON public.overtime_entries');
+    expect(migration007).toContain('ON public.events');
+    expect(migration007).toContain('ON public.calendars');
+    expect(migration007).toContain('ON public.organizations');
+    expect(migration007).toContain('ON public.memberships');
+    expect(migration007).toContain('ON public.organization_invites');
+    expect(migration007).toContain('ON public.audit_logs');
   });
 });

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
 import { getSupabasePublicEnv } from '@/lib/env';
 import { buildContentSecurityPolicy } from '@/lib/security/csp';
+import { evaluateMfaGate } from '@/lib/security/mfa';
 import { sanitizeNextPath } from '@/lib/security/redirect';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
@@ -92,16 +93,92 @@ export async function middleware(request: NextRequest) {
   if (!user && !isPublicPath(pathname)) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    const nextPath = sanitizeNextPath(`${pathname}${search}`);
+    const nextPath =
+      pathname === '/mfa-verify' || pathname === '/settings/mfa-setup'
+        ? '/'
+        : sanitizeNextPath(`${pathname}${search}`);
     loginUrl.search = nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : '';
     return applySecurityHeaders(NextResponse.redirect(loginUrl));
   }
 
-  if (user && pathname === '/login') {
-    const homeUrl = request.nextUrl.clone();
-    homeUrl.pathname = '/';
-    homeUrl.search = '';
-    return applySecurityHeaders(NextResponse.redirect(homeUrl));
+  if (user) {
+    const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    const hasVerifiedFactor = Boolean(
+      user.factors?.some((factor) => factor.status === 'verified'),
+    );
+
+    let isManager = false;
+    if ((aalData?.currentLevel ?? 'aal1') !== 'aal2' && aalData?.nextLevel !== 'aal2' && !hasVerifiedFactor) {
+      const { data: managerMemberships, error: managerCheckError } = await supabase
+        .from('memberships')
+        .select('id')
+        .eq('user_id', user.id)
+        .in('role', ['owner', 'manager'])
+        .limit(1);
+      isManager = !managerCheckError && (managerMemberships?.length ?? 0) > 0;
+    }
+
+    const mfaGate = evaluateMfaGate({
+      currentLevel: aalData?.currentLevel,
+      nextLevel: aalData?.nextLevel,
+      hasVerifiedFactor,
+      isManager,
+    });
+
+    if (mfaGate === 'verify') {
+      if (pathname.startsWith('/api/')) {
+        return applySecurityHeaders(
+          NextResponse.json(
+            { error: 'Se requiere verificación en dos pasos (MFA).' },
+            { status: 403 },
+          ),
+        );
+      }
+      if (pathname !== '/mfa-verify') {
+        const verifyUrl = request.nextUrl.clone();
+        verifyUrl.pathname = '/mfa-verify';
+        const nextPath =
+          pathname === '/login' || pathname === '/settings/mfa-setup'
+            ? '/'
+            : sanitizeNextPath(`${pathname}${search}`);
+        verifyUrl.search = nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : '';
+        return applySecurityHeaders(NextResponse.redirect(verifyUrl));
+      }
+      return applySecurityHeaders(response);
+    }
+
+    if (mfaGate === 'enroll') {
+      if (pathname.startsWith('/api/')) {
+        return applySecurityHeaders(
+          NextResponse.json(
+            { error: 'Las cuentas de encargado deben configurar 2FA antes de operar.' },
+            { status: 403 },
+          ),
+        );
+      }
+      if (pathname !== '/settings/mfa-setup') {
+        const setupUrl = request.nextUrl.clone();
+        setupUrl.pathname = '/settings/mfa-setup';
+        const nextPath =
+          pathname === '/login' || pathname === '/mfa-verify'
+            ? '/'
+            : sanitizeNextPath(`${pathname}${search}`);
+        setupUrl.search = nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : '';
+        return applySecurityHeaders(NextResponse.redirect(setupUrl));
+      }
+      return applySecurityHeaders(response);
+    }
+
+    if (
+      pathname === '/login' ||
+      pathname === '/mfa-verify' ||
+      pathname === '/settings/mfa-setup'
+    ) {
+      const homeUrl = request.nextUrl.clone();
+      homeUrl.pathname = '/';
+      homeUrl.search = '';
+      return applySecurityHeaders(NextResponse.redirect(homeUrl));
+    }
   }
 
   return applySecurityHeaders(response);

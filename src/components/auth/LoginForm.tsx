@@ -36,6 +36,15 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       }
 
       const destination = sanitizeNextPath(nextPath);
+      const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aalData?.currentLevel === 'aal1' && aalData?.nextLevel === 'aal2') {
+        const verifyTarget =
+          destination !== '/' ? `/mfa-verify?next=${encodeURIComponent(destination)}` : '/mfa-verify';
+        router.replace(verifyTarget);
+        router.refresh();
+        return;
+      }
+
       router.replace(destination);
       router.refresh();
     } catch {
