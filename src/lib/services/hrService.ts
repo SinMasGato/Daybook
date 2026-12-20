@@ -12,6 +12,7 @@ import {
   createInvitationSchema,
   deactivateMemberSchema,
   organizationPoliciesSchema,
+  updateMemberHrSchema,
   type CreateInvitationInput,
   type OrganizationPoliciesInput,
 } from '@/lib/validation/hr';
@@ -444,6 +445,179 @@ export async function listOrgAuditLogs(
     return {
       ok: false,
       error: error.message ?? 'No se pudo cargar el registro de auditoría.',
+      code: error.code ?? 'QUERY_ERROR',
+    };
+  }
+
+  return { ok: true, data: data ?? [] };
+}
+
+/**
+ * Calcula el saldo neto de horas extras y los minutos pendientes por usuario.
+ * Ignora entradas rechazadas y separa el acumulado pendiente del saldo neto.
+ */
+export function computeMemberOvertimeBalances(
+  entries: Array<{
+    user_id: string;
+    entry_type: 'earned' | 'used';
+    minutes: number;
+    status?: string;
+  }>,
+): Map<string, { netMinutes: number; pendingMinutes: number }> {
+  const balances = new Map<string, { netMinutes: number; pendingMinutes: number }>();
+
+  for (const entry of entries) {
+    if (entry.status === 'rejected') continue;
+    const current = balances.get(entry.user_id) ?? { netMinutes: 0, pendingMinutes: 0 };
+    const signedMinutes = entry.entry_type === 'earned' ? entry.minutes : -entry.minutes;
+    current.netMinutes += signedMinutes;
+    if (entry.status === 'pending') {
+      current.pendingMinutes += entry.minutes;
+    }
+    balances.set(entry.user_id, current);
+  }
+
+  return balances;
+}
+
+/**
+ * Filtra la plantilla por búsqueda (nombre, correo o puesto), departamento y bajas históricas.
+ */
+export function filterRosterMembers(
+  members: MemberWithProfile[],
+  filters: { search: string; departmentId: string; showInactive: boolean },
+): MemberWithProfile[] {
+  const query = filters.search.trim().toLowerCase();
+
+  return members.filter((member) => {
+    const status = member.status ?? 'active';
+    if (!filters.showInactive && status === 'inactive') {
+      return false;
+    }
+
+    if (filters.departmentId === 'none' && member.department_id) {
+      return false;
+    }
+    if (
+      filters.departmentId !== 'all' &&
+      filters.departmentId !== 'none' &&
+      member.department_id !== filters.departmentId
+    ) {
+      return false;
+    }
+
+    if (!query) return true;
+    const nameMatch = member.full_name.toLowerCase().includes(query);
+    const emailMatch = (member.email ?? '').toLowerCase().includes(query);
+    const titleMatch = (member.job_title ?? '').toLowerCase().includes(query);
+    return nameMatch || emailMatch || titleMatch;
+  });
+}
+
+/**
+ * Actualiza los datos RRHH de una membresía, sincroniza employees.department_id y audita el cambio.
+ */
+export async function updateMemberHr(
+  supabase: SupabaseClient<Database>,
+  params: {
+    membershipId: string;
+    organizationId: string;
+    actorId: string;
+    userId: string;
+    department_id?: string | null;
+    job_title?: string | null;
+    weekly_contract_hours?: number;
+    role?: OrganizationRole;
+  },
+): Promise<Result<MembershipRow>> {
+  const parsed = updateMemberHrSchema.safeParse({
+    department_id: params.department_id,
+    job_title: params.job_title,
+    weekly_contract_hours: params.weekly_contract_hours,
+    role: params.role,
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'Los datos del empleado no son válidos.',
+      code: 'VALIDATION_ERROR',
+    };
+  }
+
+  const updates: Database['public']['Tables']['memberships']['Update'] = {};
+  if (parsed.data.department_id !== undefined) updates.department_id = parsed.data.department_id;
+  if (parsed.data.job_title !== undefined) updates.job_title = parsed.data.job_title || null;
+  if (parsed.data.weekly_contract_hours !== undefined) {
+    updates.weekly_contract_hours = parsed.data.weekly_contract_hours;
+  }
+  if (parsed.data.role !== undefined) updates.role = parsed.data.role;
+
+  const { data, error } = await supabase
+    .from('memberships')
+    .update(updates)
+    .eq('id', params.membershipId)
+    .eq('organization_id', params.organizationId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: isMissingSchemaError(error)
+        ? 'Falta aplicar la migración 010 de RRHH para actualizar la ficha.'
+        : (error?.message ?? 'No se pudo actualizar la ficha del empleado.'),
+      code: isMissingSchemaError(error) ? 'MISSING_SCHEMA' : (error?.code ?? 'UPDATE_ERROR'),
+    };
+  }
+
+  if (parsed.data.department_id !== undefined) {
+    await supabase
+      .from('employees')
+      .update({ department_id: parsed.data.department_id })
+      .eq('organization_id', params.organizationId)
+      .eq('user_id', params.userId);
+  }
+
+  await recordAuditEvent(supabase, {
+    organizationId: params.organizationId,
+    actorId: params.actorId,
+    action: 'member_updated',
+    entityType: 'membership',
+    entityId: params.membershipId,
+    targetType: 'membership',
+    targetId: params.membershipId,
+    metadata: {
+      target_user_id: params.userId,
+      ...updates,
+    },
+  });
+
+  return { ok: true, data };
+}
+
+/**
+ * Lista las invitaciones avanzadas (organization_invitations) con fallback seguro si falta 010.
+ */
+export async function listOrgInvitations(
+  supabase: SupabaseClient<Database>,
+  organizationId: string,
+): Promise<Result<OrganizationInvitationRow[]>> {
+  const { data, error } = await supabase
+    .from('organization_invitations')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .is('used_at', null)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    if (isMissingSchemaError(error)) {
+      return { ok: true, data: [] };
+    }
+    return {
+      ok: false,
+      error: error.message ?? 'No se pudieron cargar las invitaciones pendientes.',
       code: error.code ?? 'QUERY_ERROR',
     };
   }

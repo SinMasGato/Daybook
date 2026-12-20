@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {
   listOrgDepartments,
   listOrgEmployees,
@@ -9,10 +10,17 @@ import {
   listUserOrganizations,
   type DepartmentRow,
   type EmployeeRow,
-  type MembershipRow,
   type OrganizationInviteRow,
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
+import {
+  listOrgAuditLogs,
+  listOrgInvitations,
+  listOrgMembersWithProfiles,
+  type AuditLogRow,
+  type MemberWithProfile,
+  type OrganizationInvitationRow,
+} from '@/lib/services/hrService';
 import { TeamManagerView } from '@/components/TeamManagerView';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +52,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
         members={[]}
         overtimeEntries={[]}
         invites={[]}
+        invitations={[]}
+        auditLogs={[]}
+        mfaStatusByUserId={{}}
       />
     );
   }
@@ -54,33 +65,68 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   const selectedOrg =
     organizations.find((o) => o.id === requestedOrgId) ?? organizations[0] ?? null;
 
-  let members: MembershipRow[] = [];
+  let members: MemberWithProfile[] = [];
   let overtimeEntries: OvertimeEntryRow[] = [];
   let invites: OrganizationInviteRow[] = [];
+  let invitations: OrganizationInvitationRow[] = [];
   let departments: DepartmentRow[] = [];
   let employees: EmployeeRow[] = [];
+  let auditLogs: AuditLogRow[] = [];
+  const mfaStatusByUserId: Record<string, boolean | null> = {};
 
   if (selectedOrg) {
+    const isOwner = selectedOrg.role === 'owner';
     const isManager = selectedOrg.role === 'owner' || selectedOrg.role === 'manager';
-    const [membersResult, overtimeResult, invitesResult, deptsResult, empsResult] =
-      await Promise.all([
-        listOrgMembers(supabase, selectedOrg.id),
-        listOrgOvertimeEntries(supabase, selectedOrg.id),
-        isManager
-          ? listOrgInvites(supabase, selectedOrg.id)
-          : Promise.resolve({ ok: true as const, data: [] as OrganizationInviteRow[] }),
-        listOrgDepartments(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
-        listOrgEmployees(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
-      ]);
+    const isAdvisor = selectedOrg.role === 'advisor';
+    const canViewInvitations = isManager || isAdvisor;
+    const canViewAudit = isOwner || isAdvisor;
+
+    const [
+      membersResult,
+      overtimeResult,
+      invitesResult,
+      invitationsResult,
+      deptsResult,
+      empsResult,
+      auditResult,
+    ] = await Promise.all([
+      listOrgMembersWithProfiles(supabase, selectedOrg.id),
+      listOrgOvertimeEntries(supabase, selectedOrg.id),
+      isManager
+        ? listOrgInvites(supabase, selectedOrg.id)
+        : Promise.resolve({ ok: true as const, data: [] as OrganizationInviteRow[] }),
+      canViewInvitations
+        ? listOrgInvitations(supabase, selectedOrg.id)
+        : Promise.resolve({ ok: true as const, data: [] as OrganizationInvitationRow[] }),
+      listOrgDepartments(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
+      listOrgEmployees(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
+      canViewAudit
+        ? listOrgAuditLogs(supabase, selectedOrg.id, 30)
+        : Promise.resolve({ ok: true as const, data: [] as AuditLogRow[] }),
+    ]);
 
     if (membersResult.ok) {
       members = membersResult.data;
+    } else {
+      const fallbackResult = await listOrgMembers(supabase, selectedOrg.id);
+      if (fallbackResult.ok) {
+        members = fallbackResult.data.map((m) => ({
+          ...m,
+          full_name: 'Sin nombre',
+          email: null,
+          phone: null,
+        }));
+      }
     }
+
     if (overtimeResult.ok) {
       overtimeEntries = overtimeResult.data;
     }
     if (invitesResult.ok) {
       invites = invitesResult.data;
+    }
+    if (invitationsResult.ok) {
+      invitations = invitationsResult.data;
     }
     if (deptsResult.ok) {
       departments = deptsResult.data;
@@ -88,10 +134,53 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
     if (empsResult.ok) {
       employees = empsResult.data;
     }
+    if (auditResult.ok) {
+      auditLogs = auditResult.data;
+    }
+
+    // Calcular estado de 2FA solo para mandos (owner/manager), sin exponer secretos ni IDs de factores
+    const managerMembers = members.filter(
+      (m) => (m.role === 'owner' || m.role === 'manager') && (m.status ?? 'active') === 'active',
+    );
+    const hasAdminKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+    let adminClient: ReturnType<typeof createAdminClient> | null = null;
+    if (hasAdminKey && managerMembers.some((m) => m.user_id !== user.id)) {
+      try {
+        adminClient = createAdminClient();
+      } catch {
+        adminClient = null;
+      }
+    }
+
+    await Promise.all(
+      managerMembers.map(async (m) => {
+        if (m.user_id === user.id) {
+          mfaStatusByUserId[m.user_id] =
+            user.factors?.some((f) => f.status === 'verified') ?? false;
+          return;
+        }
+        if (!adminClient) {
+          mfaStatusByUserId[m.user_id] = null;
+          return;
+        }
+        try {
+          const { data: factorsData, error: factorsError } =
+            await adminClient.auth.admin.mfa.listFactors({ userId: m.user_id });
+          if (factorsError || !factorsData) {
+            mfaStatusByUserId[m.user_id] = null;
+            return;
+          }
+          mfaStatusByUserId[m.user_id] = factorsData.factors.some((f) => f.status === 'verified');
+        } catch {
+          mfaStatusByUserId[m.user_id] = null;
+        }
+      }),
+    );
   }
 
   return (
     <TeamManagerView
+      key={selectedOrg?.id ?? 'none'}
       userId={user.id}
       schemaPending={false}
       organizations={organizations}
@@ -99,8 +188,11 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       members={members}
       overtimeEntries={overtimeEntries}
       invites={invites}
+      invitations={invitations}
       departments={departments}
       employees={employees}
+      auditLogs={auditLogs}
+      mfaStatusByUserId={mfaStatusByUserId}
     />
   );
 }

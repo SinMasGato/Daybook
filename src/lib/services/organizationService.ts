@@ -312,6 +312,7 @@ export async function createDepartment(
     name: string;
     color?: string;
     sortOrder?: number;
+    managerId?: string | null;
   },
 ): Promise<Result<DepartmentRow>> {
   const trimmedName = params.name.trim();
@@ -319,14 +320,19 @@ export async function createDepartment(
     return { ok: false, error: 'El nombre del departamento debe tener entre 1 y 80 caracteres.' };
   }
 
+  const insertPayload: Database['public']['Tables']['departments']['Insert'] = {
+    organization_id: params.organizationId,
+    name: trimmedName,
+    color: params.color ?? '#3B82F6',
+    sort_order: params.sortOrder ?? 0,
+  };
+  if (params.managerId !== undefined) {
+    insertPayload.manager_id = params.managerId;
+  }
+
   const { data, error } = await supabase
     .from('departments')
-    .insert({
-      organization_id: params.organizationId,
-      name: trimmedName,
-      color: params.color ?? '#3B82F6',
-      sort_order: params.sortOrder ?? 0,
-    })
+    .insert(insertPayload)
     .select('*')
     .single();
 
@@ -348,6 +354,7 @@ export async function updateDepartment(
     name?: string;
     color?: string;
     sortOrder?: number;
+    managerId?: string | null;
   },
 ): Promise<Result<DepartmentRow>> {
   const updates: Database['public']['Tables']['departments']['Update'] = {};
@@ -360,6 +367,7 @@ export async function updateDepartment(
   }
   if (params.color !== undefined) updates.color = params.color;
   if (params.sortOrder !== undefined) updates.sort_order = params.sortOrder;
+  if (params.managerId !== undefined) updates.manager_id = params.managerId;
 
   const { data, error } = await supabase
     .from('departments')

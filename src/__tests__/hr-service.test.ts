@@ -3,10 +3,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 import {
   canManagerAccessDepartment,
+  computeMemberOvertimeBalances,
   createOrganizationInvitation,
   deactivateOrganizationMember,
+  filterRosterMembers,
   getRolePermissions,
   redeemOrganizationInvitation,
+  updateMemberHr,
+  type MemberWithProfile,
 } from '@/lib/services/hrService';
 import {
   createInvitationSchema,
@@ -317,5 +321,159 @@ describe('flujos de hrService con mocks de Supabase', () => {
       p_membership_id: MEMBERSHIP_ID,
       p_reason: 'Baja voluntaria del trabajador',
     });
+  });
+
+  it('computeMemberOvertimeBalances suma ganadas, resta disfrutadas, ignora rechazadas y separa pendientes', () => {
+    const balances = computeMemberOvertimeBalances([
+      { user_id: 'u1', entry_type: 'earned', minutes: 120, status: 'approved' },
+      { user_id: 'u1', entry_type: 'used', minutes: 30, status: 'approved' },
+      { user_id: 'u1', entry_type: 'earned', minutes: 60, status: 'pending' },
+      { user_id: 'u1', entry_type: 'earned', minutes: 90, status: 'rejected' },
+      { user_id: 'u2', entry_type: 'used', minutes: 45, status: 'approved' },
+    ]);
+
+    expect(balances.get('u1')).toEqual({ netMinutes: 150, pendingMinutes: 60 });
+    expect(balances.get('u2')).toEqual({ netMinutes: -45, pendingMinutes: 0 });
+  });
+
+  it('filterRosterMembers filtra por búsqueda, departamento y bajas históricas', () => {
+    const members: MemberWithProfile[] = [
+      {
+        id: 'm1',
+        organization_id: ORG_ID,
+        user_id: 'u1',
+        role: 'manager',
+        department_id: DEPT_COCINA_ID,
+        job_title: 'Jefe de cocina',
+        weekly_contract_hours: 40,
+        status: 'active',
+        created_at: '2026-01-01T00:00:00Z',
+        full_name: 'Elena Vargas',
+        email: 'elena@bistro.es',
+        phone: null,
+      },
+      {
+        id: 'm2',
+        organization_id: ORG_ID,
+        user_id: 'u2',
+        role: 'employee',
+        department_id: DEPT_SALA_ID,
+        job_title: 'Camarero',
+        weekly_contract_hours: 30,
+        status: 'inactive',
+        created_at: '2026-01-02T00:00:00Z',
+        full_name: 'Pedro Soto',
+        email: 'pedro@bistro.es',
+        phone: null,
+      },
+      {
+        id: 'm3',
+        organization_id: ORG_ID,
+        user_id: 'u3',
+        role: 'advisor',
+        department_id: null,
+        job_title: 'Asesor laboral',
+        weekly_contract_hours: 10,
+        status: 'active',
+        created_at: '2026-01-03T00:00:00Z',
+        full_name: 'Gestoría Norte',
+        email: 'fiscal@asesoria.es',
+        phone: null,
+      },
+    ];
+
+    expect(
+      filterRosterMembers(members, { search: '', departmentId: 'all', showInactive: false }).map(
+        (m) => m.id,
+      ),
+    ).toEqual(['m1', 'm3']);
+
+    expect(
+      filterRosterMembers(members, { search: '', departmentId: 'all', showInactive: true }).map(
+        (m) => m.id,
+      ),
+    ).toEqual(['m1', 'm2', 'm3']);
+
+    expect(
+      filterRosterMembers(members, {
+        search: 'cocina',
+        departmentId: DEPT_COCINA_ID,
+        showInactive: false,
+      }).map((m) => m.id),
+    ).toEqual(['m1']);
+
+    expect(
+      filterRosterMembers(members, { search: '', departmentId: 'none', showInactive: false }).map(
+        (m) => m.id,
+      ),
+    ).toEqual(['m3']);
+  });
+
+  it('updateMemberHr valida con Zod, sincroniza employees y registra auditoría', async () => {
+    const updatedRow = {
+      id: MEMBERSHIP_ID,
+      organization_id: ORG_ID,
+      user_id: ACTOR_ID,
+      role: 'manager' as const,
+      department_id: DEPT_COCINA_ID,
+      job_title: 'Jefe de partida',
+      weekly_contract_hours: 38,
+      status: 'active' as const,
+      created_at: '2026-01-01T00:00:00Z',
+    };
+
+    const single = vi.fn().mockResolvedValue({ data: updatedRow, error: null });
+    const select = vi.fn().mockReturnValue({ single });
+    const memEq2 = vi.fn().mockReturnValue({ select });
+    const memEq1 = vi.fn().mockReturnValue({ eq: memEq2 });
+    const memUpdate = vi.fn().mockReturnValue({ eq: memEq1 });
+
+    const empEq2 = vi.fn().mockResolvedValue({ error: null });
+    const empEq1 = vi.fn().mockReturnValue({ eq: empEq2 });
+    const empUpdate = vi.fn().mockReturnValue({ eq: empEq1 });
+
+    const auditInsert = vi.fn().mockResolvedValue({ error: null });
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'memberships') return { update: memUpdate };
+        if (table === 'employees') return { update: empUpdate };
+        if (table === 'audit_logs') return { insert: auditInsert };
+        throw new Error(`Tabla inesperada: ${table}`);
+      }),
+    } as unknown as SupabaseClient<Database>;
+
+    const invalidRes = await updateMemberHr(supabase, {
+      membershipId: MEMBERSHIP_ID,
+      organizationId: ORG_ID,
+      actorId: ACTOR_ID,
+      userId: ACTOR_ID,
+      weekly_contract_hours: 120,
+    });
+    expect(invalidRes.ok).toBe(false);
+    expect(memUpdate).not.toHaveBeenCalled();
+
+    const okRes = await updateMemberHr(supabase, {
+      membershipId: MEMBERSHIP_ID,
+      organizationId: ORG_ID,
+      actorId: ACTOR_ID,
+      userId: ACTOR_ID,
+      department_id: DEPT_COCINA_ID,
+      job_title: 'Jefe de partida',
+      weekly_contract_hours: 38,
+      role: 'manager',
+    });
+
+    expect(okRes.ok).toBe(true);
+    expect(empUpdate).toHaveBeenCalledWith({ department_id: DEPT_COCINA_ID });
+    expect(auditInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'member_updated',
+        organization_id: ORG_ID,
+        actor_id: ACTOR_ID,
+        target_type: 'membership',
+        target_id: MEMBERSHIP_ID,
+      }),
+    );
   });
 });
