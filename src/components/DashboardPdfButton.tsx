@@ -36,12 +36,12 @@ export function DashboardPdfButton(props: DashboardPdfButtonProps) {
       type="button"
       onClick={handleExport}
       disabled={exporting}
-      className="inline-flex min-h-10 shrink-0 select-none items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-[#172B4D] shadow-xs transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-60"
+      className="inline-flex min-h-10 shrink-0 select-none items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98] disabled:opacity-60"
     >
       {exporting ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0052CC]" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1E3A8A]" />
       ) : (
-        <FileText className="h-3.5 w-3.5 text-[#0052CC]" />
+        <FileText className="h-3.5 w-3.5 text-[#1E3A8A]" />
       )}
       Exportar PDF
     </button>

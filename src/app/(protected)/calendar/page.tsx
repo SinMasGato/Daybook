@@ -1,6 +1,10 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { CalendarView } from '@/components/CalendarView';
+import {
+  listUserOrganizations,
+  type OrganizationWithRole,
+} from '@/lib/services/organizationService';
 import { getLocalDateParts } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -41,7 +45,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const rangeStartIso = windowStart.toISOString();
   const rangeEndIso = windowEnd.toISOString();
 
-  const [calendarsResult, eventsResult] = await Promise.all([
+  const [calendarsResult, eventsResult, orgsResult] = await Promise.all([
     // Sin filtro por user_id: RLS devuelve los calendarios propios y los de la organización.
     // select('*') evita errores si la migración 005 (deleted_at) aún no se ejecutó.
     supabase
@@ -54,8 +58,10 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       .gte('end_time', rangeStartIso)
       .lte('start_time', rangeEndIso)
       .order('start_time', { ascending: true }),
+    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
   ]);
 
+  const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
   const allCalendars = calendarsResult.data ?? [];
   const calendars = allCalendars.filter((c) => !c.deleted_at);
   const trashedCalendars = allCalendars.filter((c) => Boolean(c.deleted_at));
@@ -69,6 +75,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       calendars={calendars}
       trashedCalendars={trashedCalendars}
       events={events}
+      organizations={organizations}
       initialMonth={activeMonth}
       loadedRange={{
         start: rangeStartIso.slice(0, 10),

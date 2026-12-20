@@ -25,36 +25,36 @@ export default async function MfaSetupPage({ searchParams }: MfaSetupPageProps) 
   const rawNext = Array.isArray(params.next) ? params.next[0] ?? null : params.next ?? null;
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-[#F4F5F7] px-4 py-10">
-      <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#DFE1E6] bg-white p-6 shadow-sm">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-[#F8FAFC] px-4 py-10">
+      <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFAE6] text-[#974F0C] ring-1 ring-amber-200">
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-amber-50 text-amber-800 ring-1 ring-amber-200">
             <ShieldAlert className="h-7 w-7" />
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-[#172B4D]">
+          <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">
             Activa tu verificación 2FA
           </h1>
-          <p className="mt-1 text-sm text-[#5E6C84]">
+          <p className="mt-1 text-sm text-[#64748B]">
             Por seguridad del equipo, las cuentas de encargado deben vincular una app autenticadora
             antes de entrar al panel.
           </p>
           {user.email ? (
-            <p className="mt-1 text-xs font-medium text-stone-400">{user.email}</p>
+            <p className="mt-1 text-xs font-medium text-[#64748B]">{user.email}</p>
           ) : null}
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
+        <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
           <MfaSetupCard mandatory nextPath={rawNext} />
         </div>
 
         <MfaSignOutButton />
 
-        <div className="flex items-center justify-center gap-3 text-xs text-stone-400">
-          <Link href="/privacy" className="underline-offset-2 hover:text-[#2D6A4F] hover:underline">
+        <div className="flex items-center justify-center gap-3 text-xs text-[#64748B]">
+          <Link href="/privacy" className="underline-offset-2 hover:text-[#1E3A8A] hover:underline">
             Privacidad
           </Link>
           <span>·</span>
-          <Link href="/terms" className="underline-offset-2 hover:text-[#2D6A4F] hover:underline">
+          <Link href="/terms" className="underline-offset-2 hover:text-[#1E3A8A] hover:underline">
             Condiciones
           </Link>
         </div>

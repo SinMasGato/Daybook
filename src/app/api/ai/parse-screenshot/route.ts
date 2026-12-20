@@ -154,7 +154,7 @@ function buildResponseSchema(mode: ParseMode): Schema {
 function buildPrompt(mode: ParseMode, referenceDate: string): string {
   if (mode === 'schedule') {
     return [
-      'Analiza esta captura de pantalla o foto de un horario o cuadrante (trabajo, turnos o clases de boxeo).',
+      'Analiza esta captura de pantalla o foto de un horario o cuadrante (turnos de personal, cuadrantes u horarios de servicio).',
       `Usa la fecha de referencia ${referenceDate} para resolver días relativos (hoy, mañana, lunes, etc.).`,
       'Devuelve EXCLUSIVAMENTE un objeto JSON válido con la estructura:',
       '{ "items": [{ "title": string, "personName": string | null, "suggestedCategory": "work" | "boxing", "date": "YYYY-MM-DD", "startTime": "HH:MM", "endTime": "HH:MM", "confidence": "high" | "medium" | "low" }], "warnings": string[] }',

@@ -2,12 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Clock, Copy, Download, FileText, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { ChevronDown, Clock, Copy, Download, FileText, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { exportOvertimePdf } from '@/lib/export/pdfReport';
 import type { Database, OvertimeEntryType } from '@/types/database';
-import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
+import {
+  formatMinutesToHoursMinutes,
+  formatMonthYearEs,
+  formatShortDateEs,
+  formatTimeInZone,
+  getLocalDateParts,
+} from '@/lib/time';
 import { overtimeEntrySchema } from '@/lib/validation/overtime';
 import { buildOvertimeCsv, computeOvertimeSummary, type OvertimeSummary } from '@/lib/services/overtimeService';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
@@ -66,11 +72,14 @@ export function OvertimeLedger({
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [restoring, setRestoring] = useState(false);
   const [extraEntries, setExtraEntries] = useState<OvertimeRow[]>([]);
   const [prevEntriesRef, setPrevEntriesRef] = useState(entries);
   const [loadingMore, setLoadingMore] = useState(false);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   if (entries !== prevEntriesRef) {
     setPrevEntriesRef(entries);
@@ -92,6 +101,17 @@ export function OvertimeLedger({
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [exportMenuOpen]);
 
   const totals = useMemo(() => {
     const summary = initialSummary ?? computeOvertimeSummary(entries);
@@ -327,6 +347,12 @@ export function OvertimeLedger({
     );
   }
 
+  function toggleExpandOne(id: string) {
+    setExpandedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }
+
   async function handleCopyMonthSummary() {
     if (entries.length === 0) return;
 
@@ -338,24 +364,20 @@ export function OvertimeLedger({
       .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
 
     const [y, m] = targetMonth.split('-').map(Number);
-    const monthLabel = new Intl.DateTimeFormat('es-ES', {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(Date.UTC(y, m - 1, 15)));
+    const monthLabel = formatMonthYearEs(y, m);
 
     let monthNet = 0;
     const lines = monthEntries.map((entry) => {
       const sign = entry.entry_type === 'earned' ? '+' : '-';
       monthNet += entry.entry_type === 'earned' ? entry.minutes : -entry.minutes;
       const note = entry.notes ? ` · ${entry.notes}` : '';
-      return `${entry.entry_date} · ${sign}${formatMinutesToHoursMinutes(entry.minutes)}${note}`;
+      return `${formatShortDateEs(entry.entry_date)} · ${sign}${formatMinutesToHoursMinutes(entry.minutes)}${note}`;
     });
 
     const netSign = totals.net > 0 ? '+' : '';
     const monthSign = monthNet > 0 ? '+' : '';
     const text = [
-      `*Resumen Horas Extras — ${monthLabel.charAt(0).toUpperCase()}${monthLabel.slice(1)}*`,
+      `*Resumen Horas Extras · ${monthLabel}*`,
       '',
       ...lines,
       '',
@@ -366,6 +388,7 @@ export function OvertimeLedger({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedSummary(true);
+      setExportMenuOpen(false);
       setTimeout(() => setCopiedSummary(false), 3000);
     } catch {
       setFormError('No se pudo copiar el resumen al portapapeles.');
@@ -374,6 +397,7 @@ export function OvertimeLedger({
 
   function handleExportCsv() {
     if (entries.length === 0) return;
+    setExportMenuOpen(false);
     const csv = buildOvertimeCsv(entries);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -388,6 +412,7 @@ export function OvertimeLedger({
 
   async function handleExportPdf() {
     if (entries.length === 0) return;
+    setExportMenuOpen(false);
     setExportingPdf(true);
     try {
       await exportOvertimePdf({
@@ -403,109 +428,132 @@ export function OvertimeLedger({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
         <div>
-          <p className="text-[11px] font-bold tracking-wider text-[#0052CC] uppercase">
+          <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
             Control horario
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">Horas Extras</h1>
-          <p className="text-xs text-[#5E6C84]">Registro auditado de horas ganadas y compensadas</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Horas Extras</h1>
+          <p className="text-xs text-[#64748B]">Registro de horas ganadas y compensadas</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {entries.length > 0 ? (
-            <>
+            <div ref={exportMenuRef} className="relative">
               <button
                 type="button"
-                onClick={handleCopyMonthSummary}
-                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#0052CC]/25 bg-[#E9F2FF] px-3 py-2 text-xs font-semibold text-[#0052CC] shadow-xs transition hover:bg-blue-100 active:scale-[0.98]"
-              >
-                {copiedSummary ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedSummary ? '¡Copiado para WhatsApp!' : 'Copiar resumen'}
-              </button>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 py-2 text-xs font-semibold text-[#172B4D] shadow-xs transition hover:bg-[#F4F5F7] active:scale-[0.98]"
-              >
-                <Download className="h-3.5 w-3.5 text-[#5E6C84]" />
-                Excel (CSV)
-              </button>
-              <button
-                type="button"
-                onClick={handleExportPdf}
-                disabled={exportingPdf}
-                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 py-2 text-xs font-semibold text-[#172B4D] shadow-xs transition hover:bg-[#F4F5F7] active:scale-[0.98] disabled:opacity-60"
+                aria-expanded={exportMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
               >
                 {exportingPdf ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0052CC]" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1E3A8A]" />
                 ) : (
-                  <FileText className="h-3.5 w-3.5 text-[#0052CC]" />
+                  <Download className="h-3.5 w-3.5 text-[#64748B]" />
                 )}
-                Exportar PDF
+                <span>{copiedSummary ? '¡Resumen copiado!' : 'Exportar'}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />
               </button>
-            </>
+
+              {exportMenuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 z-20 mt-1.5 w-52 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-lg"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleExportPdf}
+                    className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <FileText className="h-4 w-4 text-[#1E3A8A]" />
+                    Exportar PDF
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleExportCsv}
+                    className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <Download className="h-4 w-4 text-[#64748B]" />
+                    Excel (CSV)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleCopyMonthSummary}
+                    className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <Copy className="h-4 w-4 text-[#64748B]" />
+                    Copiar resumen
+                  </button>
+                </div>
+              ) : null}
+            </div>
           ) : null}
           <button
             type="button"
             onClick={() => setImportOpen(true)}
-            className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg bg-[#0052CC] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98]"
+            className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
           >
-            <Upload className="h-3.5 w-3.5" />
+            <Upload className="h-3.5 w-3.5 text-[#64748B]" />
             Importar
           </button>
         </div>
       </div>
 
-      {/* Consola de KPIs estilo Salesforce / Jira */}
-      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-lg border border-[#DFE1E6] bg-[#F4F5F7] p-4">
-            <p className="text-[11px] font-bold tracking-wider text-[#5E6C84] uppercase">
-              Saldo neto
-            </p>
-            <p
-              className={`mt-1 text-3xl font-bold tracking-tight tabular-nums ${
-                totals.net < 0 ? 'text-[#BF2600]' : 'text-[#172B4D]'
-              }`}
-            >
-              {totals.net > 0 ? '+' : ''}
-              {formatMinutesToHoursMinutes(totals.net)}
-            </p>
+      {/* Tarjeta resumen compacta para priorizar el historial visible */}
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 sm:flex sm:items-center sm:gap-5 sm:divide-x sm:border-0 sm:bg-transparent sm:py-0">
+            <div className="px-3 sm:px-0 sm:pr-5">
+              <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                Saldo neto
+              </p>
+              <p
+                className={`mt-0.5 text-lg font-bold tracking-tight tabular-nums sm:text-xl ${
+                  totals.net < 0 ? 'text-rose-700' : 'text-[#0F172A]'
+                }`}
+              >
+                {totals.net > 0 ? '+' : ''}
+                {formatMinutesToHoursMinutes(totals.net)}
+              </p>
+            </div>
+            <div className="px-3 sm:px-5">
+              <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                Ganadas
+              </p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-700 sm:text-lg">
+                +{formatMinutesToHoursMinutes(totals.earned)}
+              </p>
+            </div>
+            <div className="px-3 sm:px-5">
+              <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                Disfrutadas
+              </p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-amber-700 sm:text-lg">
+                -{formatMinutesToHoursMinutes(totals.used)}
+              </p>
+            </div>
           </div>
-          <div className="rounded-lg border border-[#ABF5D1] bg-[#E3FCEF] p-4">
-            <p className="text-[11px] font-bold tracking-wider text-[#006644] uppercase">
-              + Ganadas
-            </p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-[#006644]">
-              +{formatMinutesToHoursMinutes(totals.earned)}
-            </p>
-          </div>
-          <div className="rounded-lg border border-amber-200 bg-[#FFFAE6] p-4">
-            <p className="text-[11px] font-bold tracking-wider text-[#974F0C] uppercase">
-              - Disfrutadas
-            </p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-[#974F0C]">
-              -{formatMinutesToHoursMinutes(totals.used)}
-            </p>
-          </div>
-        </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => openNewForm('earned')}
-            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg bg-[#0052CC] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98]"
-          >
-            <Plus className="h-4 w-4" />
-            Añadir extras
-          </button>
-          <button
-            type="button"
-            onClick={() => openNewForm('used')}
-            className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-4 py-2.5 text-sm font-semibold text-[#172B4D] transition hover:bg-[#F4F5F7] active:scale-[0.98]"
-          >
-            Usar horas libres
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openNewForm('earned')}
+              className="inline-flex min-h-11 flex-1 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] sm:flex-initial sm:text-sm"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              Añadir extras
+            </button>
+            <button
+              type="button"
+              onClick={() => openNewForm('used')}
+              className="inline-flex min-h-11 flex-1 select-none items-center justify-center whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98] sm:flex-initial sm:text-sm"
+            >
+              Usar horas libres
+            </button>
+          </div>
         </div>
       </div>
 
@@ -712,7 +760,7 @@ export function OvertimeLedger({
             <button
               type="submit"
               disabled={saving}
-              className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+              className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {editingEntry ? 'Guardar cambios' : 'Guardar registro'}
@@ -772,41 +820,51 @@ export function OvertimeLedger({
               const isEarned = entry.entry_type === 'earned';
               const linkedEvent = entry.event_id ? workEventMap.get(entry.event_id) : null;
               const isSelected = selectedIds.includes(entry.id);
+              const isExpanded = expandedIds.includes(entry.id);
+              const formattedDate = formatShortDateEs(entry.entry_date);
 
               return (
                 <li
                   key={entry.id}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-3 shadow-sm transition ${
+                  className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-3 shadow-xs transition ${
                     isSelected
-                      ? 'border-emerald-300 bg-emerald-50/40'
-                      : 'border-stone-900/[0.06] bg-white'
+                      ? 'border-[#1E3A8A]/40 bg-slate-50'
+                      : 'border-[#E2E8F0] bg-white'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-start gap-2">
                     <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleSelectOne(entry.id)}
-                        aria-label={`Seleccionar registro ${entry.entry_date}`}
-                        className="h-4 w-4 rounded border-stone-300 text-[#2D6A4F]"
+                        aria-label={`Seleccionar registro ${formattedDate}`}
+                        className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
                       />
                     </label>
-                    <div className="min-w-0 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpandOne(entry.id)}
+                      aria-expanded={isExpanded}
+                      className="min-w-0 flex-1 py-1 text-left"
+                    >
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
                             isEarned
-                              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
-                              : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70'
+                              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                              : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
                           }`}
                         >
                           {isEarned ? '+' : '-'}
                           {formatMinutesToHoursMinutes(entry.minutes)}
                         </span>
+                        <span className="text-xs font-medium tabular-nums text-[#475569]">
+                          {formattedDate}
+                        </span>
                         {entry.status && entry.status !== 'approved' ? (
                           <span
-                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                               entry.status === 'pending'
                                 ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
                                 : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
@@ -816,14 +874,19 @@ export function OvertimeLedger({
                           </span>
                         ) : null}
                       </div>
-                      <p className="text-xs tabular-nums text-[#6B7280]">
-                        {entry.entry_date}
-                        {linkedEvent ? ` · ${linkedEvent.title}` : ''}
-                      </p>
-                      {entry.notes ? (
-                        <p className="truncate text-xs text-stone-500">{entry.notes}</p>
+                      {linkedEvent ? (
+                        <p className="mt-0.5 text-xs text-[#64748B]">{linkedEvent.title}</p>
                       ) : null}
-                    </div>
+                      {entry.notes ? (
+                        <p
+                          className={`mt-1 text-xs text-[#475569] ${
+                            isExpanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-1'
+                          }`}
+                        >
+                          {entry.notes}
+                        </p>
+                      ) : null}
+                    </button>
                   </div>
 
                   <div className="flex items-center gap-0.5">
@@ -853,7 +916,7 @@ export function OvertimeLedger({
                 type="button"
                 disabled={loadingMore}
                 onClick={handleLoadMore}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#DFE1E6] bg-white px-4 text-xs font-semibold text-[#0052CC] shadow-xs transition hover:bg-[#F4F5F7] disabled:opacity-60"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] disabled:opacity-60"
               >
                 {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 Cargar {Math.min(OVERTIME_PAGE_SIZE, remainingCount)} más (quedan {remainingCount})
@@ -869,6 +932,9 @@ export function OvertimeLedger({
         calendars={[]}
         timezone={timeZone}
         initialMode="overtime"
+        managedOrganizations={organizations.filter(
+          (o) => o.role === 'owner' || o.role === 'manager',
+        )}
       />
     </section>
   );

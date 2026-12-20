@@ -21,6 +21,46 @@ export function formatMinutesToHoursMinutes(totalMinutes: number): string {
 }
 
 /**
+ * Formatea duración compacta de turno (ej. 480 -> "8h", 450 -> "7h 30m", 45 -> "45m").
+ */
+export function formatDurationMinutesCompact(totalMinutes: number): string {
+  const safe = Math.max(0, Math.trunc(totalMinutes));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  if (hours === 0) return `${mins}m`;
+  if (mins === 0) return `${hours}h`;
+  return `${hours}h ${mins}m`;
+}
+
+/**
+ * Convierte una fecha ISO `YYYY-MM-DD` en formato español corto legible: `20 dic 2026`.
+ */
+export function formatShortDateEs(dateStr: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const formatted = new Intl.DateTimeFormat('es-ES', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, day, 12, 0, 0)));
+  return formatted.replace(/\./g, '').trim();
+}
+
+/**
+ * Formatea mes y año con gramática española correcta: `Diciembre de 2026` (sin `De`).
+ */
+export function formatMonthYearEs(year: number, month: number): string {
+  const raw = new Intl.DateTimeFormat('es-ES', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, 15, 12, 0, 0)));
+  if (!raw) return '';
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+/**
  * Obtiene la fecha (`YYYY-MM-DD`) y hora (`HH:MM`) en una zona horaria IANA.
  */
 export function getLocalDateParts(date: Date, timeZone: string): LocalDateParts {

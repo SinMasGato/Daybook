@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Daybook',
-  description: 'Agenda personal de trabajo, boxeo, horas extras y medicación.',
+  description: 'Plataforma B2B de gestión de turnos, fichaje y control horario para hostelería y empresas.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: '/icons/icon-192.png',
@@ -20,7 +20,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#0052cc',
+  themeColor: '#0f172a',
 };
 
 export default function RootLayout({

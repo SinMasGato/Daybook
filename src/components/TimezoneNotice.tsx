@@ -88,10 +88,10 @@ export function TimezoneNotice({ savedTimezone }: TimezoneNoticeProps) {
   return (
     <div
       role="status"
-      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DFE1E6] bg-white px-4 py-2.5 text-xs text-[#172B4D] shadow-xs"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0F172A] shadow-xs"
     >
       <div className="flex items-center gap-2">
-        <Globe className="h-4 w-4 shrink-0 text-[#0052CC]" />
+        <Globe className="h-4 w-4 shrink-0 text-[#1E3A8A]" />
         <span>
           Tu dispositivo está en <strong>{deviceTimezone}</strong> (ajustes:{' '}
           <strong>{savedTimezone}</strong>). ¿Actualizar zona horaria?
@@ -102,7 +102,7 @@ export function TimezoneNotice({ savedTimezone }: TimezoneNoticeProps) {
           type="button"
           disabled={updating}
           onClick={handleUpdateTimezone}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0052CC] px-3 text-xs font-semibold text-white transition hover:bg-[#0747A6] disabled:opacity-60"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-60"
         >
           {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           Actualizar
@@ -111,7 +111,7 @@ export function TimezoneNotice({ savedTimezone }: TimezoneNoticeProps) {
           type="button"
           onClick={handleDismiss}
           aria-label="Mantener zona actual"
-          className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#DFE1E6] px-2.5 text-xs font-medium text-[#42526E] hover:bg-[#F4F5F7]"
+          className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] px-2.5 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
         >
           <X className="h-3.5 w-3.5" />
           Mantener

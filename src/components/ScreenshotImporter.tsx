@@ -660,26 +660,26 @@ export function ScreenshotImporter({
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-dialog-title"
-      className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/40 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4"
     >
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-stone-200/80 bg-white/95 p-5 shadow-xl sm:rounded-3xl">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300/80 sm:hidden" />
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-[#E2E8F0] bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="import-dialog-title" className="text-base font-bold text-stone-800">
+          <h2 id="import-dialog-title" className="text-base font-bold text-[#0F172A]">
             Importar desde captura o foto
           </h2>
           <button
             type="button"
             onClick={resetAndClose}
             aria-label="Cerrar"
-            className="rounded-xl p-1.5 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {error ? (
-          <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
             {error}
           </div>
         ) : null}
@@ -690,7 +690,7 @@ export function ScreenshotImporter({
               <div>
                 <label
                   htmlFor="import-target-org"
-                  className="mb-1 block text-xs font-semibold text-stone-600"
+                  className="mb-1 block text-xs font-semibold text-[#64748B]"
                 >
                   Guardar en
                 </label>
@@ -698,7 +698,7 @@ export function ScreenshotImporter({
                   id="import-target-org"
                   value={targetOrgId}
                   onChange={(e) => setTargetOrgId(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
                 >
                   <option value="">Personal</option>
                   {managedOrganizations.map((org) => (
@@ -714,10 +714,10 @@ export function ScreenshotImporter({
               <button
                 type="button"
                 onClick={() => setMode('schedule')}
-                className={`rounded-2xl border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                className={`min-h-11 rounded-lg border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
                   mode === 'schedule'
-                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
-                    : 'border-stone-200 bg-white text-stone-700 hover:bg-emerald-50/60'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
                 }`}
               >
                 Horarios
@@ -725,26 +725,26 @@ export function ScreenshotImporter({
               <button
                 type="button"
                 onClick={() => setMode('overtime')}
-                className={`rounded-2xl border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                className={`min-h-11 rounded-lg border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
                   mode === 'overtime'
-                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
-                    : 'border-stone-200 bg-white text-stone-700 hover:bg-emerald-50/60'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
                 }`}
               >
                 Horas Extras
               </button>
             </div>
 
-            <label className="flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-stone-300 bg-[#FAF8F5] px-4 py-8 text-center transition active:scale-[0.98] hover:border-emerald-700/50">
-              <Upload className="mb-2 h-6 w-6 text-[#2D6A4F]" />
-              <span className="text-base font-medium text-stone-800">
+            <label className="flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center transition active:scale-[0.98] hover:border-[#1E3A8A]/50">
+              <Upload className="mb-2 h-6 w-6 text-[#1E3A8A]" />
+              <span className="text-base font-medium text-[#0F172A]">
                 {files.length === 0
                   ? 'Toca para subir capturas o hacer fotos'
                   : files.length === 1
                     ? '1 imagen seleccionada (toca para añadir más)'
                     : `${files.length} imágenes seleccionadas (toca para añadir más)`}
               </span>
-              <span className="mt-1 text-xs text-stone-500">
+              <span className="mt-1 text-xs text-[#64748B]">
                 JPG, PNG, WebP o HEIC · Hasta {MAX_FILES_PER_BATCH} imágenes por lote
               </span>
               <input
@@ -764,14 +764,14 @@ export function ScreenshotImporter({
                 {files.map((item, idx) => (
                   <span
                     key={`${item.name}::${item.size}`}
-                    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-700 shadow-xs"
+                    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-xs"
                   >
                     <span className="truncate max-w-[180px]">{item.name}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveFile(idx)}
                       aria-label={`Quitar ${item.name}`}
-                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-[#0F172A]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -783,7 +783,7 @@ export function ScreenshotImporter({
             <button
               type="submit"
               disabled={analyzing || files.length === 0}
-              className="inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-3 text-base font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 py-3 text-base font-semibold text-white transition-all duration-150 hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
             >
               {analyzing ? (
                 <>
@@ -800,7 +800,7 @@ export function ScreenshotImporter({
         ) : (
           <div className="space-y-4">
             {warnings.length > 0 ? (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                 <div className="mb-1 flex items-center gap-1.5 font-semibold">
                   <AlertTriangle className="h-4 w-4" />
                   Avisos de lectura
@@ -816,7 +816,7 @@ export function ScreenshotImporter({
             {mode === 'schedule' ? (
               <div className="space-y-3">
                 {existingScheduleCount > 0 ? (
-                  <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                     <p className="font-semibold">
                       Ya hay {existingScheduleCount}{' '}
                       {existingScheduleCount === 1 ? 'turno' : 'turnos'} en estas fechas: elige
@@ -826,9 +826,9 @@ export function ScreenshotImporter({
                       <button
                         type="button"
                         onClick={() => setScheduleSaveStrategy('skip_duplicates')}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           scheduleSaveStrategy === 'skip_duplicates'
-                            ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
+                            ? 'border-[#0F172A] bg-[#0F172A] text-white'
                             : 'border-amber-300 bg-white text-amber-900'
                         }`}
                       >
@@ -837,7 +837,7 @@ export function ScreenshotImporter({
                       <button
                         type="button"
                         onClick={() => setScheduleSaveStrategy('replace')}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           scheduleSaveStrategy === 'replace'
                             ? 'border-rose-600 bg-rose-600 text-white'
                             : 'border-amber-300 bg-white text-amber-900'
@@ -850,14 +850,14 @@ export function ScreenshotImporter({
                 ) : null}
 
                 {detectedPersons.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3 py-2">
-                    <span className="mr-1 text-xs font-semibold text-stone-600">Personas:</span>
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2">
+                    <span className="mr-1 text-xs font-semibold text-[#64748B]">Personas:</span>
                     <button
                       type="button"
                       onClick={() =>
                         setScheduleRows((prev) => prev.map((item) => ({ ...item, selected: true })))
                       }
-                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[#2D6A4F] hover:bg-emerald-100"
+                      className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100"
                     >
                       Todas
                     </button>
@@ -881,8 +881,8 @@ export function ScreenshotImporter({
                           }
                           className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition ${
                             allPersonSelected
-                              ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white'
-                              : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100'
+                              ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:bg-slate-100'
                           }`}
                         >
                           {person} ({personRows.length})
@@ -898,17 +898,17 @@ export function ScreenshotImporter({
                   return (
                     <div
                       key={row.id}
-                      className={`space-y-2 rounded-2xl border p-3 transition ${
+                      className={`space-y-2 rounded-xl border p-3 transition ${
                         !row.selected
-                          ? 'border-stone-200/60 bg-stone-100/60 opacity-60'
+                          ? 'border-[#E2E8F0] bg-slate-100/60 opacity-60'
                           : row.confidence !== 'high'
                             ? 'border-amber-200 bg-amber-50/70'
-                            : 'border-stone-200 bg-[#FAF8F5]'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-stone-700">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
                             <input
                               type="checkbox"
                               checked={row.selected}
@@ -921,7 +921,7 @@ export function ScreenshotImporter({
                                   ),
                                 )
                               }
-                              className="h-4 w-4 rounded border-stone-300 text-[#2D6A4F]"
+                              className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
                             />
                             Incluir
                           </label>
@@ -931,7 +931,7 @@ export function ScreenshotImporter({
                             Confianza: {badge.label}
                           </span>
                           {row.personName ? (
-                            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+                            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A]">
                               {row.personName}
                             </span>
                           ) : null}
@@ -947,7 +947,7 @@ export function ScreenshotImporter({
                             setScheduleRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-stone-500 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-[#64748B] hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -965,7 +965,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Título"
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         />
                         <select
                           value={row.calendarId}
@@ -976,7 +976,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         >
                           {calendars.map((cal) => (
                             <option key={cal.id} value={cal.id}>
@@ -997,7 +997,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-xl border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
                         />
                         <input
                           type="time"
@@ -1009,7 +1009,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-xl border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
                         />
                         <input
                           type="time"
@@ -1021,22 +1021,22 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-xl border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
                         />
                       </div>
                     </div>
                   );
                 })}
                 {scheduleRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-stone-500">
-                    No se detectaron eventos. Vuelve atrás para probar otra imagen.
+                  <p className="py-4 text-center text-sm text-[#64748B]">
+                    No se detectaron turnos. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}
               </div>
             ) : mode === 'overtime' ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-sm text-emerald-900">
-                  <span className="font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-sm text-emerald-900">
+                  <span className="font-semibold tabular-nums">
                     Total a guardar: {selectedOvertimeNetMinutes > 0 ? '+' : ''}
                     {formatMinutesToHoursMinutes(selectedOvertimeNetMinutes)} (
                     {selectedOvertimeRows.length}{' '}
@@ -1048,7 +1048,7 @@ export function ScreenshotImporter({
                       onClick={() =>
                         setOvertimeRows((prev) => prev.filter((item) => !item.isDuplicate))
                       }
-                      className="rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
                     >
                       Quitar duplicados ({duplicateCount})
                     </button>
@@ -1060,15 +1060,15 @@ export function ScreenshotImporter({
                   return (
                     <div
                       key={row.id}
-                      className={`space-y-2 rounded-2xl border p-3 transition ${
+                      className={`space-y-2 rounded-xl border p-3 transition ${
                         row.isDuplicate && !row.selected
                           ? 'border-amber-200 bg-amber-50/40 opacity-80'
-                          : 'border-stone-200 bg-[#FAF8F5]'
+                          : 'border-[#E2E8F0] bg-[#F8FAFC]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-stone-700">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
                             <input
                               type="checkbox"
                               checked={row.selected}
@@ -1081,7 +1081,7 @@ export function ScreenshotImporter({
                                   ),
                                 )
                               }
-                              className="h-4 w-4 rounded border-stone-300 text-[#2D6A4F]"
+                              className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
                             />
                             Incluir
                           </label>
@@ -1102,7 +1102,7 @@ export function ScreenshotImporter({
                             setOvertimeRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-stone-500 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-[#64748B] hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1119,7 +1119,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
                         />
                         <select
                           value={row.entryType}
@@ -1132,7 +1132,7 @@ export function ScreenshotImporter({
                               ),
                             )
                           }
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         >
                           <option value="earned">Ganadas (+)</option>
                           <option value="used">Disfrutadas (-)</option>
@@ -1140,7 +1140,7 @@ export function ScreenshotImporter({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        <label className="text-xs text-stone-600">
+                        <label className="text-xs text-[#64748B]">
                           Horas
                           <input
                             type="number"
@@ -1156,10 +1156,10 @@ export function ScreenshotImporter({
                                 ),
                               )
                             }
-                            className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                            className="mt-1 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
                           />
                         </label>
-                        <label className="text-xs text-stone-600">
+                        <label className="text-xs text-[#64748B]">
                           Minutos
                           <input
                             type="number"
@@ -1175,10 +1175,10 @@ export function ScreenshotImporter({
                                 ),
                               )
                             }
-                            className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                            className="mt-1 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
                           />
                         </label>
-                        <label className="col-span-2 text-xs text-stone-600">
+                        <label className="col-span-2 text-xs text-[#64748B]">
                           Notas
                           <input
                             type="text"
@@ -1191,7 +1191,7 @@ export function ScreenshotImporter({
                               )
                             }
                             placeholder="Notas (opcional)"
-                            className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                            className="mt-1 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                           />
                         </label>
                       </div>
@@ -1199,7 +1199,7 @@ export function ScreenshotImporter({
                   );
                 })}
                 {overtimeRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-stone-500">
+                  <p className="py-4 text-center text-sm text-[#64748B]">
                     No se detectaron horas extras. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}
@@ -1211,7 +1211,7 @@ export function ScreenshotImporter({
                   return (
                     <div
                       key={row.id}
-                      className="space-y-2 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-3"
+                      className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
@@ -1225,7 +1225,7 @@ export function ScreenshotImporter({
                             setMedRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-stone-500 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-[#64748B] hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1243,7 +1243,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Medicamento"
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         />
                         <input
                           type="text"
@@ -1256,7 +1256,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Dosis (opcional)"
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         />
                       </div>
 
@@ -1274,7 +1274,7 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Horas HH:MM separadas por comas"
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         />
                         <input
                           type="text"
@@ -1287,14 +1287,14 @@ export function ScreenshotImporter({
                             )
                           }
                           placeholder="Notas (opcional)"
-                          className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-sm text-stone-800"
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         />
                       </div>
                     </div>
                   );
                 })}
                 {medRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-stone-500">
+                  <p className="py-4 text-center text-sm text-[#64748B]">
                     No se detectaron medicamentos. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}
@@ -1306,7 +1306,7 @@ export function ScreenshotImporter({
                 type="button"
                 onClick={() => setStep('upload')}
                 disabled={saving}
-                className="rounded-2xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                className="min-h-11 rounded-lg border border-[#E2E8F0] px-4 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
               >
                 Volver
               </button>
@@ -1314,7 +1314,7 @@ export function ScreenshotImporter({
                 type="button"
                 onClick={handleSave}
                 disabled={saving || !hasRows}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
               >
                 {saving ? (
                   <>

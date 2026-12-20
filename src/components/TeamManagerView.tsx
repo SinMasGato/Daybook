@@ -31,7 +31,7 @@ import {
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
 import { buildOvertimeCsv, reviewOvertimeEntry } from '@/lib/services/overtimeService';
-import { formatMinutesToHoursMinutes } from '@/lib/time';
+import { formatMinutesToHoursMinutes, formatShortDateEs } from '@/lib/time';
 import type { OrganizationRole } from '@/types/database';
 
 interface TeamManagerViewProps {
@@ -52,9 +52,9 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
 };
 
 const ROLE_BADGE_CLASSES: Record<OrganizationRole, string> = {
-  owner: 'bg-[#E3FCEF] text-[#006644] ring-1 ring-[#ABF5D1]',
-  manager: 'bg-[#DEEBFF] text-[#0747A6] ring-1 ring-[#B3D4FF]',
-  employee: 'bg-[#F4F5F7] text-[#42526E] ring-1 ring-[#DFE1E6]',
+  owner: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
+  manager: 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200',
+  employee: 'bg-[#F8FAFC] text-slate-600 ring-1 ring-[#E2E8F0]',
 };
 
 export function TeamManagerView({
@@ -246,12 +246,12 @@ export function TeamManagerView({
 
   return (
     <section className="space-y-5">
-      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-[#0052CC] uppercase">
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
           Administración B2B
         </p>
-        <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">Equipo y Empresa</h1>
-        <p className="mt-0.5 text-sm text-[#5E6C84]">
+        <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Equipo y Empresa</h1>
+        <p className="mt-0.5 text-sm text-[#64748B]">
           Gestión de organizaciones, miembros y aprobación de horas extras.
         </p>
       </div>
@@ -313,11 +313,11 @@ export function TeamManagerView({
           {/* Crear organización / restaurante */}
           <form
             onSubmit={handleCreateOrg}
-            className="space-y-3 rounded-2xl border border-stone-900/[0.06] bg-white p-5 shadow-sm"
+            className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs"
           >
             <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-[#2D6A4F]" />
-              <h2 className="text-sm font-bold text-[#1C1917]">Crear organización o restaurante</h2>
+              <Building2 className="h-4 w-4 text-[#1E3A8A]" />
+              <h2 className="text-sm font-bold text-[#0F172A]">Crear organización o empresa</h2>
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -328,13 +328,13 @@ export function TeamManagerView({
                 maxLength={80}
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                placeholder="Nombre del restaurante o empresa"
-                className="min-h-11 flex-1 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
+                placeholder="Nombre del hotel, restaurante o empresa"
+                className="min-h-11 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none transition focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
               />
               <button
                 type="submit"
                 disabled={creatingOrg || orgName.trim().length < 2}
-                className="inline-flex min-h-11 shrink-0 select-none items-center justify-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 select-none items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
               >
                 {creatingOrg ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -349,13 +349,13 @@ export function TeamManagerView({
           {selectedOrg ? (
             <>
               {/* Selector de organización y rol */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-900/[0.06] bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
                 <div className="min-w-0 flex-1">
                   {organizations.length > 1 ? (
                     <select
                       value={selectedOrg.id}
                       onChange={(e) => router.push(`/team?org=${e.target.value}`)}
-                      className="min-h-11 w-full max-w-xs rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base font-semibold text-[#1C1917] outline-none focus:border-[#2D6A4F]"
+                      className="min-h-11 w-full max-w-xs rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base font-semibold text-[#0F172A] outline-none focus:border-[#1E3A8A]"
                     >
                       {organizations.map((org) => (
                         <option key={org.id} value={org.id}>
@@ -364,7 +364,7 @@ export function TeamManagerView({
                       ))}
                     </select>
                   ) : (
-                    <p className="truncate text-base font-bold text-[#1C1917]">{selectedOrg.name}</p>
+                    <p className="truncate text-base font-bold text-[#0F172A]">{selectedOrg.name}</p>
                   )}
                 </div>
 
@@ -379,17 +379,17 @@ export function TeamManagerView({
 
               {/* Resumen rápido */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl border border-stone-900/[0.06] bg-white p-4 shadow-sm">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#6B7280]">
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
                     <Users className="h-3.5 w-3.5" />
                     Miembros
                   </div>
-                  <p className="mt-1 text-2xl font-bold tabular-nums text-[#1C1917]">
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-[#0F172A]">
                     {members.length}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-stone-900/[0.06] bg-white p-4 shadow-sm">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#6B7280]">
+                <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
                     <Clock className="h-3.5 w-3.5" />
                     Pendientes
                   </div>
@@ -403,7 +403,7 @@ export function TeamManagerView({
               {canManage ? (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <h2 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+                    <h2 className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
                       Solicitudes pendientes ({pendingEntries.length})
                     </h2>
                     {overtimeEntries.length > 0 ? (
@@ -411,21 +411,21 @@ export function TeamManagerView({
                         <button
                           type="button"
                           onClick={handleExportCsv}
-                          className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 text-xs font-semibold text-[#172B4D] shadow-xs transition active:scale-[0.98] hover:bg-[#F4F5F7]"
+                          className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition active:scale-[0.98] hover:bg-[#F8FAFC]"
                         >
-                          <Download className="h-3.5 w-3.5 text-[#5E6C84]" />
+                          <Download className="h-3.5 w-3.5 text-[#64748B]" />
                           Excel (CSV)
                         </button>
                         <button
                           type="button"
                           onClick={handleExportPdf}
                           disabled={exportingPdf}
-                          className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#DFE1E6] bg-white px-3 text-xs font-semibold text-[#172B4D] shadow-xs transition active:scale-[0.98] hover:bg-[#F4F5F7] disabled:opacity-60"
+                          className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition active:scale-[0.98] hover:bg-[#F8FAFC] disabled:opacity-60"
                         >
                           {exportingPdf ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0052CC]" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1E3A8A]" />
                           ) : (
-                            <FileText className="h-3.5 w-3.5 text-[#0052CC]" />
+                            <FileText className="h-3.5 w-3.5 text-[#1E3A8A]" />
                           )}
                           Exportar PDF
                         </button>
@@ -434,7 +434,7 @@ export function TeamManagerView({
                   </div>
 
                   {pendingEntries.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-6 text-center text-sm text-[#6B7280]">
+                    <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-white px-4 py-6 text-center text-sm text-[#64748B]">
                       No hay solicitudes de horas extras pendientes.
                     </div>
                   ) : (
@@ -445,7 +445,7 @@ export function TeamManagerView({
                         return (
                           <li
                             key={entry.id}
-                            className="space-y-3 rounded-2xl border border-amber-200/80 bg-white p-4 shadow-sm"
+                            className="space-y-3 rounded-xl border border-amber-200/80 bg-white p-4 shadow-xs"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0 space-y-0.5">
@@ -459,11 +459,11 @@ export function TeamManagerView({
                                   {isEarned ? '+' : '-'}
                                   {formatMinutesToHoursMinutes(entry.minutes)}
                                 </span>
-                                <p className="text-xs tabular-nums text-[#6B7280]">
-                                  {entry.entry_date}
+                                <p className="text-xs tabular-nums text-[#64748B]">
+                                  {formatShortDateEs(entry.entry_date)}
                                 </p>
                                 {entry.notes ? (
-                                  <p className="text-sm text-stone-700">{entry.notes}</p>
+                                  <p className="text-sm text-slate-700">{entry.notes}</p>
                                 ) : null}
                               </div>
                               <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
@@ -476,7 +476,7 @@ export function TeamManagerView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleReview(entry.id, 'approved')}
-                                className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+                                className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
                               >
                                 {isBusy ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -489,7 +489,7 @@ export function TeamManagerView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleReview(entry.id, 'rejected')}
-                                className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 transition-all duration-150 hover:bg-rose-100 active:scale-[0.98] disabled:opacity-50"
+                                className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 transition-all duration-150 hover:bg-rose-100 active:scale-[0.98] disabled:opacity-50"
                               >
                                 <X className="h-4 w-4" />
                                 Rechazar
@@ -503,10 +503,10 @@ export function TeamManagerView({
 
                   {reviewedEntries.length > 0 ? (
                     <div className="space-y-2 pt-2">
-                      <h3 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+                      <h3 className="px-1 text-xs font-semibold tracking-wider text-[#64748B] uppercase">
                         Historial reciente
                       </h3>
-                      <ul className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+                      <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
                         {reviewedEntries.slice(0, 20).map((entry) => {
                           const isEarned = entry.entry_type === 'earned';
                           return (
@@ -515,15 +515,15 @@ export function TeamManagerView({
                               className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
                             >
                               <div className="min-w-0">
-                                <span className="font-semibold tabular-nums text-[#1C1917]">
+                                <span className="font-semibold tabular-nums text-[#0F172A]">
                                   {isEarned ? '+' : '-'}
                                   {formatMinutesToHoursMinutes(entry.minutes)}
                                 </span>
-                                <span className="ml-2 text-xs tabular-nums text-[#6B7280]">
-                                  {entry.entry_date}
+                                <span className="ml-2 text-xs tabular-nums text-[#64748B]">
+                                  {formatShortDateEs(entry.entry_date)}
                                 </span>
                                 {entry.notes ? (
-                                  <p className="truncate text-xs text-stone-500">{entry.notes}</p>
+                                  <p className="truncate text-xs text-slate-500">{entry.notes}</p>
                                 ) : null}
                               </div>
                               <span
@@ -546,23 +546,23 @@ export function TeamManagerView({
 
               {/* Listado de miembros */}
               <div className="space-y-2">
-                <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+                <h2 className="px-1 text-xs font-semibold tracking-wider text-[#64748B] uppercase">
                   Miembros ({members.length})
                 </h2>
-                <ul className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+                <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
                   {members.map((member) => (
                     <li
                       key={member.id}
                       className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-[#1C1917]">
+                        <p className="truncate font-medium text-[#0F172A]">
                           {member.user_id === userId
                             ? 'Tú'
                             : `Miembro ${member.user_id.slice(0, 8)}`}
                         </p>
-                        <p className="text-xs tabular-nums text-[#6B7280]">
-                          Alta: {member.created_at.slice(0, 10)}
+                        <p className="text-xs tabular-nums text-[#64748B]">
+                          Alta: {formatShortDateEs(member.created_at.slice(0, 10))}
                         </p>
                       </div>
                       <span
@@ -579,9 +579,9 @@ export function TeamManagerView({
 
               {/* Invitar empleados (solo owner / manager) */}
               {canManage && selectedOrg ? (
-                <div className="space-y-3 rounded-2xl border border-stone-900/[0.06] bg-white p-5 shadow-sm">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
-                    <UserPlus className="h-4 w-4 text-[#2D6A4F]" />
+                <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+                    <UserPlus className="h-4 w-4 text-[#1E3A8A]" />
                     <span>Invitar empleados</span>
                   </div>
 
@@ -590,7 +590,7 @@ export function TeamManagerView({
                       aria-label="Rol del invitado"
                       value={inviteRole}
                       onChange={(e) => setInviteRole(e.target.value as 'employee' | 'manager')}
-                      className="min-h-11 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
                     >
                       <option value="employee">Empleado</option>
                       <option value="manager">Encargado</option>
@@ -600,12 +600,12 @@ export function TeamManagerView({
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder="Email opcional"
-                      className="min-h-11 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
                     />
                     <button
                       type="submit"
                       disabled={creatingInvite}
-                      className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+                      className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
                     >
                       {creatingInvite ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                       Generar código
@@ -613,17 +613,17 @@ export function TeamManagerView({
                   </form>
 
                   {invites.length > 0 ? (
-                    <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200/70">
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
                       {invites.map((invite) => (
                         <li
                           key={invite.id}
                           className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
                         >
                           <div className="min-w-0">
-                            <p className="font-mono font-semibold text-[#1C1917]">
+                            <p className="font-mono font-semibold text-[#0F172A]">
                               {invite.invite_code}
                             </p>
-                            <p className="text-xs text-[#6B7280]">
+                            <p className="text-xs text-[#64748B]">
                               {ROLE_LABELS[invite.role]}
                               {invite.invited_email ? ` · ${invite.invited_email}` : ''}
                             </p>
@@ -632,7 +632,7 @@ export function TeamManagerView({
                             <button
                               type="button"
                               onClick={() => handleCopyInvite(invite)}
-                              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-[#F8FAFC]"
                             >
                               {copiedInviteId === invite.id ? (
                                 <Check className="h-3.5 w-3.5 text-emerald-700" />
@@ -658,7 +658,7 @@ export function TeamManagerView({
               ) : null}
             </>
           ) : (
-            <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-8 text-center text-sm text-[#6B7280]">
+            <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-white px-4 py-8 text-center text-sm text-[#64748B]">
               Todavía no perteneces a ninguna organización. Crea la primera arriba o únete con un código.
             </div>
           )}
@@ -666,10 +666,10 @@ export function TeamManagerView({
           {/* Unirse a una empresa con código */}
           <form
             onSubmit={handleJoinOrg}
-            className="space-y-3 rounded-2xl border border-stone-900/[0.06] bg-white p-5 shadow-sm"
+            className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs"
           >
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
-              <KeyRound className="h-4 w-4 text-[#2D6A4F]" />
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+              <KeyRound className="h-4 w-4 text-[#1E3A8A]" />
               <span>Unirse a una empresa con código</span>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -678,12 +678,12 @@ export function TeamManagerView({
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
                 placeholder="DBK-XXXXXX"
-                className="min-h-11 flex-1 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 font-mono text-base uppercase text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                className="min-h-11 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 font-mono text-base uppercase text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
               />
               <button
                 type="submit"
                 disabled={joiningOrg || !joinCode.trim()}
-                className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-xl border border-[#2D6A4F] bg-emerald-50 px-4 text-sm font-semibold text-[#2D6A4F] transition-all duration-150 hover:bg-emerald-100 active:scale-[0.98] disabled:opacity-50"
+                className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#0F172A] transition-all duration-150 hover:bg-[#F8FAFC] active:scale-[0.98] disabled:opacity-50"
               >
                 {joiningOrg ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Unirme
