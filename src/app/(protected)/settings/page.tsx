@@ -14,9 +14,10 @@ export default async function SettingsPage() {
     redirect('/login');
   }
 
+  // select('*') mantiene compatibilidad aunque la columna ical_token (migración 008) aún no exista.
   const { data: settings } = await supabase
     .from('user_settings')
-    .select('timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, show_medications')
+    .select('*')
     .eq('user_id', user.id)
     .maybeSingle();
 
@@ -26,6 +27,7 @@ export default async function SettingsPage() {
       initialOvertimeEnabled={settings?.overtime_reminder_enabled ?? true}
       initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}
       initialShowMedications={settings?.show_medications ?? true}
+      initialIcalToken={settings?.ical_token ?? null}
     />
   );
 }

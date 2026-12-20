@@ -3,28 +3,24 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, Check, ChevronRight, Download, FileText, Loader2, Send, ShieldCheck, Smartphone, Users } from 'lucide-react';
+import { Bell, BellOff, CalendarPlus, Check, ChevronRight, Copy, Download, FileText, Loader2, RefreshCw, Send, ShieldCheck, Smartphone, Trash2, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
 import { exportFullBackupPdf } from '@/lib/export/pdfReport';
+import { urlBase64ToUint8Array } from '@/lib/push/vapid';
 
 interface SettingsViewProps {
   initialTimezone: string;
   initialOvertimeEnabled: boolean;
   initialOvertimeDelay: number;
   initialShowMedications?: boolean;
+  initialIcalToken?: string | null;
 }
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const buffer = new ArrayBuffer(rawData.length);
-  const outputArray = new Uint8Array(buffer);
-  for (let i = 0; i < rawData.length; i++) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
+function generateSecureIcalToken(): string {
+  const bytes = new Uint8Array(24);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function SettingsView({
@@ -32,6 +28,7 @@ export function SettingsView({
   initialOvertimeEnabled,
   initialOvertimeDelay,
   initialShowMedications = true,
+  initialIcalToken = null,
 }: SettingsViewProps) {
   const router = useRouter();
   const [timezone, setTimezone] = useState(initialTimezone);
@@ -52,6 +49,10 @@ export function SettingsView({
   const [testingPush, setTestingPush] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [backingUpPdf, setBackingUpPdf] = useState(false);
+  const [icalToken, setIcalToken] = useState<string | null>(initialIcalToken);
+  const [icalBusy, setIcalBusy] = useState(false);
+  const [copiedIcal, setCopiedIcal] = useState(false);
+  const [icalMessage, setIcalMessage] = useState<string | null>(null);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
@@ -314,6 +315,81 @@ export function SettingsView({
     }
   }
 
+  async function handleGenerateOrRotateIcal() {
+    setIcalBusy(true);
+    setError(null);
+    setIcalMessage(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        setError('Sesión expirada. Vuelve a iniciar sesión.');
+        return;
+      }
+
+      const newToken = generateSecureIcalToken();
+      const { error: upsertError } = await supabase.from('user_settings').upsert({
+        user_id: user.id,
+        ical_token: newToken,
+      });
+
+      if (upsertError) {
+        setError(
+          'No se pudo activar el enlace iCal. Ejecuta la migración 008_ical_feed_and_overtime_snapshots.sql en Supabase.',
+        );
+        return;
+      }
+
+      setIcalToken(newToken);
+      setIcalMessage('Enlace iCal generado. Cópialo para suscribirte en Apple o Google Calendar.');
+      router.refresh();
+    } catch {
+      setError('Error al generar el enlace iCal.');
+    } finally {
+      setIcalBusy(false);
+    }
+  }
+
+  async function handleRevokeIcal() {
+    setIcalBusy(true);
+    setError(null);
+    setIcalMessage(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { error: upsertError } = await supabase.from('user_settings').upsert({
+        user_id: user.id,
+        ical_token: null,
+      });
+
+      if (!upsertError) {
+        setIcalToken(null);
+        setIcalMessage('Enlace iCal revocado. El calendario externo dejará de sincronizarse.');
+        router.refresh();
+      }
+    } finally {
+      setIcalBusy(false);
+    }
+  }
+
+  async function handleCopyIcalUrl() {
+    if (!icalToken || typeof window === 'undefined') return;
+    const feedUrl = `${window.location.origin}/api/calendar/ics?token=${icalToken}`;
+    try {
+      await navigator.clipboard.writeText(feedUrl);
+      setCopiedIcal(true);
+      setTimeout(() => setCopiedIcal(false), 2500);
+    } catch {
+      setIcalMessage(feedUrl);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
@@ -541,6 +617,63 @@ export function SettingsView({
         </h2>
         <div className="overflow-hidden rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
           <MfaSetupCard />
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-[#5E6C84] uppercase">
+          <CalendarPlus className="h-3.5 w-3.5" />
+          Suscripción a Calendario (.ics)
+        </h2>
+        <div className="divide-y divide-[#EBECF0] rounded-xl border border-[#DFE1E6] bg-white shadow-xs">
+          <p className="p-4 text-sm text-[#5E6C84]">
+            Sincroniza tus turnos de Daybook en modo solo lectura dentro de Apple Calendar (iPhone) o Google Calendar sin OAuth.
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5 p-4">
+            {!icalToken ? (
+              <button
+                type="button"
+                disabled={icalBusy}
+                onClick={handleGenerateOrRotateIcal}
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] disabled:opacity-50"
+              >
+                {icalBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
+                Activar enlace privado .ics
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleCopyIcalUrl}
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6]"
+                >
+                  {copiedIcal ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copiedIcal ? 'Enlace copiado' : 'Copiar URL .ics'}
+                </button>
+                <button
+                  type="button"
+                  disabled={icalBusy}
+                  onClick={handleGenerateOrRotateIcal}
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#DFE1E6] bg-white px-3.5 py-2 text-sm font-semibold text-[#172B4D] transition hover:bg-[#F4F5F7] disabled:opacity-50"
+                >
+                  <RefreshCw className="h-4 w-4 text-[#5E6C84]" />
+                  Rotar enlace
+                </button>
+                <button
+                  type="button"
+                  disabled={icalBusy}
+                  onClick={handleRevokeIcal}
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Revocar
+                </button>
+              </>
+            )}
+          </div>
+          {icalMessage ? (
+            <p className="px-4 py-3 text-sm font-medium text-[#006644]">{icalMessage}</p>
+          ) : null}
         </div>
       </section>
 

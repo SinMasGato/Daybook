@@ -143,6 +143,7 @@ export interface Database {
           overtime_reminder_enabled: boolean;
           overtime_reminder_delay_minutes: number;
           show_medications?: boolean;
+          ical_token?: string | null;
           created_at: string;
         };
         Insert: {
@@ -151,6 +152,7 @@ export interface Database {
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
           show_medications?: boolean;
+          ical_token?: string | null;
           created_at?: string;
         };
         Update: {
@@ -159,6 +161,7 @@ export interface Database {
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
           show_medications?: boolean;
+          ical_token?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -285,6 +288,7 @@ export interface Database {
           entry_date: string;
           entry_type: OvertimeEntryType;
           minutes: number;
+          multiplier?: number;
           notes: string | null;
           status?: OvertimeStatus;
           reviewed_by?: string | null;
@@ -299,6 +303,7 @@ export interface Database {
           entry_date: string;
           entry_type: OvertimeEntryType;
           minutes: number;
+          multiplier?: number;
           notes?: string | null;
           status?: OvertimeStatus;
           reviewed_by?: string | null;
@@ -313,6 +318,7 @@ export interface Database {
           entry_date?: string;
           entry_type?: OvertimeEntryType;
           minutes?: number;
+          multiplier?: number;
           notes?: string | null;
           status?: OvertimeStatus;
           reviewed_by?: string | null;

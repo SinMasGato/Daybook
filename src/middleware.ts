@@ -14,6 +14,7 @@ const PUBLIC_PATHS = [
   '/terms',
   '/api/health',
   '/api/cron/reminders',
+  '/api/calendar/ics',
   '/manifest.webmanifest',
   '/sw.js',
   '/favicon.ico',
@@ -47,12 +48,13 @@ export async function middleware(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
-  // Los endpoints de cron, páginas legales y assets públicos no requieren sesión de usuario.
+  // Los endpoints públicos (cron, feed iCal por token, páginas legales y assets) no usan cookie de sesión.
   if (
     pathname === '/privacy' ||
     pathname === '/terms' ||
     pathname === '/api/health' ||
     pathname === '/api/cron/reminders' ||
+    pathname === '/api/calendar/ics' ||
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/icons/') ||
     pathname === '/manifest.webmanifest' ||

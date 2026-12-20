@@ -49,7 +49,7 @@ describe('isSafePushEndpoint', () => {
   });
 });
 
-describe('invariantes de seguridad en migraciones SQL 005, 006 y 007', () => {
+describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () => {
   const migration005 = readFileSync(
     resolve(process.cwd(), 'supabase/migrations/005_audit_and_soft_delete.sql'),
     'utf8',
@@ -60,6 +60,10 @@ describe('invariantes de seguridad en migraciones SQL 005, 006 y 007', () => {
   );
   const migration007 = readFileSync(
     resolve(process.cwd(), 'supabase/migrations/007_mfa_restrictive_rls.sql'),
+    'utf8',
+  );
+  const migration008 = readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/008_ical_feed_and_overtime_snapshots.sql'),
     'utf8',
   );
 
@@ -96,5 +100,13 @@ describe('invariantes de seguridad en migraciones SQL 005, 006 y 007', () => {
     expect(migration007).toContain('ON public.memberships');
     expect(migration007).toContain('ON public.organization_invites');
     expect(migration007).toContain('ON public.audit_logs');
+  });
+
+  it('protege overtime_period_snapshots con RLS y MFA y añade ical_token y multiplier en 008', () => {
+    expect(migration008).toContain('ADD COLUMN IF NOT EXISTS ical_token text UNIQUE');
+    expect(migration008).toContain('ADD COLUMN IF NOT EXISTS multiplier numeric(4,2)');
+    expect(migration008).toContain('CREATE TABLE IF NOT EXISTS public.overtime_period_snapshots');
+    expect(migration008).toContain('ENABLE ROW LEVEL SECURITY');
+    expect(migration008).toContain('USING (public.check_mfa_aal())');
   });
 });
