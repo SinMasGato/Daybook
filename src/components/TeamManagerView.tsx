@@ -21,10 +21,16 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { exportOvertimePdf } from '@/lib/export/pdfReport';
 import {
+  createDepartment,
+  createEmployee,
   createOrgInvite,
   createOrganization,
+  ensureDefaultDepartments,
   joinOrganizationByCode,
   revokeOrgInvite,
+  updateEmployee,
+  type DepartmentRow,
+  type EmployeeRow,
   type MembershipRow,
   type OrganizationInviteRow,
   type OrganizationWithRole,
@@ -43,6 +49,8 @@ interface TeamManagerViewProps {
   members: MembershipRow[];
   overtimeEntries: OvertimeEntryRow[];
   invites?: OrganizationInviteRow[];
+  departments?: DepartmentRow[];
+  employees?: EmployeeRow[];
 }
 
 const ROLE_LABELS: Record<OrganizationRole, string> = {
@@ -66,6 +74,8 @@ export function TeamManagerView({
   members,
   overtimeEntries,
   invites = [],
+  departments = [],
+  employees = [],
 }: TeamManagerViewProps) {
   const router = useRouter();
   const [orgName, setOrgName] = useState('');
@@ -78,6 +88,19 @@ export function TeamManagerView({
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
+
+  const [newDeptName, setNewDeptName] = useState('');
+  const [newDeptColor, setNewDeptColor] = useState('#1E3A8A');
+  const [busyDept, setBusyDept] = useState(false);
+
+  const [newEmpName, setNewEmpName] = useState('');
+  const [newEmpDeptId, setNewEmpDeptId] = useState('');
+  const [newEmpColor, setNewEmpColor] = useState('#1E3A8A');
+  const [busyEmp, setBusyEmp] = useState(false);
+
+  const [editingEmpId, setEditingEmpId] = useState<string | null>(null);
+  const [editingEmpName, setEditingEmpName] = useState('');
+  const [editingEmpDeptId, setEditingEmpDeptId] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -576,6 +599,271 @@ export function TeamManagerView({
                   ))}
                 </ul>
               </div>
+
+              {/* Departamentos y Plantilla (solo owner / manager) */}
+              {canManage && selectedOrg ? (
+                <div className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+                      <Building2 className="h-4 w-4 text-[#1E3A8A]" />
+                      <span>Departamentos y Plantilla</span>
+                    </div>
+                    {departments.length === 0 ? (
+                      <button
+                        type="button"
+                        disabled={busyDept}
+                        onClick={async () => {
+                          setBusyDept(true);
+                          try {
+                            const supabase = createClient();
+                            const res = await ensureDefaultDepartments(supabase, selectedOrg.id);
+                            if (res.ok) router.refresh();
+                          } finally {
+                            setBusyDept(false);
+                          }
+                        }}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#1E3A8A]/30 bg-blue-50 px-3 text-xs font-semibold text-[#1E3A8A] hover:bg-blue-100 disabled:opacity-50"
+                      >
+                        {busyDept ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                        Crear departamentos base
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {/* Crear departamento */}
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!newDeptName.trim()) return;
+                      setBusyDept(true);
+                      try {
+                        const supabase = createClient();
+                        const res = await createDepartment(supabase, {
+                          organizationId: selectedOrg.id,
+                          name: newDeptName.trim(),
+                          color: newDeptColor,
+                          sortOrder: departments.length * 10,
+                        });
+                        if (res.ok) {
+                          setNewDeptName('');
+                          router.refresh();
+                        }
+                      } finally {
+                        setBusyDept(false);
+                      }
+                    }}
+                    className="flex flex-col gap-2 sm:flex-row"
+                  >
+                    <input
+                      type="text"
+                      value={newDeptName}
+                      onChange={(e) => setNewDeptName(e.target.value)}
+                      placeholder="Nuevo departamento (ej. Cocina, Sala...)"
+                      className="min-h-11 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={newDeptColor}
+                        onChange={(e) => setNewDeptColor(e.target.value)}
+                        aria-label="Color departamento"
+                        className="h-11 w-11 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busyDept || !newDeptName.trim()}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
+                      >
+                        Añadir dpto.
+                      </button>
+                    </div>
+                  </form>
+
+                  {departments.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {departments.map((d) => (
+                        <span
+                          key={d.id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#0F172A]"
+                        >
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: d.color }} />
+                          {d.name}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {/* Alta rápida de empleado */}
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!newEmpName.trim()) return;
+                      setBusyEmp(true);
+                      try {
+                        const supabase = createClient();
+                        const res = await createEmployee(supabase, {
+                          organizationId: selectedOrg.id,
+                          fullName: newEmpName.trim(),
+                          departmentId: newEmpDeptId || null,
+                          color: newEmpColor,
+                        });
+                        if (res.ok) {
+                          setNewEmpName('');
+                          setNewEmpDeptId('');
+                          router.refresh();
+                        }
+                      } finally {
+                        setBusyEmp(false);
+                      }
+                    }}
+                    className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-[1fr_160px_auto_auto]"
+                  >
+                    <input
+                      type="text"
+                      value={newEmpName}
+                      onChange={(e) => setNewEmpName(e.target.value)}
+                      placeholder="Nombre del empleado (sin requerir cuenta)"
+                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                    />
+                    <select
+                      value={newEmpDeptId}
+                      onChange={(e) => setNewEmpDeptId(e.target.value)}
+                      aria-label="Departamento del empleado"
+                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                    >
+                      <option value="">Sin departamento</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="color"
+                      value={newEmpColor}
+                      onChange={(e) => setNewEmpColor(e.target.value)}
+                      aria-label="Color empleado"
+                      className="h-11 w-11 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busyEmp || !newEmpName.trim()}
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#1E3A8A] px-4 text-xs font-semibold text-white hover:bg-[#0F172A] disabled:opacity-50"
+                    >
+                      {busyEmp ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                      Añadir
+                    </button>
+                  </form>
+
+                  {/* Lista de empleados con edición inline */}
+                  {employees.length > 0 ? (
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
+                      {employees.map((emp) => {
+                        const isEditing = editingEmpId === emp.id;
+                        const deptName = departments.find((d) => d.id === emp.department_id)?.name;
+                        return (
+                          <li key={emp.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
+                            {isEditing ? (
+                              <div className="flex w-full flex-wrap items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={editingEmpName}
+                                  onChange={(e) => setEditingEmpName(e.target.value)}
+                                  className="min-h-9 flex-1 rounded-lg border border-[#E2E8F0] px-2.5 text-sm text-[#0F172A]"
+                                />
+                                <select
+                                  value={editingEmpDeptId}
+                                  onChange={(e) => setEditingEmpDeptId(e.target.value)}
+                                  className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm text-[#0F172A]"
+                                >
+                                  <option value="">Sin departamento</option>
+                                  {departments.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                      {d.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const supabase = createClient();
+                                    const res = await updateEmployee(supabase, emp.id, {
+                                      fullName: editingEmpName.trim(),
+                                      departmentId: editingEmpDeptId || null,
+                                      legacyCalendarId: emp.legacy_calendar_id,
+                                    });
+                                    if (res.ok) {
+                                      setEditingEmpId(null);
+                                      router.refresh();
+                                    }
+                                  }}
+                                  className="min-h-9 rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white"
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingEmpId(null)}
+                                  className="min-h-9 rounded-lg border border-[#E2E8F0] px-2.5 text-xs text-slate-600"
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: emp.color }}
+                                  />
+                                  <span className={`truncate font-medium ${emp.is_active ? 'text-[#0F172A]' : 'text-slate-400 line-through'}`}>
+                                    {emp.full_name}
+                                  </span>
+                                  {deptName ? (
+                                    <span className="rounded bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-[#E2E8F0]">
+                                      {deptName}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingEmpId(emp.id);
+                                      setEditingEmpName(emp.full_name);
+                                      setEditingEmpDeptId(emp.department_id ?? '');
+                                    }}
+                                    className="min-h-8 rounded-lg border border-[#E2E8F0] px-2.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const supabase = createClient();
+                                      const res = await updateEmployee(supabase, emp.id, {
+                                        isActive: !emp.is_active,
+                                      });
+                                      if (res.ok) router.refresh();
+                                    }}
+                                    className={`min-h-8 rounded-lg px-2.5 text-xs font-medium ${
+                                      emp.is_active
+                                        ? 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                        : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                    }`}
+                                  >
+                                    {emp.is_active ? 'Desactivar' : 'Activar'}
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* Invitar empleados (solo owner / manager) */}
               {canManage && selectedOrg ? (

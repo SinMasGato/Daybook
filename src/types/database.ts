@@ -7,6 +7,7 @@ export type Json =
   | Json[];
 
 export type CalendarCategory = 'work' | 'boxing' | 'other';
+export type ShiftType = 'regular' | 'split' | 'night';
 export type OvertimeEntryType = 'earned' | 'used';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
 export type OrganizationRole = 'owner' | 'manager' | 'employee';
@@ -60,12 +61,115 @@ export interface Database {
         };
         Relationships: [];
       };
+      departments: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          color: string;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          name?: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'departments_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      employees: {
+        Row: {
+          id: string;
+          organization_id: string;
+          department_id: string | null;
+          user_id: string | null;
+          legacy_calendar_id: string | null;
+          full_name: string;
+          color: string;
+          is_active: boolean;
+          external_provider: 'square' | null;
+          external_id: string | null;
+          external_synced_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          department_id?: string | null;
+          user_id?: string | null;
+          legacy_calendar_id?: string | null;
+          full_name: string;
+          color?: string;
+          is_active?: boolean;
+          external_provider?: 'square' | null;
+          external_id?: string | null;
+          external_synced_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          department_id?: string | null;
+          user_id?: string | null;
+          legacy_calendar_id?: string | null;
+          full_name?: string;
+          color?: string;
+          is_active?: boolean;
+          external_provider?: 'square' | null;
+          external_id?: string | null;
+          external_synced_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'employees_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'employees_department_id_fkey';
+            columns: ['department_id'];
+            isOneToOne: false;
+            referencedRelation: 'departments';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'employees_legacy_calendar_id_fkey';
+            columns: ['legacy_calendar_id'];
+            isOneToOne: true;
+            referencedRelation: 'calendars';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       memberships: {
         Row: {
           id: string;
           organization_id: string;
           user_id: string;
           role: OrganizationRole;
+          department_id?: string | null;
           created_at: string;
         };
         Insert: {
@@ -73,6 +177,7 @@ export interface Database {
           organization_id: string;
           user_id: string;
           role?: OrganizationRole;
+          department_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -80,6 +185,7 @@ export interface Database {
           organization_id?: string;
           user_id?: string;
           role?: OrganizationRole;
+          department_id?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -241,6 +347,11 @@ export interface Database {
           user_id: string;
           organization_id?: string | null;
           calendar_id: string;
+          employee_id?: string | null;
+          department_id?: string | null;
+          shift_type?: ShiftType;
+          split_group_id?: string | null;
+          external_shift_id?: string | null;
           title: string;
           notes: string | null;
           start_time: string;
@@ -252,6 +363,11 @@ export interface Database {
           user_id: string;
           organization_id?: string | null;
           calendar_id: string;
+          employee_id?: string | null;
+          department_id?: string | null;
+          shift_type?: ShiftType;
+          split_group_id?: string | null;
+          external_shift_id?: string | null;
           title: string;
           notes?: string | null;
           start_time: string;
@@ -263,6 +379,11 @@ export interface Database {
           user_id?: string;
           organization_id?: string | null;
           calendar_id?: string;
+          employee_id?: string | null;
+          department_id?: string | null;
+          shift_type?: ShiftType;
+          split_group_id?: string | null;
+          external_shift_id?: string | null;
           title?: string;
           notes?: string | null;
           start_time?: string;

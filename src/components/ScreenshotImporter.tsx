@@ -429,6 +429,7 @@ export function ScreenshotImporter({
         );
 
         const normalizedTargetOrgId = targetOrgId || null;
+        const resolvedEmployeeByPerson = new Map<string, { id: string; department_id: string | null }>();
 
         for (const personName of distinctPersons) {
           const lower = personName.toLowerCase();
@@ -458,6 +459,69 @@ export function ScreenshotImporter({
               knownCalendars.push(created);
               resolvedCalendarByPerson.set(lower, created.id);
             }
+          }
+        }
+
+        // Sincronizar también en la tabla B2B employees si la migración 009 está aplicada.
+        if (normalizedTargetOrgId && distinctPersons.length > 0) {
+          try {
+            const { data: existingEmps, error: empListError } = await supabase
+              .from('employees')
+              .select('id, full_name, department_id, legacy_calendar_id')
+              .eq('organization_id', normalizedTargetOrgId);
+
+            if (!empListError && existingEmps) {
+              for (const personName of distinctPersons) {
+                const lower = personName.toLowerCase();
+                const matchedCalId = resolvedCalendarByPerson.get(lower) ?? null;
+                const empMatch = existingEmps.find(
+                  (e) =>
+                    e.full_name.trim().toLowerCase() === lower ||
+                    (matchedCalId && e.legacy_calendar_id === matchedCalId),
+                );
+                if (empMatch) {
+                  resolvedEmployeeByPerson.set(lower, {
+                    id: empMatch.id,
+                    department_id: empMatch.department_id,
+                  });
+                } else {
+                  const matchedCal = knownCalendars.find((c) => c.id === matchedCalId);
+                  const { data: createdEmp } = await supabase
+                    .from('employees')
+                    .insert({
+                      organization_id: normalizedTargetOrgId,
+                      full_name: personName,
+                      color: matchedCal?.color ?? '#1E3A8A',
+                      legacy_calendar_id: matchedCalId,
+                      is_active: true,
+                    })
+                    .select('id, department_id')
+                    .single();
+                  if (createdEmp) {
+                    resolvedEmployeeByPerson.set(lower, {
+                      id: createdEmp.id,
+                      department_id: createdEmp.department_id,
+                    });
+                  }
+                }
+              }
+            }
+          } catch {
+            // Fallback silencioso si la migración 009 aún no está aplicada.
+          }
+        }
+
+        // Detectar turnos partidos en el mismo lote (2+ tramos en la misma fecha y persona).
+        const batchCountByPersonDate = new Map<string, number>();
+        const splitGroupByPersonDate = new Map<string, string>();
+        for (const row of selectedRows) {
+          const personKey = (row.personName?.trim().toLowerCase() || row.calendarId || 'default');
+          const key = `${personKey}__${row.date}`;
+          batchCountByPersonDate.set(key, (batchCountByPersonDate.get(key) ?? 0) + 1);
+        }
+        for (const [key, count] of batchCountByPersonDate.entries()) {
+          if (count > 1 && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            splitGroupByPersonDate.set(key, crypto.randomUUID());
           }
         }
 
@@ -507,10 +571,27 @@ export function ScreenshotImporter({
             row.endTime <= row.startTime ? addDaysToIsoDate(row.date, 1) : row.date;
           const startIso = buildIsoWithLocalOffset(row.date, row.startTime, timezone);
           const endIso = buildIsoWithLocalOffset(endDate, row.endTime, timezone);
+          const isOvernight = row.endTime <= row.startTime;
+          const resolvedEmp = personKey ? resolvedEmployeeByPerson.get(personKey) : undefined;
+          const groupKey = `${personKey || row.calendarId || 'default'}__${row.date}`;
+          const splitGroupId = normalizedTargetOrgId
+            ? (splitGroupByPersonDate.get(groupKey) ?? null)
+            : null;
+          const shiftType: 'regular' | 'split' | 'night' = !normalizedTargetOrgId
+            ? 'regular'
+            : splitGroupId
+              ? 'split'
+              : isOvernight
+                ? 'night'
+                : 'regular';
           return {
             user_id: user.id,
             organization_id: normalizedTargetOrgId,
             calendar_id: calendarId,
+            employee_id: normalizedTargetOrgId ? (resolvedEmp?.id ?? null) : null,
+            department_id: normalizedTargetOrgId ? (resolvedEmp?.department_id ?? null) : null,
+            shift_type: shiftType,
+            split_group_id: splitGroupId,
             title: row.title.trim(),
             start_time: startIso,
             end_time: endIso,

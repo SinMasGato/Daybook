@@ -13,7 +13,13 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
-import { listUserOrganizations } from '@/lib/services/organizationService';
+import {
+  listOrgDepartments,
+  listOrgEmployees,
+  listUserOrganizations,
+  type DepartmentRow,
+  type EmployeeRow,
+} from '@/lib/services/organizationService';
 import {
   computeOnDutyNow,
   extractEmployeeDisplayName,
@@ -72,7 +78,7 @@ export default async function TodayPage() {
     supabase.from('calendars').select('*'),
     supabase
       .from('events')
-      .select('id, calendar_id, title, start_time, end_time, notes')
+      .select('*')
       .gte('end_time', windowStart)
       .lt('start_time', windowEnd)
       .order('start_time', { ascending: true }),
@@ -82,6 +88,33 @@ export default async function TodayPage() {
       .eq('user_id', user.id),
     listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
   ]);
+
+  const organizations = orgsResult.ok ? orgsResult.data : [];
+  const primaryOrg = organizations[0] ?? null;
+
+  let departments: DepartmentRow[] = [];
+  let employees: EmployeeRow[] = [];
+  if (primaryOrg) {
+    const [deptRes, empRes] = await Promise.all([
+      listOrgDepartments(supabase, primaryOrg.id).catch(() => ({ ok: false as const, error: '' })),
+      listOrgEmployees(supabase, primaryOrg.id).catch(() => ({ ok: false as const, error: '' })),
+    ]);
+    if (deptRes.ok) departments = deptRes.data;
+    if (empRes.ok) employees = empRes.data;
+  }
+
+  const departmentNameById = new Map<string, string>();
+  for (const d of departments) {
+    departmentNameById.set(d.id, d.name);
+  }
+  const employeeById = new Map<string, EmployeeRow>();
+  const employeeByLegacyCalId = new Map<string, EmployeeRow>();
+  for (const emp of employees) {
+    employeeById.set(emp.id, emp);
+    if (emp.legacy_calendar_id) {
+      employeeByLegacyCalId.set(emp.legacy_calendar_id, emp);
+    }
+  }
 
   const activeCalendars = (calendarsResult.data ?? []).filter((cal) => !cal.deleted_at);
   const calendarMap = new Map<string, { name: string; color: string; category: string }>();
@@ -108,8 +141,6 @@ export default async function TodayPage() {
   const overtimeRows = overtimeResult.data ?? [];
   const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(overtimeRows);
   const pendingCount = overtimeRows.filter((row) => row.status === 'pending').length;
-  const organizations = orgsResult.ok ? orgsResult.data : [];
-  const primaryOrg = organizations[0] ?? null;
 
   const earnedRatio =
     earnedMinutes + usedMinutes > 0
@@ -319,9 +350,24 @@ export default async function TodayPage() {
             <ul className="divide-y divide-slate-100">
               {todayEvents.map((ev) => {
                 const cal = calendarMap.get(ev.calendar_id);
-                const employeeName = extractEmployeeDisplayName(ev.title, cal?.name);
+                const emp =
+                  (ev.employee_id ? employeeById.get(ev.employee_id) : undefined) ??
+                  employeeByLegacyCalId.get(ev.calendar_id);
+                const employeeName =
+                  emp?.full_name ?? extractEmployeeDisplayName(ev.title, cal?.name);
                 const initials = getInitials(employeeName);
-                const deptLabel = getDepartmentLabel(cal?.category ?? 'work', ev.title);
+                const isPersonal = !ev.organization_id;
+                const realDeptId = ev.department_id ?? emp?.department_id ?? null;
+                const deptLabel = isPersonal
+                  ? 'Personal'
+                  : (realDeptId ? departmentNameById.get(realDeptId) : undefined) ??
+                    getDepartmentLabel(cal?.category ?? 'work', ev.title);
+                const shiftBadge =
+                  ev.shift_type === 'night'
+                    ? 'Nocturno'
+                    : ev.shift_type === 'split'
+                      ? 'Partido'
+                      : null;
                 const durationMins = Math.max(
                   0,
                   Math.round(
@@ -339,8 +385,8 @@ export default async function TodayPage() {
                       <div
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xs font-bold text-[#0F172A]"
                         style={{
-                          borderColor: cal?.color ?? '#CBD5E1',
-                          backgroundColor: `${cal?.color ?? '#0F172A'}15`,
+                          borderColor: emp?.color ?? cal?.color ?? '#CBD5E1',
+                          backgroundColor: `${emp?.color ?? cal?.color ?? '#0F172A'}15`,
                         }}
                       >
                         {initials}
@@ -354,6 +400,17 @@ export default async function TodayPage() {
                           <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-[#475569]">
                             {deptLabel}
                           </span>
+                          {shiftBadge ? (
+                            <span
+                              className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                                shiftBadge === 'Nocturno'
+                                  ? 'bg-slate-900 text-white'
+                                  : 'bg-blue-50 text-[#1E3A8A]'
+                              }`}
+                            >
+                              {shiftBadge}
+                            </span>
+                          ) : null}
                         </div>
                         <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
                           {formatTimeInZone(ev.start_time, timeZone)} -{' '}

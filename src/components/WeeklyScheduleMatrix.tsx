@@ -1,0 +1,279 @@
+'use client';
+
+import { useMemo } from 'react';
+import { AlertTriangle, Moon } from 'lucide-react';
+import {
+  buildWeeklyScheduleMatrix,
+  type DayShiftBlock,
+  type ScheduleEventItem,
+  type WeeklyMatrixRow,
+} from '@/lib/services/scheduleService';
+import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationService';
+import {
+  addDaysToIsoDate,
+  formatDurationMinutesCompact,
+  formatShortDateEs,
+} from '@/lib/time';
+
+interface WeeklyScheduleMatrixProps {
+  employees: EmployeeRow[];
+  departments: DepartmentRow[];
+  events: ScheduleEventItem[];
+  weekStartDate: string;
+  timeZone: string;
+  canManage: boolean;
+  onCellClick: (params: {
+    employee: EmployeeRow;
+    dateStr: string;
+    block: DayShiftBlock | null;
+  }) => void;
+}
+
+const WEEKDAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;
+
+export function WeeklyScheduleMatrix({
+  employees,
+  departments,
+  events,
+  weekStartDate,
+  timeZone,
+  canManage,
+  onCellClick,
+}: WeeklyScheduleMatrixProps) {
+  const weekDates = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDaysToIsoDate(weekStartDate, i)),
+    [weekStartDate],
+  );
+
+  const rows = useMemo(
+    () =>
+      buildWeeklyScheduleMatrix({
+        employees,
+        departments,
+        events,
+        weekStartDate,
+        timeZone,
+      }),
+    [employees, departments, events, weekStartDate, timeZone],
+  );
+
+  const groupedSections = useMemo(() => {
+    const deptOrder = new Map<string, number>();
+    const sortedDepts = [...departments].sort((a, b) => {
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return a.name.localeCompare(b.name, 'es');
+    });
+    sortedDepts.forEach((d, idx) => deptOrder.set(d.id, idx));
+
+    const buckets = new Map<string, { label: string; color: string; order: number; rows: WeeklyMatrixRow[] }>();
+
+    for (const row of rows) {
+      const key = row.department?.id ?? '__none__';
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.rows.push(row);
+      } else {
+        buckets.set(key, {
+          label: row.department?.name ?? 'Sin departamento',
+          color: row.department?.color ?? '#64748B',
+          order: row.department ? (deptOrder.get(row.department.id) ?? 999) : 1000,
+          rows: [row],
+        });
+      }
+    }
+
+    return Array.from(buckets.values()).sort((a, b) => a.order - b.order);
+  }, [departments, rows]);
+
+  const complianceAlerts = useMemo(() => {
+    const items: Array<{ id: string; severity: 'warning' | 'critical'; text: string }> = [];
+    for (const row of rows) {
+      for (const alert of row.restAlerts) {
+        items.push({
+          id: `rest-${row.employee.id}-${alert.previousDate}-${alert.nextDate}`,
+          severity: alert.severity,
+          text: `${row.employee.full_name} · ${formatShortDateEs(alert.previousDate)} → ${formatShortDateEs(alert.nextDate)}: ${formatDurationMinutesCompact(alert.restMinutes)} de descanso (< 12h)`,
+        });
+      }
+      if (row.weeklyAlert) {
+        items.push({
+          id: `weekly-${row.employee.id}-${row.weeklyAlert.weekStartDate}`,
+          severity: 'critical',
+          text: `${row.employee.full_name}: ${formatDurationMinutesCompact(row.weeklyAlert.totalMinutes)} programadas (> 40h/sem)`,
+        });
+      }
+    }
+    return items;
+  }, [rows]);
+
+  if (employees.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-[#E2E8F0] bg-white px-4 py-8 text-center text-sm text-slate-500">
+        No hay empleados activos para mostrar en el cuadrante semanal.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+        <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-slate-600">
+              <th className="sticky left-0 z-10 w-40 bg-[#F8FAFC] px-3 py-2.5 font-semibold text-[#0F172A]">
+                Empleado
+              </th>
+              {weekDates.map((dateStr, idx) => {
+                const dayNum = Number(dateStr.slice(8, 10));
+                return (
+                  <th key={dateStr} className="px-1.5 py-2.5 text-center font-semibold">
+                    <span className="block text-[11px] text-slate-500">{WEEKDAY_LETTERS[idx]}</span>
+                    <span className="block tabular-nums text-xs text-[#0F172A]">{dayNum}</span>
+                  </th>
+                );
+              })}
+              <th className="w-24 px-3 py-2.5 text-right font-semibold text-[#0F172A]">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groupedSections.map((section) => (
+              <SectionRows
+                key={section.label}
+                label={section.label}
+                color={section.color}
+                rows={section.rows}
+                weekDates={weekDates}
+                canManage={canManage}
+                onCellClick={onCellClick}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {complianceAlerts.length > 0 ? (
+        <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-amber-900 uppercase">
+            <AlertTriangle className="h-4 w-4 text-amber-700" />
+            <span>Alertas de cumplimiento ({complianceAlerts.length})</span>
+          </div>
+          <ul className="space-y-1.5 text-xs text-amber-950">
+            {complianceAlerts.map((item) => (
+              <li key={item.id} className="flex items-start gap-2">
+                <span
+                  className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                    item.severity === 'critical' ? 'bg-rose-600' : 'bg-amber-500'
+                  }`}
+                />
+                <span className="tabular-nums">{item.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SectionRows({
+  label,
+  color,
+  rows,
+  weekDates,
+  canManage,
+  onCellClick,
+}: {
+  label: string;
+  color: string;
+  rows: WeeklyMatrixRow[];
+  weekDates: string[];
+  canManage: boolean;
+  onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
+}) {
+  return (
+    <>
+      <tr className="border-y border-[#E2E8F0] bg-[#F8FAFC]/80">
+        <td colSpan={9} className="px-3 py-1.5">
+          <span className="inline-flex items-center gap-2 text-[11px] font-bold tracking-wider text-slate-600 uppercase">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+            {label} ({rows.length})
+          </span>
+        </td>
+      </tr>
+      {rows.map((row) => {
+        const hasCriticalRest = row.restAlerts.some((a) => a.severity === 'critical');
+        return (
+          <tr key={row.employee.id} className="border-b border-[#E2E8F0]/70 last:border-b-0">
+            <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-[#0F172A]">
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: row.employee.color }}
+                />
+                <span className="truncate">{row.employee.full_name}</span>
+              </div>
+            </td>
+            {weekDates.map((dateStr) => {
+              const block = row.days[dateStr] ?? null;
+              return (
+                <td key={dateStr} className="px-1 py-1.5 text-center align-middle">
+                  <button
+                    type="button"
+                    disabled={!canManage}
+                    onClick={() => onCellClick({ employee: row.employee, dateStr, block })}
+                    title={block ? block.displayLabel : 'Libre'}
+                    className={`inline-flex min-h-9 w-full min-w-[54px] items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-semibold tabular-nums transition ${
+                      !block
+                        ? 'border-transparent bg-transparent text-slate-400 hover:bg-[#F8FAFC]'
+                        : block.isSplit
+                          ? 'border-blue-200 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100'
+                          : block.isNight
+                            ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100'
+                    } ${canManage ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'}`}
+                  >
+                    {!block ? (
+                      'L'
+                    ) : block.isNight && !block.isSplit ? (
+                      <>
+                        <Moon className="h-3 w-3 shrink-0" />
+                        <span>N</span>
+                      </>
+                    ) : (
+                      block.matrixCode
+                    )}
+                  </button>
+                </td>
+              );
+            })}
+            <td className="px-3 py-2 text-right align-middle">
+              <div className="inline-flex flex-col items-end gap-0.5">
+                <span className="font-bold tabular-nums text-[#0F172A]">
+                  {formatDurationMinutesCompact(row.totalMinutes)}
+                </span>
+                <div className="flex items-center gap-1">
+                  {row.weeklyAlert ? (
+                    <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                      &gt;40h
+                    </span>
+                  ) : null}
+                  {row.restAlerts.length > 0 ? (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        hasCriticalRest
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      &lt;12h
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </td>
+          </tr>
+        );
+      })}
+    </>
+  );
+}

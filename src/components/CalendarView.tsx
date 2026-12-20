@@ -5,8 +5,13 @@ import { useRouter } from 'next/navigation';
 import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
+import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
 import type { Database } from '@/types/database';
-import type { OrganizationWithRole } from '@/lib/services/organizationService';
+import type {
+  DepartmentRow,
+  EmployeeRow,
+  OrganizationWithRole,
+} from '@/lib/services/organizationService';
 import {
   addDaysToIsoDate,
   formatMonthYearEs,
@@ -14,13 +19,16 @@ import {
   formatTimeInZone,
   getLocalDateParts,
 } from '@/lib/time';
-import { eventFormSchema } from '@/lib/validation/calendar';
+import {
+  eventFormSchema,
+  personalCalendarInputSchema,
+} from '@/lib/validation/calendar';
 import { recordAuditEvent } from '@/lib/services/auditService';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 type EventRow = Database['public']['Tables']['events']['Row'];
 
-type ViewMode = 'day' | 'week' | 'month';
+type ViewMode = 'day' | 'week' | 'month' | 'matrix';
 
 interface CalendarViewProps {
   userId: string;
@@ -29,6 +37,10 @@ interface CalendarViewProps {
   trashedCalendars?: CalendarRow[];
   events: EventRow[];
   organizations?: OrganizationWithRole[];
+  activeOrgId?: string | null;
+  canManage?: boolean;
+  departments?: DepartmentRow[];
+  employees?: EmployeeRow[];
   initialMonth?: string;
   loadedRange?: { start: string; end: string };
 }
@@ -89,6 +101,10 @@ export function CalendarView({
   trashedCalendars = [],
   events,
   organizations = [],
+  activeOrgId = null,
+  canManage = true,
+  departments = [],
+  employees = [],
   initialMonth,
   loadedRange,
 }: CalendarViewProps) {
@@ -97,7 +113,18 @@ export function CalendarView({
   const defaultAnchor =
     initialMonth && initialMonth !== todayStr.slice(0, 7) ? `${initialMonth}-01` : todayStr;
 
-  const [viewMode, setViewMode] = useState<ViewMode>('month');
+  const hasOrg = Boolean(activeOrgId);
+  const [scope, setScope] = useState<'org' | 'personal'>(hasOrg ? 'org' : 'personal');
+  const [viewMode, setViewMode] = useState<ViewMode>(hasOrg ? 'matrix' : 'month');
+  const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
+  const [employeeSearch, setEmployeeSearch] = useState('');
+
+  const [personalModalOpen, setPersonalModalOpen] = useState(false);
+  const [personalCalName, setPersonalCalName] = useState('');
+  const [personalCalColor, setPersonalCalColor] = useState('#1E3A8A');
+  const [savingPersonalCal, setSavingPersonalCal] = useState(false);
+
   const [importOpen, setImportOpen] = useState(false);
   const [anchorDate, setAnchorDate] = useState(defaultAnchor);
   const [selectedDate, setSelectedDate] = useState(defaultAnchor);
@@ -207,10 +234,61 @@ export function CalendarView({
     return map;
   }, [calendars]);
 
-  const filteredEvents = useMemo(
-    () => events.filter((ev) => visibleCalendarIds.has(ev.calendar_id)),
-    [events, visibleCalendarIds],
+  const personalCalendars = useMemo(
+    () => calendars.filter((c) => !c.organization_id && c.user_id === userId),
+    [calendars, userId],
   );
+  const orgCalendars = useMemo(
+    () => calendars.filter((c) => c.organization_id === activeOrgId),
+    [calendars, activeOrgId],
+  );
+  const filteredOrgEmployees = useMemo(() => {
+    return employees.filter((emp) => {
+      if (selectedDeptId === 'none' && emp.department_id) return false;
+      if (selectedDeptId !== 'all' && selectedDeptId !== 'none' && emp.department_id !== selectedDeptId) {
+        return false;
+      }
+      if (employeeSearch.trim()) {
+        return emp.full_name.toLowerCase().includes(employeeSearch.trim().toLowerCase());
+      }
+      return true;
+    });
+  }, [employees, selectedDeptId, employeeSearch]);
+
+  const scopedEmployeesForMatrix = useMemo(() => {
+    if (selectedEmployeeId !== 'all') {
+      return filteredOrgEmployees.filter((emp) => emp.id === selectedEmployeeId);
+    }
+    return filteredOrgEmployees;
+  }, [filteredOrgEmployees, selectedEmployeeId]);
+
+  const filteredEvents = useMemo(() => {
+    if (scope === 'personal') {
+      return events.filter((ev) => !ev.organization_id && visibleCalendarIds.has(ev.calendar_id));
+    }
+    const allowedEmpIds = new Set(scopedEmployeesForMatrix.map((e) => e.id));
+    const allowedLegacyCalIds = new Set(
+      scopedEmployeesForMatrix.map((e) => e.legacy_calendar_id).filter(Boolean),
+    );
+    return events.filter((ev) => {
+      if (ev.organization_id !== activeOrgId) return false;
+      if (selectedDeptId === 'all' && selectedEmployeeId === 'all' && !employeeSearch.trim()) {
+        return true;
+      }
+      if (ev.employee_id && allowedEmpIds.has(ev.employee_id)) return true;
+      if (allowedLegacyCalIds.has(ev.calendar_id)) return true;
+      return false;
+    });
+  }, [
+    events,
+    scope,
+    visibleCalendarIds,
+    activeOrgId,
+    scopedEmployeesForMatrix,
+    selectedDeptId,
+    selectedEmployeeId,
+    employeeSearch,
+  ]);
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, EventRow[]>();
@@ -431,29 +509,95 @@ export function CalendarView({
           <p className="text-xs text-[#64748B]">Zona horaria: {timeZone}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
-          >
-            <Upload className="h-4 w-4 text-[#64748B]" />
-            Importar
-          </button>
-          <button
-            type="button"
-            onClick={() => openNewEventModal()}
-            disabled={calendars.length === 0}
-            className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0F172A] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo evento
-          </button>
+          {hasOrg ? (
+            <div className="flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setScope('org');
+                  setViewMode('matrix');
+                }}
+                className={`min-h-9 rounded-md px-3 text-xs font-semibold transition ${
+                  scope === 'org' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+                }`}
+              >
+                Empresa
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScope('personal');
+                  if (viewMode === 'matrix') setViewMode('month');
+                }}
+                className={`min-h-9 rounded-md px-3 text-xs font-semibold transition ${
+                  scope === 'personal' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+                }`}
+              >
+                Personal
+              </button>
+            </div>
+          ) : null}
+
+          {scope === 'org' ? (
+            canManage ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+                >
+                  <Upload className="h-4 w-4 text-[#64748B]" />
+                  Importar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNewEventModal()}
+                  disabled={orgCalendars.length === 0 && calendars.length === 0}
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0F172A] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  Nuevo turno
+                </button>
+              </>
+            ) : null
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setPersonalModalOpen(true)}
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+              >
+                <Plus className="h-4 w-4 text-[#1E3A8A]" />
+                Calendario personal
+              </button>
+              <button
+                type="button"
+                onClick={() => openNewEventModal()}
+                disabled={personalCalendars.length === 0}
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0F172A] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo evento
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {/* Barra de vistas y navegación de rango */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xs">
-        <div className="flex rounded-lg bg-[#F8FAFC] p-1">
+        <div className="flex flex-wrap rounded-lg bg-[#F8FAFC] p-1">
+          {scope === 'org' ? (
+            <button
+              type="button"
+              onClick={() => setViewMode('matrix')}
+              className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
+                viewMode === 'matrix' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+              }`}
+            >
+              Cuadrante
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setViewMode('day')}
@@ -516,68 +660,156 @@ export function CalendarView({
         </div>
       </div>
 
-      {/* Filtros toggle por calendario */}
-      {calendars.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {calendars.length > 2 ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setAllCalendarsVisible(true)}
-                className="min-h-10 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#0F172A] transition active:scale-[0.98] hover:bg-slate-100"
+      {/* Filtros: Empresa (compactos) vs Personal (privado) */}
+      {scope === 'org' ? (
+        <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs sm:grid-cols-2">
+          <div>
+            <label htmlFor="filter-dept" className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase">
+              Departamento
+            </label>
+            <select
+              id="filter-dept"
+              value={selectedDeptId}
+              onChange={(e) => {
+                setSelectedDeptId(e.target.value);
+                setSelectedEmployeeId('all');
+              }}
+              className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+            >
+              <option value="all">Todos</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+              <option value="none">Sin departamento</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="filter-emp-search" className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase">
+              Empleado
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                id="filter-emp-search"
+                type="search"
+                value={employeeSearch}
+                onChange={(e) => setEmployeeSearch(e.target.value)}
+                placeholder="Buscar..."
+                className="min-h-10 w-28 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+              />
+              <select
+                aria-label="Seleccionar empleado"
+                value={selectedEmployeeId}
+                onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                className="min-h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
               >
-                Todas
-              </button>
-              <button
-                type="button"
-                onClick={() => setAllCalendarsVisible(false)}
-                className="min-h-10 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#64748B] transition active:scale-[0.98] hover:bg-[#F8FAFC]"
-              >
-                Ninguna
-              </button>
-            </>
-          ) : null}
-          {calendars.map((cal) => {
-            const active = visibleCalendarIds.has(cal.id);
-            return (
-              <div key={cal.id} className="inline-flex items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => toggleCalendar(cal.id)}
-                  aria-pressed={active}
-                  className={`inline-flex min-h-11 select-none items-center gap-2 rounded-full border px-4 text-sm font-medium transition-all duration-150 active:scale-[0.98] ${
-                    active
-                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                      : 'border-[#E2E8F0] bg-white text-slate-600'
-                  }`}
-                >
-                  <span
-                    className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
-                    style={{ backgroundColor: cal.color }}
-                  />
-                  {cal.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Editar ${cal.name}`}
-                  onClick={() => {
-                    setEditingCalendar(cal);
-                    setCalName(cal.name);
-                    setCalColor(cal.color);
-                  }}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            );
-          })}
+                <option value="all">Todos ({filteredOrgEmployees.length})</option>
+                {filteredOrgEmployees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          No hay calendarios configurados para tu cuenta todavía.
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-[#64748B]">
+            Calendario privado: solo visible para ti.
+          </p>
+          {personalCalendars.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {personalCalendars.length > 2 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setAllCalendarsVisible(true)}
+                    className="min-h-10 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#0F172A] transition active:scale-[0.98] hover:bg-slate-100"
+                  >
+                    Todas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllCalendarsVisible(false)}
+                    className="min-h-10 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#64748B] transition active:scale-[0.98] hover:bg-[#F8FAFC]"
+                  >
+                    Ninguna
+                  </button>
+                </>
+              ) : null}
+              {personalCalendars.map((cal) => {
+                const active = visibleCalendarIds.has(cal.id);
+                return (
+                  <div key={cal.id} className="inline-flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleCalendar(cal.id)}
+                      aria-pressed={active}
+                      className={`inline-flex min-h-11 select-none items-center gap-2 rounded-full border px-4 text-sm font-medium transition-all duration-150 active:scale-[0.98] ${
+                        active
+                          ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                          : 'border-[#E2E8F0] bg-white text-slate-600'
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
+                        style={{ backgroundColor: cal.color }}
+                      />
+                      {cal.name}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Editar ${cal.name}`}
+                      onClick={() => {
+                        setEditingCalendar(cal);
+                        setCalName(cal.name);
+                        setCalColor(cal.color);
+                      }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              No tienes calendarios personales aún. Crea uno con el botón «+ Calendario personal».
+            </div>
+          )}
         </div>
       )}
+
+      {/* Cuadrante semanal B2B */}
+      {scope === 'org' && viewMode === 'matrix' ? (
+        <WeeklyScheduleMatrix
+          employees={scopedEmployeesForMatrix}
+          departments={departments}
+          events={filteredEvents}
+          weekStartDate={getMondayOfWeek(anchorDate)}
+          timeZone={timeZone}
+          canManage={canManage}
+          onCellClick={({ employee, dateStr, block }) => {
+            if (!canManage) return;
+            setSelectedDate(dateStr);
+            if (block && block.segments[0]) {
+              const firstEvent = events.find((e) => e.id === block.segments[0].id);
+              if (firstEvent) {
+                openEditEventModal(firstEvent);
+                return;
+              }
+            }
+            openNewEventModal(dateStr);
+            if (employee.legacy_calendar_id) {
+              setCalendarId(employee.legacy_calendar_id);
+            }
+            setTitle(`Turno ${employee.full_name}`);
+          }}
+        />
+      ) : null}
 
       {/* Cuadrícula compacta mensual */}
       {viewMode === 'month' ? (
@@ -1032,6 +1264,103 @@ export function CalendarView({
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {/* Modal para crear calendario personal */}
+      {personalModalOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#0F172A]">Nuevo calendario personal</h2>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={() => setPersonalModalOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const parsed = personalCalendarInputSchema.safeParse({
+                  name: personalCalName,
+                  color: personalCalColor,
+                  category: 'other',
+                });
+                if (!parsed.success) return;
+                setSavingPersonalCal(true);
+                try {
+                  const supabase = createClient();
+                  const { error } = await supabase.from('calendars').insert({
+                    user_id: userId,
+                    organization_id: null,
+                    name: parsed.data.name,
+                    color: parsed.data.color,
+                    category: parsed.data.category,
+                    is_visible: true,
+                  });
+                  if (!error) {
+                    setPersonalCalName('');
+                    setPersonalModalOpen(false);
+                    router.refresh();
+                  }
+                } finally {
+                  setSavingPersonalCal(false);
+                }
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label htmlFor="personal-cal-name" className="mb-1 block text-xs font-semibold text-[#64748B]">
+                  Nombre
+                </label>
+                <input
+                  id="personal-cal-name"
+                  type="text"
+                  required
+                  value={personalCalName}
+                  onChange={(e) => setPersonalCalName(e.target.value)}
+                  placeholder="Ej. Boxeo, Médico, Clases..."
+                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="personal-cal-color" className="mb-1 block text-xs font-semibold text-[#64748B]">
+                  Color
+                </label>
+                <div className="flex items-center gap-3">
+                  <input
+                    id="personal-cal-color"
+                    type="color"
+                    value={personalCalColor}
+                    onChange={(e) => setPersonalCalColor(e.target.value)}
+                    className="h-11 w-14 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+                  />
+                  <span className="font-mono text-xs text-slate-500">{personalCalColor}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPersonalModalOpen(false)}
+                  className="min-h-11 flex-1 rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-slate-700 hover:bg-[#F8FAFC]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPersonalCal || !personalCalName.trim()}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-sm font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
+                >
+                  {savingPersonalCal ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Crear
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       ) : null}
 

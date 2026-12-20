@@ -1,10 +1,14 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import {
+  listOrgDepartments,
+  listOrgEmployees,
   listOrgInvites,
   listOrgMembers,
   listOrgOvertimeEntries,
   listUserOrganizations,
+  type DepartmentRow,
+  type EmployeeRow,
   type MembershipRow,
   type OrganizationInviteRow,
   type OvertimeEntryRow,
@@ -53,16 +57,21 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   let members: MembershipRow[] = [];
   let overtimeEntries: OvertimeEntryRow[] = [];
   let invites: OrganizationInviteRow[] = [];
+  let departments: DepartmentRow[] = [];
+  let employees: EmployeeRow[] = [];
 
   if (selectedOrg) {
     const isManager = selectedOrg.role === 'owner' || selectedOrg.role === 'manager';
-    const [membersResult, overtimeResult, invitesResult] = await Promise.all([
-      listOrgMembers(supabase, selectedOrg.id),
-      listOrgOvertimeEntries(supabase, selectedOrg.id),
-      isManager
-        ? listOrgInvites(supabase, selectedOrg.id)
-        : Promise.resolve({ ok: true as const, data: [] as OrganizationInviteRow[] }),
-    ]);
+    const [membersResult, overtimeResult, invitesResult, deptsResult, empsResult] =
+      await Promise.all([
+        listOrgMembers(supabase, selectedOrg.id),
+        listOrgOvertimeEntries(supabase, selectedOrg.id),
+        isManager
+          ? listOrgInvites(supabase, selectedOrg.id)
+          : Promise.resolve({ ok: true as const, data: [] as OrganizationInviteRow[] }),
+        listOrgDepartments(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
+        listOrgEmployees(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
+      ]);
 
     if (membersResult.ok) {
       members = membersResult.data;
@@ -72,6 +81,12 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
     }
     if (invitesResult.ok) {
       invites = invitesResult.data;
+    }
+    if (deptsResult.ok) {
+      departments = deptsResult.data;
+    }
+    if (empsResult.ok) {
+      employees = empsResult.data;
     }
   }
 
@@ -84,6 +99,8 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       members={members}
       overtimeEntries={overtimeEntries}
       invites={invites}
+      departments={departments}
+      employees={employees}
     />
   );
 }

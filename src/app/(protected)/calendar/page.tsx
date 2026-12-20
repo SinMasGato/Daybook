@@ -2,7 +2,11 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { CalendarView } from '@/components/CalendarView';
 import {
+  listOrgDepartments,
+  listOrgEmployees,
   listUserOrganizations,
+  type DepartmentRow,
+  type EmployeeRow,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import { getLocalDateParts } from '@/lib/time';
@@ -62,6 +66,22 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   ]);
 
   const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
+  const primaryOrg = organizations[0] ?? null;
+  const activeOrgId = primaryOrg?.id ?? null;
+  const canManage = primaryOrg ? primaryOrg.role === 'owner' || primaryOrg.role === 'manager' : true;
+
+  let departments: DepartmentRow[] = [];
+  let employees: EmployeeRow[] = [];
+
+  if (activeOrgId) {
+    const [deptResult, empResult] = await Promise.all([
+      listOrgDepartments(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' })),
+      listOrgEmployees(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' })),
+    ]);
+    if (deptResult.ok) departments = deptResult.data;
+    if (empResult.ok) employees = empResult.data;
+  }
+
   const allCalendars = calendarsResult.data ?? [];
   const calendars = allCalendars.filter((c) => !c.deleted_at);
   const trashedCalendars = allCalendars.filter((c) => Boolean(c.deleted_at));
@@ -76,6 +96,10 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       trashedCalendars={trashedCalendars}
       events={events}
       organizations={organizations}
+      activeOrgId={activeOrgId}
+      canManage={canManage}
+      departments={departments}
+      employees={employees}
       initialMonth={activeMonth}
       loadedRange={{
         start: rangeStartIso.slice(0, 10),
