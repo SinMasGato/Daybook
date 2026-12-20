@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { GoogleGenAI, Type, type Schema } from '@google/genai';
+import { Type, type Schema } from '@google/genai';
 import { createClient } from '@/lib/supabase/server';
 import {
   medicationParseResponseSchema,
@@ -9,7 +9,7 @@ import {
   scheduleParseResponseSchema,
   type ParseMode,
 } from '@/lib/ai/schemas';
-import { getConfiguredGeminiModels } from '@/lib/ai/models';
+import { extractStructuredJsonFromImage } from '@/lib/ai/provider';
 
 export const dynamic = 'force-dynamic';
 
@@ -199,22 +199,6 @@ function extractJsonText(raw: string): string {
   return trimmed;
 }
 
-function getErrorStatus(error: unknown): number | undefined {
-  if (typeof error !== 'object' || error === null) return undefined;
-  if ('status' in error && typeof (error as { status?: unknown }).status === 'number') {
-    return (error as { status: number }).status;
-  }
-  if ('code' in error && typeof (error as { code?: unknown }).code === 'number') {
-    return (error as { code: number }).code;
-  }
-  return undefined;
-}
-
-function getSafeErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
-
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -301,62 +285,19 @@ export async function POST(request: Request) {
     );
   }
 
-  const ai = new GoogleGenAI({ apiKey });
   const base64Data = buffer.toString('base64');
   const prompt = buildPrompt(parsedMode.data, parsedDate.data);
+  const aiResult = await extractStructuredJsonFromImage({
+    apiKey,
+    systemInstruction: SYSTEM_INSTRUCTION,
+    prompt,
+    responseSchema: buildResponseSchema(parsedMode.data),
+    mimeType: normalizedMimeType,
+    base64Data,
+  });
 
-  const configuredModels = getConfiguredGeminiModels(process.env.GEMINI_MODELS);
-  let rawText = '';
-  let lastError: unknown = null;
-
-  for (let i = 0; i < configuredModels.length; i += 1) {
-    const model = configuredModels[i];
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType: normalizedMimeType,
-                  data: base64Data,
-                },
-              },
-            ],
-          },
-        ],
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          responseMimeType: 'application/json',
-          responseSchema: buildResponseSchema(parsedMode.data),
-          temperature: 0.1,
-        },
-      });
-
-      rawText = response.text ?? '';
-      lastError = null;
-      break;
-    } catch (error) {
-      lastError = error;
-      const status = getErrorStatus(error);
-      console.error('[parse-screenshot] error:', getSafeErrorMessage(error));
-      if (status === 401 || status === 403) {
-        break;
-      }
-      const hasNextModel = i < configuredModels.length - 1;
-      if (hasNextModel && (status === 429 || status === 503)) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
-      } else if (status === 429) {
-        break;
-      }
-    }
-  }
-
-  if (lastError) {
-    const status = getErrorStatus(lastError);
+  if (!aiResult.ok) {
+    const status = aiResult.error.status;
     if (status === 429) {
       return NextResponse.json(
         { error: 'Límite temporal de Gemini alcanzado, inténtalo en un minuto.' },
@@ -377,7 +318,7 @@ export async function POST(request: Request) {
 
   let jsonPayload: unknown;
   try {
-    jsonPayload = JSON.parse(extractJsonText(rawText));
+    jsonPayload = JSON.parse(extractJsonText(aiResult.rawText));
   } catch {
     return NextResponse.json(
       { error: 'La respuesta del modelo no contiene un JSON válido.' },

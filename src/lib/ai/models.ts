@@ -4,18 +4,22 @@ export const DEFAULT_GEMINI_MODELS = [
 ] as const;
 
 /**
- * Obtiene la lista ordenada de modelos Gemini desde una variable separada por comas.
- * Recorta espacios, elimina vacíos y duplicados; si queda vacía usa los modelos por defecto.
+ * Obtiene la lista ordenada de modelos Gemini desde GEMINI_MODELS (lista por comas)
+ * o GEMINI_MODEL (modelo único). Si ambas están vacías usa los modelos por defecto.
  */
-export function getConfiguredGeminiModels(rawEnv?: string): string[] {
-  if (!rawEnv) {
+export function getConfiguredGeminiModels(
+  rawModelsEnv?: string,
+  rawSingleModelEnv?: string,
+): string[] {
+  const source = rawModelsEnv?.trim() ? rawModelsEnv : rawSingleModelEnv;
+  if (!source) {
     return [...DEFAULT_GEMINI_MODELS];
   }
 
   const unique: string[] = [];
   const seen = new Set<string>();
 
-  for (const part of rawEnv.split(',')) {
+  for (const part of source.split(',')) {
     const trimmed = part.trim();
     if (!trimmed || seen.has(trimmed)) continue;
     seen.add(trimmed);
