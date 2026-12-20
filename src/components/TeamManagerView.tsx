@@ -57,12 +57,14 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
   owner: 'Propietario',
   manager: 'Encargado',
   employee: 'Empleado',
+  advisor: 'Gestoría',
 };
 
 const ROLE_BADGE_CLASSES: Record<OrganizationRole, string> = {
   owner: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
   manager: 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200',
   employee: 'bg-[#F8FAFC] text-slate-600 ring-1 ring-[#E2E8F0]',
+  advisor: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
 };
 
 export function TeamManagerView({
@@ -273,7 +275,7 @@ export function TeamManagerView({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
         <div>
           <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
-            Administración B2B
+            Gestión de personal
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
             {activeTab === 'team' ? 'Equipo' : 'Empresa'}

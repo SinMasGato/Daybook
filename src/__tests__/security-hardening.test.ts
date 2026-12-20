@@ -109,4 +109,23 @@ describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () =
     expect(migration008).toContain('ENABLE ROW LEVEL SECURITY');
     expect(migration008).toContain('USING (public.check_mfa_aal())');
   });
+
+  it('mantiene invariantes RRHH, RBAC activo, FOR UPDATE, MFA y audit_logs inmutable en 010', () => {
+    const migration010 = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/010_hr_rbac_invitations_audit.sql'),
+      'utf8',
+    );
+
+    expect(migration010).not.toMatch(/ON\s+public\.audit_logs\s+FOR\s+UPDATE/i);
+    expect(migration010).not.toMatch(/ON\s+public\.audit_logs\s+FOR\s+DELETE/i);
+    expect(migration010).toContain('CREATE OR REPLACE FUNCTION public.redeem_organization_invitation');
+    expect(migration010).toContain('FOR UPDATE;');
+    expect(migration010).toMatch(/is_org_member[\s\S]*?status\s*=\s*'active'/i);
+    expect(migration010).toMatch(
+      /CREATE POLICY "require_mfa_aal2"\s+ON public\.profiles\s+AS RESTRICTIVE/i,
+    );
+    expect(migration010).toMatch(
+      /CREATE POLICY "require_mfa_aal2"\s+ON public\.organization_invitations\s+AS RESTRICTIVE/i,
+    );
+  });
 });

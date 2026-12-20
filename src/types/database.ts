@@ -10,7 +10,8 @@ export type CalendarCategory = 'work' | 'boxing' | 'other';
 export type ShiftType = 'regular' | 'split' | 'night';
 export type OvertimeEntryType = 'earned' | 'used';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
-export type OrganizationRole = 'owner' | 'manager' | 'employee';
+export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
+export type MembershipStatus = 'active' | 'inactive';
 export type NotificationType = 'medication' | 'overtime_check';
 
 export interface Database {
@@ -37,12 +38,43 @@ export interface Database {
         };
         Relationships: [];
       };
+      profiles: {
+        Row: {
+          id: string;
+          full_name: string;
+          email: string | null;
+          phone: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          full_name: string;
+          email?: string | null;
+          phone?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          full_name?: string;
+          email?: string | null;
+          phone?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       organizations: {
         Row: {
           id: string;
           name: string;
           slug: string;
           created_by: string;
+          min_rest_hours?: number;
+          clock_grace_minutes?: number;
+          overtime_alert_threshold_minutes?: number;
+          require_manager_2fa?: boolean;
           created_at: string;
         };
         Insert: {
@@ -50,6 +82,10 @@ export interface Database {
           name: string;
           slug: string;
           created_by: string;
+          min_rest_hours?: number;
+          clock_grace_minutes?: number;
+          overtime_alert_threshold_minutes?: number;
+          require_manager_2fa?: boolean;
           created_at?: string;
         };
         Update: {
@@ -57,6 +93,10 @@ export interface Database {
           name?: string;
           slug?: string;
           created_by?: string;
+          min_rest_hours?: number;
+          clock_grace_minutes?: number;
+          overtime_alert_threshold_minutes?: number;
+          require_manager_2fa?: boolean;
           created_at?: string;
         };
         Relationships: [];
@@ -68,6 +108,7 @@ export interface Database {
           name: string;
           color: string;
           sort_order: number;
+          manager_id?: string | null;
           created_at: string;
         };
         Insert: {
@@ -76,6 +117,7 @@ export interface Database {
           name: string;
           color?: string;
           sort_order?: number;
+          manager_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -84,6 +126,7 @@ export interface Database {
           name?: string;
           color?: string;
           sort_order?: number;
+          manager_id?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -92,6 +135,13 @@ export interface Database {
             columns: ['organization_id'];
             isOneToOne: false;
             referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'departments_manager_id_fkey';
+            columns: ['manager_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
         ];
@@ -170,6 +220,11 @@ export interface Database {
           user_id: string;
           role: OrganizationRole;
           department_id?: string | null;
+          job_title?: string | null;
+          weekly_contract_hours?: number;
+          status?: MembershipStatus;
+          deactivated_at?: string | null;
+          deactivated_by?: string | null;
           created_at: string;
         };
         Insert: {
@@ -178,6 +233,11 @@ export interface Database {
           user_id: string;
           role?: OrganizationRole;
           department_id?: string | null;
+          job_title?: string | null;
+          weekly_contract_hours?: number;
+          status?: MembershipStatus;
+          deactivated_at?: string | null;
+          deactivated_by?: string | null;
           created_at?: string;
         };
         Update: {
@@ -186,6 +246,11 @@ export interface Database {
           user_id?: string;
           role?: OrganizationRole;
           department_id?: string | null;
+          job_title?: string | null;
+          weekly_contract_hours?: number;
+          status?: MembershipStatus;
+          deactivated_at?: string | null;
+          deactivated_by?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -194,6 +259,75 @@ export interface Database {
             columns: ['organization_id'];
             isOneToOne: false;
             referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      organization_invitations: {
+        Row: {
+          id: string;
+          organization_id: string;
+          code: string;
+          invited_name: string;
+          invited_email: string | null;
+          role: OrganizationRole;
+          department_id: string | null;
+          job_title: string | null;
+          weekly_contract_hours: number;
+          expires_at: string;
+          used_at: string | null;
+          used_by: string | null;
+          revoked_at: string | null;
+          created_by: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          code: string;
+          invited_name: string;
+          invited_email?: string | null;
+          role?: OrganizationRole;
+          department_id?: string | null;
+          job_title?: string | null;
+          weekly_contract_hours?: number;
+          expires_at?: string;
+          used_at?: string | null;
+          used_by?: string | null;
+          revoked_at?: string | null;
+          created_by: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          code?: string;
+          invited_name?: string;
+          invited_email?: string | null;
+          role?: OrganizationRole;
+          department_id?: string | null;
+          job_title?: string | null;
+          weekly_contract_hours?: number;
+          expires_at?: string;
+          used_at?: string | null;
+          used_by?: string | null;
+          revoked_at?: string | null;
+          created_by?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'organization_invitations_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'organization_invitations_department_id_fkey';
+            columns: ['department_id'];
+            isOneToOne: false;
+            referencedRelation: 'departments';
             referencedColumns: ['id'];
           },
         ];
@@ -280,6 +414,8 @@ export interface Database {
           action: string;
           entity_type: string;
           entity_id: string | null;
+          target_type?: string | null;
+          target_id?: string | null;
           metadata: Json;
           created_at: string;
         };
@@ -290,6 +426,8 @@ export interface Database {
           action: string;
           entity_type: string;
           entity_id?: string | null;
+          target_type?: string | null;
+          target_id?: string | null;
           metadata?: Json;
           created_at?: string;
         };
@@ -300,6 +438,8 @@ export interface Database {
           action?: string;
           entity_type?: string;
           entity_id?: string | null;
+          target_type?: string | null;
+          target_id?: string | null;
           metadata?: Json;
           created_at?: string;
         };
@@ -591,14 +731,35 @@ export interface Database {
         Relationships: [];
       };
     };
-    Views: { [_ in never]: never };
+    Views: {
+      organization_members: {
+        Row: Database['public']['Tables']['memberships']['Row'];
+        Relationships: Database['public']['Tables']['memberships']['Relationships'];
+      };
+    };
     Functions: {
       is_org_member: {
         Args: { org_id: string };
         Returns: boolean;
       };
+      is_org_owner: {
+        Args: { org_id: string };
+        Returns: boolean;
+      };
+      is_org_advisor: {
+        Args: { org_id: string };
+        Returns: boolean;
+      };
       is_org_manager: {
         Args: { org_id: string };
+        Returns: boolean;
+      };
+      can_manage_department: {
+        Args: { org_id: string; target_department_id: string | null };
+        Returns: boolean;
+      };
+      can_manage_member_target: {
+        Args: { org_id: string; target_user_id: string };
         Returns: boolean;
       };
       create_organization: {
@@ -608,6 +769,14 @@ export interface Database {
       join_organization_by_code: {
         Args: { p_code: string };
         Returns: Database['public']['Tables']['organizations']['Row'];
+      };
+      redeem_organization_invitation: {
+        Args: { p_code: string };
+        Returns: Database['public']['Tables']['organizations']['Row'];
+      };
+      deactivate_organization_member: {
+        Args: { p_membership_id: string; p_reason?: string | null };
+        Returns: Database['public']['Tables']['memberships']['Row'];
       };
       check_rate_limit: {
         Args: {
