@@ -9,10 +9,12 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:3100',
   },
   webServer: {
-    command: 'npm run start -- -H 127.0.0.1 -p 3100',
+    command: process.env.CI
+      ? 'npm run start -- -H 127.0.0.1 -p 3100'
+      : 'npm run dev -- -H 127.0.0.1 -p 3100',
     url: 'http://127.0.0.1:3100/api/health',
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    reuseExistingServer: false,
+    timeout: 90_000,
     env: {
       NEXT_PUBLIC_SUPABASE_URL:
         process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://example.supabase.co',

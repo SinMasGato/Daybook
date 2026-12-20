@@ -21,3 +21,7 @@ npm-debug.log*
 Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
