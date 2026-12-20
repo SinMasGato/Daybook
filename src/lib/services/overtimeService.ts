@@ -1,4 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
+import type { Result } from '@/lib/types/result';
 import { formatMinutesToHoursMinutes } from '@/lib/time';
 
 type OvertimeEntry = Database['public']['Tables']['overtime_entries']['Row'];
@@ -83,4 +85,26 @@ export function computeOvertimeSummary(
     usedMinutes,
     netMinutes: earnedMinutes - usedMinutes,
   };
+}
+
+export async function reviewOvertimeEntry(
+  supabase: SupabaseClient<Database>,
+  entryId: string,
+  status: 'approved' | 'rejected',
+  reviewerId: string,
+): Promise<Result<void>> {
+  const { error } = await supabase
+    .from('overtime_entries')
+    .update({
+      status,
+      reviewed_by: reviewerId,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq('id', entryId);
+
+  if (error) {
+    return { ok: false, error: 'No se pudo actualizar el estado de la solicitud.' };
+  }
+
+  return { ok: true, data: undefined };
 }

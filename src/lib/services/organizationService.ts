@@ -3,6 +3,8 @@ import type { Database, OrganizationRole } from '@/types/database';
 import type { Result } from '@/lib/types/result';
 
 export type OrganizationRow = Database['public']['Tables']['organizations']['Row'];
+export type MembershipRow = Database['public']['Tables']['memberships']['Row'];
+export type OvertimeEntryRow = Database['public']['Tables']['overtime_entries']['Row'];
 
 export interface OrganizationWithRole extends OrganizationRow {
   role: OrganizationRole;
@@ -94,4 +96,39 @@ export async function createOrganization(
   }
 
   return { ok: true, data };
+}
+
+export async function listOrgMembers(
+  supabase: SupabaseClient<Database>,
+  organizationId: string,
+): Promise<Result<MembershipRow[]>> {
+  const { data, error } = await supabase
+    .from('memberships')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    return { ok: false, error: 'No se pudieron cargar los miembros del equipo.' };
+  }
+
+  return { ok: true, data: data ?? [] };
+}
+
+export async function listOrgOvertimeEntries(
+  supabase: SupabaseClient<Database>,
+  organizationId: string,
+): Promise<Result<OvertimeEntryRow[]>> {
+  const { data, error } = await supabase
+    .from('overtime_entries')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('entry_date', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return { ok: false, error: 'No se pudieron cargar las horas extras de la empresa.' };
+  }
+
+  return { ok: true, data: data ?? [] };
 }

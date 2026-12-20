@@ -12,6 +12,7 @@ import {
   Pill,
   Settings,
   Upload,
+  Users,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
@@ -79,6 +80,14 @@ export function ProtectedShell({
               <Upload className="h-3.5 w-3.5" />
               Importar
             </button>
+
+            <Link
+              href="/team"
+              aria-label="Equipo"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-stone-200/70 bg-white/85 text-stone-600 transition-all duration-150 select-none hover:bg-emerald-50 hover:text-[#2D6A4F] active:scale-[0.98]"
+            >
+              <Users className="h-4 w-4" />
+            </Link>
 
             <Link
               href="/settings"

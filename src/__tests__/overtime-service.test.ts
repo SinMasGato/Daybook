@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/types/database';
 import {
   buildOvertimeCsv,
   computeOvertimeSummary,
+  reviewOvertimeEntry,
   sanitizeCsvCell,
 } from '../lib/services/overtimeService';
 
@@ -91,5 +94,29 @@ describe('buildOvertimeCsv', () => {
     expect(lines).toHaveLength(3);
     expect(lines[1]).toBe('"2026-12-20";"Ganadas";"\'+1h 30m";"90";"Pendiente";"\'=HYPERLINK(""http://evil"")"');
     expect(lines[2]).toBe('"2026-12-19";"Disfrutadas";"\'-0h 30m";"\'-30";"Rechazada";""');
+  });
+});
+
+describe('reviewOvertimeEntry', () => {
+  it('actualiza estado y devuelve ok true cuando Supabase responde sin error', async () => {
+    const eq = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn().mockReturnValue({ eq });
+    const from = vi.fn().mockReturnValue({ update });
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await reviewOvertimeEntry(mockSupabase, 'entry-1', 'approved', 'manager-1');
+    expect(result).toEqual({ ok: true, data: undefined });
+    expect(from).toHaveBeenCalledWith('overtime_entries');
+    expect(eq).toHaveBeenCalledWith('id', 'entry-1');
+  });
+
+  it('devuelve ok false cuando Supabase devuelve un error', async () => {
+    const eq = vi.fn().mockResolvedValue({ error: { message: 'RLS denied' } });
+    const update = vi.fn().mockReturnValue({ eq });
+    const from = vi.fn().mockReturnValue({ update });
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await reviewOvertimeEntry(mockSupabase, 'entry-1', 'rejected', 'manager-1');
+    expect(result.ok).toBe(false);
   });
 });

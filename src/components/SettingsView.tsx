@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, Check, Download, Loader2, Send, Smartphone } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Download, Loader2, Send, Smartphone, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 interface SettingsViewProps {
@@ -269,6 +269,19 @@ export function SettingsView({
           {error}
         </div>
       ) : null}
+
+      <div className="rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+        <Link
+          href="/team"
+          className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-[#1C1917] transition hover:bg-[#FAF8F5]"
+        >
+          <span className="flex items-center gap-2.5">
+            <Users className="h-4 w-4 text-[#2D6A4F]" />
+            Panel de Encargado y Empresa
+          </span>
+          <ChevronRight className="h-4 w-4 text-stone-400" />
+        </Link>
+      </div>
 
       <form onSubmit={handleSaveSettings} className="space-y-2">
         <h2 className="px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
