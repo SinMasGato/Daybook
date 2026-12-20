@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Clock, Copy, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Check, Clock, Copy, Download, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import type { Database, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { overtimeEntrySchema } from '@/lib/validation/overtime';
-import { computeOvertimeSummary } from '@/lib/services/overtimeService';
+import { buildOvertimeCsv, computeOvertimeSummary } from '@/lib/services/overtimeService';
 
 type OvertimeRow = Database['public']['Tables']['overtime_entries']['Row'];
 
@@ -313,6 +313,20 @@ export function OvertimeLedger({
     }
   }
 
+  function handleExportCsv() {
+    if (entries.length === 0) return;
+    const csv = buildOvertimeCsv(entries);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `horas-extras-${todayStr}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -322,14 +336,24 @@ export function OvertimeLedger({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {entries.length > 0 ? (
-            <button
-              type="button"
-              onClick={handleCopyMonthSummary}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-[#2D6A4F] shadow-xs transition-all duration-150 hover:bg-emerald-100 active:scale-[0.98]"
-            >
-              {copiedSummary ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copiedSummary ? '¡Copiado para WhatsApp!' : 'Copiar resumen'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleCopyMonthSummary}
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-[#2D6A4F] shadow-xs transition-all duration-150 hover:bg-emerald-100 active:scale-[0.98]"
+              >
+                {copiedSummary ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copiedSummary ? '¡Copiado para WhatsApp!' : 'Copiar resumen'}
+              </button>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl border border-stone-900/[0.08] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#1C1917] shadow-xs transition-all duration-150 hover:bg-stone-50 active:scale-[0.98]"
+              >
+                <Download className="h-4 w-4" />
+                Exportar Excel (CSV)
+              </button>
+            </>
           ) : null}
           <button
             type="button"
@@ -653,16 +677,29 @@ export function OvertimeLedger({
                       />
                     </label>
                     <div className="min-w-0 space-y-0.5">
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
-                          isEarned
-                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
-                            : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70'
-                        }`}
-                      >
-                        {isEarned ? '+' : '-'}
-                        {formatMinutesToHoursMinutes(entry.minutes)}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                            isEarned
+                              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
+                              : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70'
+                          }`}
+                        >
+                          {isEarned ? '+' : '-'}
+                          {formatMinutesToHoursMinutes(entry.minutes)}
+                        </span>
+                        {entry.status && entry.status !== 'approved' ? (
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              entry.status === 'pending'
+                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                            }`}
+                          >
+                            {entry.status === 'pending' ? 'Pendiente' : 'Rechazada'}
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="text-xs tabular-nums text-[#6B7280]">
                         {entry.entry_date}
                         {linkedEvent ? ` · ${linkedEvent.title}` : ''}

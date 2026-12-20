@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { computeOvertimeSummary } from '../lib/services/overtimeService';
+import {
+  buildOvertimeCsv,
+  computeOvertimeSummary,
+  sanitizeCsvCell,
+} from '../lib/services/overtimeService';
 
 describe('computeOvertimeSummary', () => {
   it('devuelve ceros cuando no hay registros', () => {
@@ -35,5 +39,57 @@ describe('computeOvertimeSummary', () => {
       usedMinutes: 120,
       netMinutes: -90,
     });
+  });
+
+  it('excluye entradas rechazadas del saldo neto', () => {
+    expect(
+      computeOvertimeSummary([
+        { entry_type: 'earned', minutes: 60, status: 'approved' },
+        { entry_type: 'earned', minutes: 120, status: 'rejected' },
+        { entry_type: 'used', minutes: 30, status: 'rejected' },
+        { entry_type: 'used', minutes: 15, status: 'pending' },
+      ]),
+    ).toEqual({
+      earnedMinutes: 60,
+      usedMinutes: 15,
+      netMinutes: 45,
+    });
+  });
+});
+
+describe('sanitizeCsvCell', () => {
+  it('neutraliza intentos de inyección de fórmulas y escapa comillas', () => {
+    expect(sanitizeCsvCell('=SUM(A1:A2)')).toBe('"\'=SUM(A1:A2)"');
+    expect(sanitizeCsvCell('+1+1')).toBe('"\'+1+1"');
+    expect(sanitizeCsvCell('-5')).toBe('"\'-5"');
+    expect(sanitizeCsvCell('@cmd')).toBe('"\'@cmd"');
+    expect(sanitizeCsvCell('Nota "especial"')).toBe('"Nota ""especial"""');
+  });
+});
+
+describe('buildOvertimeCsv', () => {
+  it('genera CSV con BOM UTF-8, separador punto y coma y filas seguras', () => {
+    const csv = buildOvertimeCsv([
+      {
+        entry_date: '2026-12-20',
+        entry_type: 'earned',
+        minutes: 90,
+        status: 'pending',
+        notes: '=HYPERLINK("http://evil")',
+      },
+      {
+        entry_date: '2026-12-19',
+        entry_type: 'used',
+        minutes: 30,
+        status: 'rejected',
+        notes: null,
+      },
+    ]);
+
+    expect(csv.startsWith('\uFEFFFecha;Tipo;Duracion;Minutos;Estado;Notas\n')).toBe(true);
+    const lines = csv.slice(1).split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe('"2026-12-20";"Ganadas";"\'+1h 30m";"90";"Pendiente";"\'=HYPERLINK(""http://evil"")"');
+    expect(lines[2]).toBe('"2026-12-19";"Disfrutadas";"\'-0h 30m";"\'-30";"Rechazada";""');
   });
 });
