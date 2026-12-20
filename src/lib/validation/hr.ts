@@ -91,7 +91,39 @@ export const updateMemberHrSchema = z.object({
   role: organizationRoleSchema.optional(),
 });
 
+export const rejectApprovalSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'El motivo de rechazo debe tener al menos 3 caracteres.')
+    .max(300, 'El motivo de rechazo no puede superar los 300 caracteres.'),
+});
+
+export const adjustApprovalSchema = z
+  .object({
+    hours: z
+      .number()
+      .int('Las horas deben ser un número entero.')
+      .min(0, 'Las horas no pueden ser negativas.')
+      .max(24, 'Las horas no pueden superar las 24.'),
+    mins: z
+      .number()
+      .int('Los minutos deben ser un número entero.')
+      .min(0, 'Los minutos no pueden ser negativos.')
+      .max(59, 'Los minutos deben estar entre 0 y 59.'),
+    reason: z
+      .string()
+      .trim()
+      .max(300, 'El motivo del ajuste no puede superar los 300 caracteres.')
+      .optional(),
+  })
+  .refine((v) => v.hours * 60 + v.mins >= 1 && v.hours * 60 + v.mins <= 1440, {
+    message: 'La duración ajustada debe estar entre 1 minuto y 24 horas.',
+  });
+
 export type OrganizationPoliciesInput = z.infer<typeof organizationPoliciesSchema>;
 export type CreateInvitationInput = z.input<typeof createInvitationSchema>;
 export type DeactivateMemberInput = z.infer<typeof deactivateMemberSchema>;
 export type UpdateMemberHrInput = z.infer<typeof updateMemberHrSchema>;
+export type RejectApprovalInput = z.infer<typeof rejectApprovalSchema>;
+export type AdjustApprovalInput = z.infer<typeof adjustApprovalSchema>;

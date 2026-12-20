@@ -3,6 +3,7 @@ import type { Database } from '@/types/database';
 import type { Result } from '@/lib/types/result';
 import { formatMinutesToHoursMinutes } from '@/lib/time';
 import { recordAuditEvent } from '@/lib/services/auditService';
+import { rejectApprovalSchema } from '@/lib/validation/hr';
 
 type OvertimeEntry = Database['public']['Tables']['overtime_entries']['Row'];
 
@@ -113,6 +114,167 @@ export async function reviewOvertimeEntry(
     entityType: 'overtime_entry',
     entityId: entryId,
     metadata: { status },
+  });
+
+  return { ok: true, data: undefined };
+}
+
+export interface ReviewOvertimeWithAuditParams {
+  entryId: string;
+  organizationId: string;
+  status: 'approved' | 'rejected';
+  reviewerId: string;
+  reason?: string;
+  adjustedMinutes?: number;
+  previousMinutes?: number;
+  existingNotes?: string | null;
+}
+
+/**
+ * Revisa una solicitud de horas extras con validación de motivo (rechazo),
+ * ajuste opcional de duración y registro completo en auditoría multi-tenant.
+ */
+export async function reviewOvertimeWithAudit(
+  supabase: SupabaseClient<Database>,
+  params: ReviewOvertimeWithAuditParams,
+): Promise<Result<void>> {
+  const baseNote = params.existingNotes?.trim() ?? '';
+
+  if (params.status === 'rejected') {
+    const parsed = rejectApprovalSchema.safeParse({ reason: params.reason ?? '' });
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'Indica un motivo de rechazo válido.',
+        code: 'VALIDATION_ERROR',
+      };
+    }
+
+    const suffix = `[Rechazada: ${parsed.data.reason}]`;
+    const nextNotes = baseNote ? `${baseNote}\n${suffix}` : suffix;
+
+    const { error } = await supabase
+      .from('overtime_entries')
+      .update({
+        status: 'rejected',
+        reviewed_by: params.reviewerId,
+        reviewed_at: new Date().toISOString(),
+        notes: nextNotes,
+      })
+      .eq('id', params.entryId);
+
+    if (error) {
+      return {
+        ok: false,
+        error: error.message ?? 'No se pudo rechazar la solicitud.',
+        code: error.code ?? 'UPDATE_ERROR',
+      };
+    }
+
+    await recordAuditEvent(supabase, {
+      organizationId: params.organizationId,
+      actorId: params.reviewerId,
+      action: 'overtime_rejected',
+      entityType: 'overtime_entry',
+      entityId: params.entryId,
+      targetType: 'overtime_entry',
+      targetId: params.entryId,
+      metadata: {
+        status: 'rejected',
+        reason: parsed.data.reason,
+      },
+    });
+
+    return { ok: true, data: undefined };
+  }
+
+  // Aprobación con ajuste de duración
+  if (params.adjustedMinutes !== undefined) {
+    const safeMinutes = Math.trunc(params.adjustedMinutes);
+    if (!Number.isFinite(safeMinutes) || safeMinutes < 1 || safeMinutes > 1440) {
+      return {
+        ok: false,
+        error: 'La duración ajustada debe estar entre 1 minuto y 24 horas.',
+        code: 'VALIDATION_ERROR',
+      };
+    }
+
+    const prevText =
+      params.previousMinutes !== undefined
+        ? formatMinutesToHoursMinutes(params.previousMinutes)
+        : '—';
+    const nextText = formatMinutesToHoursMinutes(safeMinutes);
+    const trimmedReason = params.reason?.trim() ?? '';
+    const suffix = trimmedReason
+      ? `[Ajustada de ${prevText} a ${nextText}: ${trimmedReason}]`
+      : `[Ajustada de ${prevText} a ${nextText}]`;
+    const nextNotes = baseNote ? `${baseNote}\n${suffix}` : suffix;
+
+    const { error } = await supabase
+      .from('overtime_entries')
+      .update({
+        minutes: safeMinutes,
+        status: 'approved',
+        reviewed_by: params.reviewerId,
+        reviewed_at: new Date().toISOString(),
+        notes: nextNotes,
+      })
+      .eq('id', params.entryId);
+
+    if (error) {
+      return {
+        ok: false,
+        error: error.message ?? 'No se pudo ajustar y aprobar la solicitud.',
+        code: error.code ?? 'UPDATE_ERROR',
+      };
+    }
+
+    await recordAuditEvent(supabase, {
+      organizationId: params.organizationId,
+      actorId: params.reviewerId,
+      action: 'overtime_adjusted',
+      entityType: 'overtime_entry',
+      entityId: params.entryId,
+      targetType: 'overtime_entry',
+      targetId: params.entryId,
+      metadata: {
+        status: 'approved',
+        previous_minutes: params.previousMinutes ?? null,
+        adjusted_minutes: safeMinutes,
+        reason: trimmedReason || null,
+      },
+    });
+
+    return { ok: true, data: undefined };
+  }
+
+  // Aprobación estándar
+  const { error } = await supabase
+    .from('overtime_entries')
+    .update({
+      status: 'approved',
+      reviewed_by: params.reviewerId,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq('id', params.entryId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: error.message ?? 'No se pudo aprobar la solicitud.',
+      code: error.code ?? 'UPDATE_ERROR',
+    };
+  }
+
+  await recordAuditEvent(supabase, {
+    organizationId: params.organizationId,
+    actorId: params.reviewerId,
+    action: 'overtime_approved',
+    entityType: 'overtime_entry',
+    entityId: params.entryId,
+    targetType: 'overtime_entry',
+    targetId: params.entryId,
+    metadata: { status: 'approved' },
   });
 
   return { ok: true, data: undefined };

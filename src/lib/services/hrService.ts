@@ -7,6 +7,7 @@ import {
   isMissingSchemaError,
   type MembershipRow,
   type OrganizationRow,
+  type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
 import {
   createInvitationSchema,
@@ -428,7 +429,7 @@ export async function deactivateOrganizationMember(
 export async function listOrgAuditLogs(
   supabase: SupabaseClient<Database>,
   organizationId: string,
-  limit = 50,
+  limit = 100,
 ): Promise<Result<AuditLogRow[]>> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 200);
   const { data, error } = await supabase
@@ -597,7 +598,7 @@ export async function updateMemberHr(
 }
 
 /**
- * Lista las invitaciones avanzadas (organization_invitations) con fallback seguro si falta 010.
+ * Lista todas las invitaciones recientes (pendientes, usadas, caducadas y revocadas) con fallback seguro.
  */
 export async function listOrgInvitations(
   supabase: SupabaseClient<Database>,
@@ -607,9 +608,8 @@ export async function listOrgInvitations(
     .from('organization_invitations')
     .select('*')
     .eq('organization_id', organizationId)
-    .is('used_at', null)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(100);
 
   if (error) {
     if (isMissingSchemaError(error)) {
@@ -617,10 +617,97 @@ export async function listOrgInvitations(
     }
     return {
       ok: false,
-      error: error.message ?? 'No se pudieron cargar las invitaciones pendientes.',
+      error: error.message ?? 'No se pudieron cargar las invitaciones.',
       code: error.code ?? 'QUERY_ERROR',
     };
   }
 
   return { ok: true, data: data ?? [] };
+}
+
+export type InvitationStatus = 'pending' | 'used' | 'expired' | 'revoked';
+
+/**
+ * Calcula el estado actual de una invitación según sus marcas de uso, revocación y caducidad.
+ */
+export function getInvitationStatus(
+  inv: Pick<OrganizationInvitationRow, 'used_at' | 'revoked_at' | 'expires_at'>,
+  nowMs = Date.now(),
+): InvitationStatus {
+  if (inv.revoked_at) return 'revoked';
+  if (inv.used_at) return 'used';
+  const expiresMs = Date.parse(inv.expires_at);
+  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) return 'expired';
+  return 'pending';
+}
+
+/**
+ * Formatea el tiempo restante hasta que caduque una invitación en español.
+ */
+export function formatRemainingExpiryEs(expiresAtIso: string, nowMs = Date.now()): string {
+  const expiresMs = Date.parse(expiresAtIso);
+  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) return 'Caducada';
+
+  const diffMinutes = Math.ceil((expiresMs - nowMs) / 60_000);
+  if (diffMinutes < 60) {
+    return `Caduca en ${diffMinutes}m`;
+  }
+  const diffHours = Math.floor(diffMinutes / 60);
+  return `Caduca en ${diffHours}h`;
+}
+
+/**
+ * Construye un enlace seguro de WhatsApp con el mensaje de invitación (sin datos sensibles).
+ */
+export function buildWhatsAppInviteUrl(params: {
+  organizationName: string;
+  invitedName: string;
+  code: string;
+  appUrl?: string;
+}): string {
+  const link = params.appUrl?.trim() ? `\nEnlace: ${params.appUrl.trim()}` : '';
+  const text = `Hola ${params.invitedName}, te invitamos a unirte a ${params.organizationName} en Daybook.${link}\nEntra en Equipo -> Unirse con código e introduce: ${params.code}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export type ApprovalRequestKind = 'overtime' | 'time_off' | 'shift_change';
+
+/**
+ * Clasifica una solicitud en horas extras, día libre o cambio de turno según tipo y nota.
+ */
+export function classifyApprovalRequest(
+  entry: Pick<OvertimeEntryRow, 'entry_type' | 'notes'>,
+): ApprovalRequestKind {
+  const normalizedNotes = (entry.notes ?? '').toLowerCase();
+  if (normalizedNotes.includes('cambio de turno')) {
+    return 'shift_change';
+  }
+  if (entry.entry_type === 'used') {
+    return 'time_off';
+  }
+  return 'overtime';
+}
+
+/**
+ * Filtra las solicitudes visibles para el usuario según su rol y departamento.
+ * Un encargado con departamento asignado solo ve solicitudes de su propio equipo.
+ */
+export function filterApprovalsForActor(params: {
+  entries: OvertimeEntryRow[];
+  memberDeptByUserId: Map<string, string | null>;
+  actorRole: OrganizationRole;
+  actorDepartmentId: string | null;
+}): OvertimeEntryRow[] {
+  if (params.actorRole === 'owner') {
+    return params.entries;
+  }
+  if (params.actorRole === 'manager') {
+    if (params.actorDepartmentId === null) {
+      return params.entries;
+    }
+    return params.entries.filter(
+      (entry) => params.memberDeptByUserId.get(entry.user_id) === params.actorDepartmentId,
+    );
+  }
+  return [];
 }

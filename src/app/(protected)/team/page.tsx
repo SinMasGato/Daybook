@@ -101,7 +101,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       listOrgDepartments(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
       listOrgEmployees(supabase, selectedOrg.id).catch(() => ({ ok: false as const, error: '' })),
       canViewAudit
-        ? listOrgAuditLogs(supabase, selectedOrg.id, 30)
+        ? listOrgAuditLogs(supabase, selectedOrg.id, 100)
         : Promise.resolve({ ok: true as const, data: [] as AuditLogRow[] }),
     ]);
 

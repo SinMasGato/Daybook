@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Copy, Loader2, UserPlus, X } from 'lucide-react';
+import { Check, Copy, Loader2, MessageCircle, UserPlus, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { createOrganizationInvitation } from '@/lib/services/hrService';
+import { buildWhatsAppInviteUrl, createOrganizationInvitation } from '@/lib/services/hrService';
 import type { DepartmentRow } from '@/lib/services/organizationService';
 import type { OrganizationRole } from '@/types/database';
 
@@ -102,7 +102,9 @@ export function InviteQuickSheet({
 
   async function handleCopy() {
     if (!createdCode) return;
-    const text = `Únete a ${organizationName} en Daybook con el código: ${createdCode}`;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const link = origin ? `\n${origin}/team` : '';
+    const text = `Únete a ${organizationName} en Daybook con el código: ${createdCode}${link}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -159,7 +161,7 @@ export function InviteQuickSheet({
                   Compártelo con {invitedName || 'la persona invitada'} para su alta directa.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={handleCopy}
@@ -170,16 +172,31 @@ export function InviteQuickSheet({
                   ) : (
                     <Copy className="h-4 w-4" />
                   )}
-                  {copied ? 'Copiado' : 'Copiar'}
+                  {copied ? 'Copiado' : 'Copiar enlace y código'}
                 </button>
-                <button
-                  type="button"
-                  onClick={resetAndClose}
-                  className="min-h-11 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                <a
+                  href={buildWhatsAppInviteUrl({
+                    organizationName,
+                    invitedName: invitedName.trim() || 'compañero',
+                    code: createdCode,
+                    appUrl:
+                      typeof window !== 'undefined' ? `${window.location.origin}/team` : undefined,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
                 >
-                  Cerrar
-                </button>
+                  <MessageCircle className="h-4 w-4" />
+                  Enviar por WhatsApp
+                </a>
               </div>
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                Cerrar
+              </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-3.5">

@@ -9,7 +9,6 @@ import {
   Check,
   ChevronDown,
   Clock,
-  Copy,
   Download,
   FileText,
   History,
@@ -30,8 +29,8 @@ import {
   createDepartment,
   deleteDepartment,
   ensureDefaultDepartments,
-  revokeOrgInvite,
   updateDepartment,
+  updateEmployee,
   type DepartmentRow,
   type EmployeeRow,
   type OrganizationInviteRow,
@@ -39,21 +38,25 @@ import {
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
 import {
+  canManagerAccessDepartment,
   computeMemberOvertimeBalances,
+  filterApprovalsForActor,
   filterRosterMembers,
   getRolePermissions,
-  revokeOrganizationInvitation,
+  updateMemberHr,
   updateOrganizationPolicies,
   type AuditLogRow,
   type MemberWithProfile,
   type OrganizationInvitationRow,
 } from '@/lib/services/hrService';
-import { buildOvertimeCsv, reviewOvertimeEntry } from '@/lib/services/overtimeService';
-import { formatMinutesToHoursMinutes, formatShortDateEs } from '@/lib/time';
+import { buildOvertimeCsv } from '@/lib/services/overtimeService';
+import { formatMinutesToHoursMinutes } from '@/lib/time';
 import type { OrganizationRole } from '@/types/database';
 import { CenterSelectorSheet } from '@/components/team/CenterSelectorSheet';
 import { MemberDetailSheet } from '@/components/team/MemberDetailSheet';
 import { InviteQuickSheet } from '@/components/team/InviteQuickSheet';
+import { ApprovalsTab } from '@/components/team/ApprovalsTab';
+import { AccessAuditTab } from '@/components/team/AccessAuditTab';
 
 interface TeamManagerViewProps {
   userId: string;
@@ -87,15 +90,6 @@ const ROLE_BADGE_CLASSES: Record<OrganizationRole, string> = {
   advisor: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
 };
 
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  invitation_created: 'Invitación creada',
-  invitation_revoked: 'Invitación revocada',
-  invitation_redeemed: 'Alta por invitación',
-  member_updated: 'Ficha actualizada',
-  member_deactivated: 'Baja de miembro',
-  organization_policies_updated: 'Políticas actualizadas',
-};
-
 function getInitials(name: string): string {
   const parts = name
     .trim()
@@ -117,6 +111,7 @@ export function TeamManagerView({
   invites = [],
   invitations = [],
   departments = [],
+  employees = [],
   auditLogs = [],
   mfaStatusByUserId = {},
 }: TeamManagerViewProps) {
@@ -139,16 +134,16 @@ export function TeamManagerView({
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [showInactive, setShowInactive] = useState(false);
 
-  // Aprobaciones y exportaciones
-  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  // Exportaciones
   const [exportingPdf, setExportingPdf] = useState(false);
-  const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
 
   // Departamentos
   const [newDeptName, setNewDeptName] = useState('');
   const [newDeptColor, setNewDeptColor] = useState('#1E3A8A');
   const [newDeptManagerId, setNewDeptManagerId] = useState('');
   const [busyDept, setBusyDept] = useState(false);
+  const [assigningDeptId, setAssigningDeptId] = useState<string | null>(null);
+  const [busyAssignKey, setBusyAssignKey] = useState<string | null>(null);
   const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
   const [editingDeptName, setEditingDeptName] = useState('');
   const [editingDeptColor, setEditingDeptColor] = useState('#1E3A8A');
@@ -220,13 +215,33 @@ export function TeamManagerView({
     [members, selectedMemberId],
   );
 
-  const pendingEntries = useMemo(
-    () => overtimeEntries.filter((e) => e.status === 'pending'),
-    [overtimeEntries],
+  const memberDeptByUserId = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const m of members) {
+      map.set(m.user_id, m.department_id ?? null);
+    }
+    return map;
+  }, [members]);
+
+  const unassignedActiveCount = useMemo(
+    () => activeMembers.filter((m) => !m.department_id).length,
+    [activeMembers],
   );
-  const reviewedEntries = useMemo(
-    () => overtimeEntries.filter((e) => e.status !== 'pending'),
-    [overtimeEntries],
+
+  const unlinkedEmployees = useMemo(
+    () => employees.filter((e) => e.is_active && !e.user_id),
+    [employees],
+  );
+
+  const scopedPendingEntries = useMemo(
+    () =>
+      filterApprovalsForActor({
+        entries: overtimeEntries.filter((e) => e.status === 'pending'),
+        memberDeptByUserId,
+        actorRole,
+        actorDepartmentId: currentMembership?.department_id ?? null,
+      }),
+    [overtimeEntries, memberDeptByUserId, actorRole, currentMembership?.department_id],
   );
 
   const availableTabs: Array<{ id: TeamTab; label: string; badge?: number }> = isAdvisor
@@ -236,7 +251,7 @@ export function TeamManagerView({
       ]
     : [
         { id: 'roster', label: 'Plantilla' },
-        { id: 'approvals', label: 'Aprobaciones', badge: pendingEntries.length || undefined },
+        { id: 'approvals', label: 'Aprobaciones', badge: scopedPendingEntries.length || undefined },
         { id: 'structure', label: 'Estructura' },
         { id: 'access', label: 'Accesos' },
       ];
@@ -244,28 +259,6 @@ export function TeamManagerView({
   const effectiveTab: TeamTab = availableTabs.some((t) => t.id === activeTab)
     ? activeTab
     : 'roster';
-
-  async function handleReview(entryId: string, status: 'approved' | 'rejected') {
-    setError(null);
-    setNotice(null);
-    setReviewingId(entryId);
-
-    try {
-      const supabase = createClient();
-      const result = await reviewOvertimeEntry(supabase, entryId, status, userId);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-
-      setNotice(status === 'approved' ? 'Solicitud aprobada.' : 'Solicitud rechazada.');
-      router.refresh();
-    } catch {
-      setError('Error de conexión al revisar la solicitud.');
-    } finally {
-      setReviewingId(null);
-    }
-  }
 
   function handleExportCsv() {
     if (overtimeEntries.length === 0) return;
@@ -298,42 +291,61 @@ export function TeamManagerView({
     }
   }
 
-  async function handleCopyCode(id: string, code: string) {
-    const text = `Únete a ${selectedOrg?.name ?? 'nuestro centro'} en Daybook con el código: ${code}`;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedInviteId(id);
-      setTimeout(() => setCopiedInviteId(null), 2000);
-    } catch {
-      setNotice(`Código: ${code}`);
-    }
-  }
-
-  async function handleRevokeNewInvitation(invitationId: string) {
+  async function handleToggleMemberDept(member: MemberWithProfile, deptId: string) {
     if (!selectedOrg) return;
     setError(null);
     setNotice(null);
-    const supabase = createClient();
-    const res = await revokeOrganizationInvitation(supabase, invitationId, selectedOrg.id, userId);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    const key = `m-${member.id}-${deptId}`;
+    setBusyAssignKey(key);
+    try {
+      const supabase = createClient();
+      const nextDeptId = member.department_id === deptId ? null : deptId;
+      const res = await updateMemberHr(supabase, {
+        membershipId: member.id,
+        organizationId: selectedOrg.id,
+        actorId: userId,
+        userId: member.user_id,
+        department_id: nextDeptId,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setNotice(
+        nextDeptId
+          ? `${member.full_name} asignado al departamento.`
+          : `${member.full_name} desvinculado del departamento.`,
+      );
+      router.refresh();
+    } finally {
+      setBusyAssignKey(null);
     }
-    setNotice('Invitación revocada.');
-    router.refresh();
   }
 
-  async function handleRevokeLegacyInvite(inviteId: string) {
+  async function handleToggleEmployeeDept(emp: EmployeeRow, deptId: string) {
     setError(null);
     setNotice(null);
-    const supabase = createClient();
-    const res = await revokeOrgInvite(supabase, inviteId);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    const key = `e-${emp.id}-${deptId}`;
+    setBusyAssignKey(key);
+    try {
+      const supabase = createClient();
+      const nextDeptId = emp.department_id === deptId ? null : deptId;
+      const res = await updateEmployee(supabase, emp.id, {
+        departmentId: nextDeptId,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setNotice(
+        nextDeptId
+          ? `${emp.full_name} asignado al departamento.`
+          : `${emp.full_name} desvinculado del departamento.`,
+      );
+      router.refresh();
+    } finally {
+      setBusyAssignKey(null);
     }
-    setNotice('Invitación revocada.');
-    router.refresh();
   }
 
   async function handleCreateDefaultDepartments() {
@@ -615,14 +627,14 @@ export function TeamManagerView({
 
             <div
               className={`rounded-xl border p-3.5 shadow-xs sm:p-4 ${
-                pendingEntries.length > 0
+                scopedPendingEntries.length > 0
                   ? 'border-amber-200 bg-amber-50/60'
                   : 'border-[#E2E8F0] bg-white'
               }`}
             >
               <div
                 className={`flex items-center gap-1.5 text-xs font-medium ${
-                  pendingEntries.length > 0 ? 'text-amber-800' : 'text-[#64748B]'
+                  scopedPendingEntries.length > 0 ? 'text-amber-800' : 'text-[#64748B]'
                 }`}
               >
                 <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -630,10 +642,10 @@ export function TeamManagerView({
               </div>
               <p
                 className={`mt-1 text-xl font-bold tabular-nums sm:text-2xl ${
-                  pendingEntries.length > 0 ? 'text-amber-700' : 'text-[#0F172A]'
+                  scopedPendingEntries.length > 0 ? 'text-amber-700' : 'text-[#0F172A]'
                 }`}
               >
-                {pendingEntries.length}
+                {scopedPendingEntries.length}
               </p>
             </div>
 
@@ -708,15 +720,33 @@ export function TeamManagerView({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 select-none">
-                    <input
-                      type="checkbox"
-                      checked={showInactive}
-                      onChange={(e) => setShowInactive(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
-                    />
-                    Mostrar bajas históricas
-                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 select-none">
+                      <input
+                        type="checkbox"
+                        checked={showInactive}
+                        onChange={(e) => setShowInactive(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                      />
+                      Mostrar bajas históricas
+                    </label>
+
+                    {unassignedActiveCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDepartmentFilter((prev) => (prev === 'none' ? 'all' : 'none'))
+                        }
+                        className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition ${
+                          departmentFilter === 'none'
+                            ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                            : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        }`}
+                      >
+                        Sin departamento ({unassignedActiveCount})
+                      </button>
+                    ) : null}
+                  </div>
 
                   {isAdvisor && overtimeEntries.length > 0 ? (
                     <div className="flex items-center gap-2">
@@ -862,157 +892,24 @@ export function TeamManagerView({
 
           {/* PESTAÑA: APROBACIONES */}
           {effectiveTab === 'approvals' ? (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
-                  Solicitudes pendientes ({pendingEntries.length})
-                </h2>
-                {overtimeEntries.length > 0 ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleExportCsv}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-[#F8FAFC]"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      CSV
-                    </button>
-                    <button
-                      type="button"
-                      disabled={exportingPdf}
-                      onClick={handleExportPdf}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-[#F8FAFC] disabled:opacity-50"
-                    >
-                      {exportingPdf ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <FileText className="h-3.5 w-3.5" />
-                      )}
-                      PDF
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-
-              {pendingEntries.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-white px-4 py-8 text-center text-sm text-[#64748B]">
-                  No hay solicitudes pendientes de revisión.
-                </div>
-              ) : (
-                <ul className="space-y-2.5">
-                  {pendingEntries.map((entry) => {
-                    const isEarned = entry.entry_type === 'earned';
-                    const isBusy = reviewingId === entry.id;
-                    const memberName = memberNameByUserId.get(entry.user_id) ?? 'Empleado';
-                    return (
-                      <li
-                        key={entry.id}
-                        className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
-                                  isEarned
-                                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
-                                    : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70'
-                                }`}
-                              >
-                                {isEarned ? '+' : '-'}
-                                {formatMinutesToHoursMinutes(entry.minutes)}
-                              </span>
-                              <span className="truncate text-sm font-semibold text-[#0F172A]">
-                                {memberName}
-                              </span>
-                            </div>
-                            <p className="text-xs tabular-nums text-[#64748B]">
-                              {formatShortDateEs(entry.entry_date)}
-                            </p>
-                            {entry.notes ? (
-                              <p className="text-sm text-slate-700">{entry.notes}</p>
-                            ) : null}
-                          </div>
-                          <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                            Pendiente
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleReview(entry.id, 'approved')}
-                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-50"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Check className="h-4 w-4" />
-                            )}
-                            Aprobar
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleReview(entry.id, 'rejected')}
-                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
-                          >
-                            <X className="h-4 w-4" />
-                            Rechazar
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {reviewedEntries.length > 0 ? (
-                <div className="space-y-2 pt-1">
-                  <h3 className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
-                    Historial reciente
-                  </h3>
-                  <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
-                    {reviewedEntries.slice(0, 20).map((entry) => {
-                      const isEarned = entry.entry_type === 'earned';
-                      const memberName = memberNameByUserId.get(entry.user_id) ?? 'Empleado';
-                      return (
-                        <li
-                          key={entry.id}
-                          className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                        >
-                          <div className="min-w-0">
-                            <span className="font-semibold tabular-nums text-[#0F172A]">
-                              {isEarned ? '+' : '-'}
-                              {formatMinutesToHoursMinutes(entry.minutes)}
-                            </span>
-                            <span className="ml-2 text-xs font-medium text-slate-700">
-                              {memberName}
-                            </span>
-                            <span className="ml-2 text-xs tabular-nums text-[#64748B]">
-                              {formatShortDateEs(entry.entry_date)}
-                            </span>
-                            {entry.notes ? (
-                              <p className="truncate text-xs text-slate-500">{entry.notes}</p>
-                            ) : null}
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              entry.status === 'rejected'
-                                ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
-                                : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                            }`}
-                          >
-                            {entry.status === 'rejected' ? 'Rechazada' : 'Aprobada'}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
+            <ApprovalsTab
+              organizationId={selectedOrg.id}
+              organizationName={selectedOrg.name}
+              actorId={userId}
+              actorRole={actorRole}
+              actorDepartmentId={currentMembership?.department_id ?? null}
+              overtimeEntries={overtimeEntries}
+              members={members}
+              departments={departments}
+              onNotice={(msg) => {
+                setError(null);
+                setNotice(msg);
+              }}
+              onError={(msg) => {
+                setNotice(null);
+                setError(msg);
+              }}
+            />
           ) : null}
 
           {/* PESTAÑA: ESTRUCTURA */}
@@ -1148,49 +1045,189 @@ export function TeamManagerView({
                               </div>
                             </form>
                           ) : (
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className="h-3 w-3 shrink-0 rounded-full"
-                                  style={{ backgroundColor: dept.color }}
-                                />
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold text-[#0F172A]">
-                                    {dept.name}
-                                  </p>
-                                  <p className="truncate text-xs text-[#64748B]">
-                                    Responsable: {managerName}
-                                  </p>
-                                </div>
-                              </div>
+                            (() => {
+                              const assignedMembers = activeMembers.filter(
+                                (m) => m.department_id === dept.id,
+                              );
+                              const assignedUnlinked = unlinkedEmployees.filter(
+                                (e) => e.department_id === dept.id,
+                              );
+                              const totalAssigned = assignedMembers.length + assignedUnlinked.length;
+                              const assignedNames = [
+                                ...assignedMembers.map((m) => m.full_name),
+                                ...assignedUnlinked.map((e) => e.full_name),
+                              ];
+                              const canAssignDept = canManagerAccessDepartment(
+                                currentMembership?.department_id ?? null,
+                                dept.id,
+                                actorRole,
+                              );
+                              const isAssignOpen = assigningDeptId === dept.id;
 
-                              {isOwner ? (
-                                <div className="flex shrink-0 items-center gap-1">
-                                  <button
-                                    type="button"
-                                    aria-label={`Editar ${dept.name}`}
-                                    onClick={() => {
-                                      setEditingDeptId(dept.id);
-                                      setEditingDeptName(dept.name);
-                                      setEditingDeptColor(dept.color);
-                                      setEditingDeptManagerId(dept.manager_id ?? '');
-                                    }}
-                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-slate-600 hover:bg-[#F8FAFC]"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={busyDept}
-                                    aria-label={`Eliminar ${dept.name}`}
-                                    onClick={() => handleDeleteDepartment(dept)}
-                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
+                              return (
+                                <div className="space-y-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                      <span
+                                        className="h-3 w-3 shrink-0 rounded-full"
+                                        style={{ backgroundColor: dept.color }}
+                                      />
+                                      <div className="min-w-0">
+                                        <p className="truncate text-sm font-semibold text-[#0F172A]">
+                                          {dept.name}
+                                        </p>
+                                        <p className="truncate text-xs text-[#64748B]">
+                                          Responsable: {managerName}
+                                        </p>
+                                        <p className="truncate text-xs text-slate-600">
+                                          Equipo asignado ({totalAssigned})
+                                          {assignedNames.length > 0
+                                            ? `: ${assignedNames.join(', ')}`
+                                            : ': sin personal aún'}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                      {canAssignDept ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setAssigningDeptId((prev) =>
+                                              prev === dept.id ? null : dept.id,
+                                            )
+                                          }
+                                          className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition ${
+                                            isAssignOpen
+                                              ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100'
+                                          }`}
+                                        >
+                                          <Users className="h-3.5 w-3.5" />
+                                          Asignar personal
+                                        </button>
+                                      ) : null}
+
+                                      {isOwner ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            aria-label={`Editar ${dept.name}`}
+                                            onClick={() => {
+                                              setEditingDeptId(dept.id);
+                                              setEditingDeptName(dept.name);
+                                              setEditingDeptColor(dept.color);
+                                              setEditingDeptManagerId(dept.manager_id ?? '');
+                                            }}
+                                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-slate-600 hover:bg-[#F8FAFC]"
+                                          >
+                                            <Pencil className="h-3.5 w-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={busyDept}
+                                            aria-label={`Eliminar ${dept.name}`}
+                                            onClick={() => handleDeleteDepartment(dept)}
+                                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                          >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                          </button>
+                                        </>
+                                      ) : null}
+                                    </div>
+                                  </div>
+
+                                  {isAssignOpen ? (
+                                    <div className="space-y-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                                      <p className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+                                        Pulsa para asignar o desvincular de {dept.name}
+                                      </p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {activeMembers.map((m) => {
+                                          const isHere = m.department_id === dept.id;
+                                          const otherDeptName =
+                                            !isHere && m.department_id
+                                              ? departmentNameById.get(m.department_id)?.name
+                                              : null;
+                                          const isBusy = busyAssignKey === `m-${m.id}-${dept.id}`;
+                                          return (
+                                            <button
+                                              key={m.id}
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() => handleToggleMemberDept(m, dept.id)}
+                                              className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition disabled:opacity-50 ${
+                                                isHere
+                                                  ? 'border-[#1E3A8A]/30 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100'
+                                                  : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#1E3A8A]/40'
+                                              }`}
+                                            >
+                                              {isBusy ? (
+                                                <Loader2 className="h-3 w-3 animate-spin" />
+                                              ) : isHere ? (
+                                                <Check className="h-3 w-3" />
+                                              ) : (
+                                                <Plus className="h-3 w-3 text-[#64748B]" />
+                                              )}
+                                              <span>
+                                                {isHere ? `En ${dept.name}: ` : ''}
+                                                {m.full_name}
+                                              </span>
+                                              {otherDeptName ? (
+                                                <span className="text-[10px] font-normal text-[#64748B]">
+                                                  ({otherDeptName})
+                                                </span>
+                                              ) : null}
+                                            </button>
+                                          );
+                                        })}
+
+                                        {unlinkedEmployees.map((emp) => {
+                                          const isHere = emp.department_id === dept.id;
+                                          const otherDeptName =
+                                            !isHere && emp.department_id
+                                              ? departmentNameById.get(emp.department_id)?.name
+                                              : null;
+                                          const isBusy = busyAssignKey === `e-${emp.id}-${dept.id}`;
+                                          return (
+                                            <button
+                                              key={emp.id}
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() => handleToggleEmployeeDept(emp, dept.id)}
+                                              className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed px-3 text-xs font-semibold transition disabled:opacity-50 ${
+                                                isHere
+                                                  ? 'border-[#1E3A8A]/40 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100'
+                                                  : 'border-slate-300 bg-white text-slate-700 hover:border-[#1E3A8A]/40'
+                                              }`}
+                                            >
+                                              {isBusy ? (
+                                                <Loader2 className="h-3 w-3 animate-spin" />
+                                              ) : isHere ? (
+                                                <Check className="h-3 w-3" />
+                                              ) : (
+                                                <Plus className="h-3 w-3 text-[#64748B]" />
+                                              )}
+                                              <span>
+                                                {emp.full_name}
+                                                <span className="ml-1 text-[10px] font-normal text-[#64748B]">
+                                                  (ficha)
+                                                </span>
+                                              </span>
+                                              {otherDeptName ? (
+                                                <span className="text-[10px] font-normal text-[#64748B]">
+                                                  ({otherDeptName})
+                                                </span>
+                                              ) : null}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  ) : null}
                                 </div>
-                              ) : null}
-                            </div>
+                              );
+                            })()
                           )}
                         </li>
                       );
@@ -1308,157 +1345,29 @@ export function TeamManagerView({
 
           {/* PESTAÑA: ACCESOS */}
           {effectiveTab === 'access' ? (
-            <div className="space-y-4">
-              {/* Invitaciones pendientes */}
-              <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-                    <UserPlus className="h-4 w-4 text-[#1E3A8A]" />
-                    <span>Invitaciones pendientes ({invitations.length + invites.length})</span>
-                  </div>
-                  {permissions.canInviteRoles ? (
-                    <button
-                      type="button"
-                      onClick={() => setInviteSheetOpen(true)}
-                      className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white hover:bg-[#1E3A8A]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Nueva
-                    </button>
-                  ) : null}
-                </div>
-
-                {invitations.length === 0 && invites.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-5 text-center text-sm text-[#64748B]">
-                    No hay invitaciones pendientes en este momento.
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
-                    {invitations.map((inv) => (
-                      <li
-                        key={inv.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 text-sm"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-[#0F172A]">
-                            {inv.invited_name}{' '}
-                            <span className="font-mono text-xs text-[#1E3A8A]">{inv.code}</span>
-                          </p>
-                          <p className="text-xs text-[#64748B]">
-                            {ROLE_LABELS[inv.role]}
-                            {inv.invited_email ? ` · ${inv.invited_email}` : ''} · Caduca:{' '}
-                            <span className="tabular-nums">
-                              {formatShortDateEs(inv.expires_at.slice(0, 10))}
-                            </span>
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyCode(inv.id, inv.code)}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-[#F8FAFC]"
-                          >
-                            {copiedInviteId === inv.id ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-700" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            {copiedInviteId === inv.id ? 'Copiado' : 'Copiar'}
-                          </button>
-                          {!isAdvisor ? (
-                            <button
-                              type="button"
-                              aria-label="Revocar invitación"
-                              onClick={() => handleRevokeNewInvitation(inv.id)}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          ) : null}
-                        </div>
-                      </li>
-                    ))}
-                    {invites.map((invite) => (
-                      <li
-                        key={invite.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 text-sm"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-mono font-semibold text-[#0F172A]">
-                            {invite.invite_code}
-                          </p>
-                          <p className="text-xs text-[#64748B]">
-                            {ROLE_LABELS[invite.role]}
-                            {invite.invited_email ? ` · ${invite.invited_email}` : ''}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyCode(invite.id, invite.invite_code)}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-[#F8FAFC]"
-                          >
-                            {copiedInviteId === invite.id ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-700" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            {copiedInviteId === invite.id ? 'Copiado' : 'Copiar'}
-                          </button>
-                          {!isAdvisor ? (
-                            <button
-                              type="button"
-                              aria-label="Revocar invitación"
-                              onClick={() => handleRevokeLegacyInvite(invite.id)}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          ) : null}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* Auditoría inmutable (owner y advisor) */}
-              {permissions.canViewAuditLogs ? (
-                <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-                    <History className="h-4 w-4 text-[#1E3A8A]" />
-                    <span>Registro de auditoría ({auditLogs.length})</span>
-                  </div>
-
-                  {auditLogs.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-5 text-center text-sm text-[#64748B]">
-                      Sin eventos de auditoría recientes.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
-                      {auditLogs.map((log) => (
-                        <li
-                          key={log.id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#0F172A]">
-                              {AUDIT_ACTION_LABELS[log.action] ?? log.action}
-                            </p>
-                            <p className="text-[#64748B]">
-                              Por {memberNameByUserId.get(log.actor_id) ?? 'Usuario'}
-                            </p>
-                          </div>
-                          <span className="shrink-0 tabular-nums text-[#64748B]">
-                            {formatShortDateEs(log.created_at.slice(0, 10))}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ) : null}
-            </div>
+            <AccessAuditTab
+              organizationId={selectedOrg.id}
+              organizationName={selectedOrg.name}
+              actorId={userId}
+              isAdvisor={isAdvisor}
+              canInviteRoles={permissions.canInviteRoles}
+              requireManager2faPolicy={selectedOrg.require_manager_2fa ?? true}
+              invitations={invitations}
+              legacyInvites={invites}
+              members={members}
+              mfaStatusByUserId={mfaStatusByUserId}
+              auditLogs={auditLogs}
+              canViewAuditLogs={permissions.canViewAuditLogs}
+              onOpenInviteSheet={() => setInviteSheetOpen(true)}
+              onNotice={(msg) => {
+                setError(null);
+                setNotice(msg);
+              }}
+              onError={(msg) => {
+                setNotice(null);
+                setError(msg);
+              }}
+            />
           ) : null}
         </>
       ) : null}

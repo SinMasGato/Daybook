@@ -2,11 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 import {
+  buildWhatsAppInviteUrl,
   canManagerAccessDepartment,
+  classifyApprovalRequest,
   computeMemberOvertimeBalances,
   createOrganizationInvitation,
   deactivateOrganizationMember,
+  filterApprovalsForActor,
   filterRosterMembers,
+  formatRemainingExpiryEs,
+  getInvitationStatus,
   getRolePermissions,
   redeemOrganizationInvitation,
   updateMemberHr,
@@ -475,5 +480,120 @@ describe('flujos de hrService con mocks de Supabase', () => {
         target_id: MEMBERSHIP_ID,
       }),
     );
+  });
+
+  it('getInvitationStatus y formatRemainingExpiryEs clasifican correctamente cada estado', () => {
+    const now = Date.parse('2026-12-20T12:00:00.000Z');
+    const in47h = new Date(now + 47 * 3600_000).toISOString();
+    const in35m = new Date(now + 35 * 60_000).toISOString();
+    const past = new Date(now - 60_000).toISOString();
+
+    expect(getInvitationStatus({ used_at: null, revoked_at: null, expires_at: in47h }, now)).toBe(
+      'pending',
+    );
+    expect(
+      getInvitationStatus({ used_at: '2026-12-20T10:00:00Z', revoked_at: null, expires_at: in47h }, now),
+    ).toBe('used');
+    expect(
+      getInvitationStatus({ used_at: null, revoked_at: '2026-12-20T10:00:00Z', expires_at: in47h }, now),
+    ).toBe('revoked');
+    expect(getInvitationStatus({ used_at: null, revoked_at: null, expires_at: past }, now)).toBe(
+      'expired',
+    );
+
+    expect(formatRemainingExpiryEs(in47h, now)).toBe('Caduca en 47h');
+    expect(formatRemainingExpiryEs(in35m, now)).toBe('Caduca en 35m');
+    expect(formatRemainingExpiryEs(past, now)).toBe('Caducada');
+  });
+
+  it('buildWhatsAppInviteUrl codifica el nombre del local, invitado y código DBK', () => {
+    const url = buildWhatsAppInviteUrl({
+      organizationName: 'Bistró Central',
+      invitedName: 'Ana Pérez',
+      code: 'DBK-XYZ789',
+      appUrl: 'https://daybook.app/team',
+    });
+
+    expect(url.startsWith('https://wa.me/?text=')).toBe(true);
+    const decoded = decodeURIComponent(url.replace('https://wa.me/?text=', ''));
+    expect(decoded).toContain('Bistró Central');
+    expect(decoded).toContain('Ana Pérez');
+    expect(decoded).toContain('DBK-XYZ789');
+    expect(decoded).toContain('https://daybook.app/team');
+  });
+
+  it('classifyApprovalRequest y filterApprovalsForActor separan tipos y aíslan por departamento', () => {
+    expect(classifyApprovalRequest({ entry_type: 'earned', notes: 'Cierre de caja' })).toBe(
+      'overtime',
+    );
+    expect(classifyApprovalRequest({ entry_type: 'used', notes: 'Día personal' })).toBe('time_off');
+    expect(
+      classifyApprovalRequest({ entry_type: 'earned', notes: 'Solicitud cambio de turno domingo' }),
+    ).toBe('shift_change');
+
+    const entries = [
+      {
+        id: 'e1',
+        user_id: 'u-cocina',
+        event_id: null,
+        entry_date: '2026-12-20',
+        entry_type: 'earned' as const,
+        minutes: 60,
+        notes: 'Extra',
+        created_at: '2026-12-20T10:00:00Z',
+        status: 'pending' as const,
+      },
+      {
+        id: 'e2',
+        user_id: 'u-sala',
+        event_id: null,
+        entry_date: '2026-12-20',
+        entry_type: 'used' as const,
+        minutes: 120,
+        notes: 'Libre',
+        created_at: '2026-12-20T10:00:00Z',
+        status: 'pending' as const,
+      },
+    ];
+    const deptMap = new Map<string, string | null>([
+      ['u-cocina', DEPT_COCINA_ID],
+      ['u-sala', DEPT_SALA_ID],
+    ]);
+
+    expect(
+      filterApprovalsForActor({
+        entries,
+        memberDeptByUserId: deptMap,
+        actorRole: 'owner',
+        actorDepartmentId: null,
+      }).map((e) => e.id),
+    ).toEqual(['e1', 'e2']);
+
+    expect(
+      filterApprovalsForActor({
+        entries,
+        memberDeptByUserId: deptMap,
+        actorRole: 'manager',
+        actorDepartmentId: DEPT_COCINA_ID,
+      }).map((e) => e.id),
+    ).toEqual(['e1']);
+
+    expect(
+      filterApprovalsForActor({
+        entries,
+        memberDeptByUserId: deptMap,
+        actorRole: 'advisor',
+        actorDepartmentId: null,
+      }),
+    ).toEqual([]);
+
+    expect(
+      filterApprovalsForActor({
+        entries,
+        memberDeptByUserId: deptMap,
+        actorRole: 'employee',
+        actorDepartmentId: DEPT_COCINA_ID,
+      }),
+    ).toEqual([]);
   });
 });
