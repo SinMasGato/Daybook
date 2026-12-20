@@ -15,16 +15,16 @@ export default async function CalendarPage() {
   }
 
   const [settingsResult, calendarsResult, eventsResult] = await Promise.all([
-    supabase.from('user_settings').select('timezone').eq('user_id', user.id).maybeSingle(),
+    supabase.from('user_settings').select('*').eq('user_id', user.id).maybeSingle(),
+    // Sin filtro por user_id: RLS devuelve los calendarios propios y los de la organización.
+    // select('*') evita errores si la migración 005 (deleted_at) aún no se ejecutó.
     supabase
       .from('calendars')
-      .select('id, user_id, name, category, color, is_visible, deleted_at, created_at')
-      .eq('user_id', user.id)
+      .select('*')
       .order('created_at', { ascending: true }),
     supabase
       .from('events')
-      .select('id, user_id, calendar_id, title, notes, start_time, end_time, created_at')
-      .eq('user_id', user.id)
+      .select('*')
       .order('start_time', { ascending: true }),
   ]);
 
@@ -32,7 +32,8 @@ export default async function CalendarPage() {
   const allCalendars = calendarsResult.data ?? [];
   const calendars = allCalendars.filter((c) => !c.deleted_at);
   const trashedCalendars = allCalendars.filter((c) => Boolean(c.deleted_at));
-  const events = eventsResult.data ?? [];
+  const trashedIds = new Set(trashedCalendars.map((c) => c.id));
+  const events = (eventsResult.data ?? []).filter((ev) => !trashedIds.has(ev.calendar_id));
 
   return (
     <CalendarView

@@ -23,15 +23,16 @@ export default async function ProtectedLayout({
   }
 
   const [{ data: settings }, { data: calendars }, orgsResult] = await Promise.all([
+    // select('*') evita fallos si alguna columna opcional de migraciones recientes aún no existe.
     supabase
       .from('user_settings')
-      .select('timezone, show_medications')
+      .select('*')
       .eq('user_id', user.id)
       .maybeSingle(),
+    // Sin filtro por user_id: RLS ya filtra los calendarios propios y los compartidos de empresa.
     supabase
       .from('calendars')
       .select('*')
-      .eq('user_id', user.id)
       .order('created_at', { ascending: true }),
     listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
   ]);

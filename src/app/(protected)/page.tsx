@@ -51,14 +51,12 @@ export default async function TodayPage() {
   const windowEnd = new Date(Date.UTC(y, m - 1, d + 2, 0, 0, 0)).toISOString();
 
   const [calendarsResult, eventsResult, overtimeResult] = await Promise.all([
-    supabase
-      .from('calendars')
-      .select('id, name, color, category')
-      .eq('user_id', user.id),
+    // Sin filtro por user_id: RLS devuelve calendarios y eventos propios y de la organización.
+    // select('*') evita errores si la columna deleted_at (migración 005) aún no existe.
+    supabase.from('calendars').select('*'),
     supabase
       .from('events')
       .select('id, calendar_id, title, start_time, end_time')
-      .eq('user_id', user.id)
       .gte('start_time', windowStart)
       .lt('start_time', windowEnd)
       .order('start_time', { ascending: true }),
@@ -70,11 +68,14 @@ export default async function TodayPage() {
 
   const calendarMap = new Map<string, { name: string; color: string; category: string }>();
   for (const cal of calendarsResult.data ?? []) {
+    if (cal.deleted_at) continue;
     calendarMap.set(cal.id, { name: cal.name, color: cal.color, category: cal.category });
   }
 
   const todayEvents = (eventsResult.data ?? []).filter(
-    (ev) => getLocalDateParts(new Date(ev.start_time), timeZone).dateStr === todayStr,
+    (ev) =>
+      calendarMap.has(ev.calendar_id) &&
+      getLocalDateParts(new Date(ev.start_time), timeZone).dateStr === todayStr,
   );
 
   const plannedMinutesToday = todayEvents.reduce((total, ev) => {
