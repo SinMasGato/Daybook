@@ -9,7 +9,7 @@ import { exportOvertimePdf } from '@/lib/export/pdfReport';
 import type { Database, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 import { overtimeEntrySchema } from '@/lib/validation/overtime';
-import { buildOvertimeCsv, computeOvertimeSummary } from '@/lib/services/overtimeService';
+import { buildOvertimeCsv, computeOvertimeSummary, type OvertimeSummary } from '@/lib/services/overtimeService';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
 
 type OvertimeRow = Database['public']['Tables']['overtime_entries']['Row'];
@@ -25,17 +25,22 @@ interface OvertimeLedgerProps {
   userId: string;
   timeZone: string;
   entries: OvertimeRow[];
+  initialTotalCount?: number;
+  initialSummary?: OvertimeSummary;
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
   organizations?: OrganizationWithRole[];
 }
 
 const UNDO_TIMEOUT_MS = 6000;
+const OVERTIME_PAGE_SIZE = 30;
 
 export function OvertimeLedger({
   userId,
   timeZone,
   entries,
+  initialTotalCount,
+  initialSummary,
   workEvents,
   openNewOnLoad,
   organizations = [],
@@ -62,7 +67,25 @@ export function OvertimeLedger({
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [extraEntries, setExtraEntries] = useState<OvertimeRow[]>([]);
+  const [prevEntriesRef, setPrevEntriesRef] = useState(entries);
+  const [loadingMore, setLoadingMore] = useState(false);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  if (entries !== prevEntriesRef) {
+    setPrevEntriesRef(entries);
+    setExtraEntries([]);
+  }
+
+  const displayedEntries = useMemo(() => {
+    if (extraEntries.length === 0) return entries;
+    const seen = new Set(entries.map((e) => e.id));
+    const uniqueExtra = extraEntries.filter((e) => !seen.has(e.id));
+    return [...entries, ...uniqueExtra];
+  }, [entries, extraEntries]);
+
+  const totalCount = Math.max(initialTotalCount ?? displayedEntries.length, displayedEntries.length);
+  const remainingCount = Math.max(0, totalCount - displayedEntries.length);
 
   useEffect(() => {
     return () => {
@@ -71,13 +94,13 @@ export function OvertimeLedger({
   }, []);
 
   const totals = useMemo(() => {
-    const summary = computeOvertimeSummary(entries);
+    const summary = initialSummary ?? computeOvertimeSummary(entries);
     return {
       earned: summary.earnedMinutes,
       used: summary.usedMinutes,
       net: summary.netMinutes,
     };
-  }, [entries]);
+  }, [entries, initialSummary]);
 
   const workEventMap = useMemo(() => {
     const map = new Map<string, WorkEventOption>();
@@ -264,13 +287,37 @@ export function OvertimeLedger({
     }
   }
 
-  const allSelected = entries.length > 0 && selectedIds.length === entries.length;
+  async function handleLoadMore() {
+    setLoadingMore(true);
+    try {
+      const supabase = createClient();
+      const fromIdx = displayedEntries.length;
+      const toIdx = fromIdx + OVERTIME_PAGE_SIZE - 1;
+      const { data, error } = await supabase
+        .from('overtime_entries')
+        .select(
+          'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at',
+        )
+        .eq('user_id', userId)
+        .order('entry_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .range(fromIdx, toIdx);
+
+      if (!error && data && data.length > 0) {
+        setExtraEntries((prev) => [...prev, ...(data as OvertimeRow[])]);
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const allSelected = displayedEntries.length > 0 && selectedIds.length === displayedEntries.length;
 
   function toggleSelectAll() {
     if (allSelected) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(entries.map((entry) => entry.id));
+      setSelectedIds(displayedEntries.map((entry) => entry.id));
     }
   }
 
@@ -710,7 +757,7 @@ export function OvertimeLedger({
             </button>
           ) : null}
         </div>
-        {entries.length === 0 ? (
+        {displayedEntries.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
             <Clock className="mb-2 h-8 w-8 text-stone-300" />
             <p className="text-sm font-medium text-[#1C1917]">Sin movimientos todavía</p>
@@ -719,8 +766,9 @@ export function OvertimeLedger({
             </p>
           </div>
         ) : (
-          <ul className="space-y-2">
-            {entries.map((entry) => {
+          <div className="space-y-3">
+            <ul className="space-y-2">
+              {displayedEntries.map((entry) => {
               const isEarned = entry.entry_type === 'earned';
               const linkedEvent = entry.event_id ? workEventMap.get(entry.event_id) : null;
               const isSelected = selectedIds.includes(entry.id);
@@ -799,7 +847,19 @@ export function OvertimeLedger({
                 </li>
               );
             })}
-          </ul>
+            </ul>
+            {remainingCount > 0 ? (
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={handleLoadMore}
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#DFE1E6] bg-white px-4 text-xs font-semibold text-[#0052CC] shadow-xs transition hover:bg-[#F4F5F7] disabled:opacity-60"
+              >
+                {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                Cargar {Math.min(OVERTIME_PAGE_SIZE, remainingCount)} más (quedan {remainingCount})
+              </button>
+            ) : null}
+          </div>
         )}
       </div>
 

@@ -1,10 +1,17 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { CalendarView } from '@/components/CalendarView';
+import { getLocalDateParts } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CalendarPage() {
+interface CalendarPageProps {
+  searchParams: Promise<{ month?: string | string[] }>;
+}
+
+const MONTH_PARAM_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export default async function CalendarPage({ searchParams }: CalendarPageProps) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -14,8 +21,27 @@ export default async function CalendarPage() {
     redirect('/login');
   }
 
-  const [settingsResult, calendarsResult, eventsResult] = await Promise.all([
-    supabase.from('user_settings').select('*').eq('user_id', user.id).maybeSingle(),
+  const settingsResult = await supabase
+    .from('user_settings')
+    .select('*')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
+  const todayMonth = getLocalDateParts(new Date(), timeZone).dateStr.slice(0, 7);
+
+  const params = await searchParams;
+  const rawMonth = Array.isArray(params.month) ? params.month[0] : params.month;
+  const activeMonth = rawMonth && MONTH_PARAM_REGEX.test(rawMonth) ? rawMonth : todayMonth;
+
+  // Ventana acotada de ±45 días alrededor del mes visible para evitar cargar años completos.
+  const [year, mon] = activeMonth.split('-').map(Number);
+  const windowStart = new Date(Date.UTC(year, mon - 1, -44, 0, 0, 0));
+  const windowEnd = new Date(Date.UTC(year, mon, 46, 23, 59, 59));
+  const rangeStartIso = windowStart.toISOString();
+  const rangeEndIso = windowEnd.toISOString();
+
+  const [calendarsResult, eventsResult] = await Promise.all([
     // Sin filtro por user_id: RLS devuelve los calendarios propios y los de la organización.
     // select('*') evita errores si la migración 005 (deleted_at) aún no se ejecutó.
     supabase
@@ -25,10 +51,11 @@ export default async function CalendarPage() {
     supabase
       .from('events')
       .select('*')
+      .gte('end_time', rangeStartIso)
+      .lte('start_time', rangeEndIso)
       .order('start_time', { ascending: true }),
   ]);
 
-  const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
   const allCalendars = calendarsResult.data ?? [];
   const calendars = allCalendars.filter((c) => !c.deleted_at);
   const trashedCalendars = allCalendars.filter((c) => Boolean(c.deleted_at));
@@ -42,6 +69,11 @@ export default async function CalendarPage() {
       calendars={calendars}
       trashedCalendars={trashedCalendars}
       events={events}
+      initialMonth={activeMonth}
+      loadedRange={{
+        start: rangeStartIso.slice(0, 10),
+        end: rangeEndIso.slice(0, 10),
+      }}
     />
   );
 }

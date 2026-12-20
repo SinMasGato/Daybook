@@ -17,6 +17,8 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { PushAutoSync } from '@/components/PushAutoSync';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
+import { SwUpdateBanner } from '@/components/SwUpdateBanner';
+import { TimezoneNotice } from '@/components/TimezoneNotice';
 import type { Database } from '@/types/database';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
 
@@ -57,6 +59,16 @@ export function ProtectedShell({
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      try {
+        for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
+          const key = window.localStorage.key(i);
+          if (key && key.startsWith('daybook_today_snapshot_')) {
+            window.localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Silencioso si localStorage no está disponible.
+      }
       const supabase = createClient();
       await supabase.auth.signOut();
     } finally {
@@ -192,7 +204,11 @@ export function ProtectedShell({
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1">{children}</main>
+        <main className="min-w-0 flex-1">
+          <SwUpdateBanner />
+          <TimezoneNotice savedTimezone={timezone} />
+          {children}
+        </main>
       </div>
 
       {/* Barra inferior táctil en móvil / PWA */}

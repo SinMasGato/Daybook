@@ -16,6 +16,7 @@ import { getDailyFocusMessage } from '@/lib/daily-focus';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import { listUserOrganizations } from '@/lib/services/organizationService';
 import { DashboardPdfButton } from '@/components/DashboardPdfButton';
+import { TodayOfflineBanner } from '@/components/TodayOfflineBanner';
 import {
   formatMinutesToHoursMinutes,
   formatTimeInZone,
@@ -108,6 +109,14 @@ export default async function TodayPage() {
 
   return (
     <section className="space-y-5">
+      <TodayOfflineBanner
+        userId={user.id}
+        dateStr={todayStr}
+        eventsCount={todayEvents.length}
+        plannedMinutesToday={plannedMinutesToday}
+        netMinutes={netMinutes}
+      />
+
       {/* Cabecera de consola estilo Salesforce / Jira */}
       <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">

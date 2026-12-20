@@ -21,6 +21,8 @@ interface CalendarViewProps {
   calendars: CalendarRow[];
   trashedCalendars?: CalendarRow[];
   events: EventRow[];
+  initialMonth?: string;
+  loadedRange?: { start: string; end: string };
 }
 
 function addDays(dateStr: string, days: number): string {
@@ -76,13 +78,17 @@ export function CalendarView({
   calendars,
   trashedCalendars = [],
   events,
+  initialMonth,
+  loadedRange,
 }: CalendarViewProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
+  const defaultAnchor =
+    initialMonth && initialMonth !== todayStr.slice(0, 7) ? `${initialMonth}-01` : todayStr;
 
   const [viewMode, setViewMode] = useState<ViewMode>('month');
-  const [anchorDate, setAnchorDate] = useState(todayStr);
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [anchorDate, setAnchorDate] = useState(defaultAnchor);
+  const [selectedDate, setSelectedDate] = useState(defaultAnchor);
   const [visibleCalendarIds, setVisibleCalendarIds] = useState<Set<string>>(
     () => new Set(calendars.filter((c) => c.is_visible).map((c) => c.id)),
   );
@@ -263,20 +269,32 @@ export function CalendarView({
       );
   }
 
+  function syncWindowIfNeeded(targetDate: string) {
+    if (!loadedRange) return;
+    if (targetDate <= loadedRange.start || targetDate >= loadedRange.end) {
+      router.push(`/calendar?month=${targetDate.slice(0, 7)}`);
+    }
+  }
+
   function shiftRange(direction: -1 | 1) {
     if (viewMode === 'day') {
       const next = addDays(selectedDate, direction);
       setSelectedDate(next);
       setAnchorDate(next);
+      syncWindowIfNeeded(next);
       return;
     }
     if (viewMode === 'week') {
-      setAnchorDate((prev) => addDays(prev, direction * 7));
+      const next = addDays(anchorDate, direction * 7);
+      setAnchorDate(next);
+      syncWindowIfNeeded(next);
       return;
     }
     const [year, month] = anchorDate.split('-').map(Number);
     const dt = new Date(Date.UTC(year, month - 1 + direction, 1));
-    setAnchorDate(dt.toISOString().slice(0, 10));
+    const nextMonthDate = dt.toISOString().slice(0, 10);
+    setAnchorDate(nextMonthDate);
+    syncWindowIfNeeded(nextMonthDate);
   }
 
   function openNewEventModal(defaultDate = selectedDate) {
@@ -461,6 +479,9 @@ export function CalendarView({
             onClick={() => {
               setAnchorDate(todayStr);
               setSelectedDate(todayStr);
+              if (initialMonth && todayStr.slice(0, 7) !== initialMonth) {
+                router.push('/calendar');
+              }
             }}
             className="min-h-11 rounded-xl px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-[0.96]"
           >
