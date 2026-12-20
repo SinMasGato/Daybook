@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { PuppyIcon } from '@/components/icons/FriendlyIcons';
 
@@ -27,6 +28,16 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <p className="mt-5 text-center text-xs text-stone-400">
           El registro público está desactivado. Usa tu cuenta autorizada.
         </p>
+
+        <div className="mt-3 flex items-center justify-center gap-3 text-xs text-stone-400">
+          <Link href="/privacy" className="underline-offset-2 hover:text-[#2D6A4F] hover:underline">
+            Privacidad
+          </Link>
+          <span>·</span>
+          <Link href="/terms" className="underline-offset-2 hover:text-[#2D6A4F] hover:underline">
+            Condiciones
+          </Link>
+        </div>
       </div>
     </main>
   );

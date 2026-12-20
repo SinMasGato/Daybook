@@ -6,7 +6,15 @@ import { sanitizeNextPath } from '@/lib/security/redirect';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-const PUBLIC_PATHS = ['/login', '/api/cron/reminders', '/manifest.webmanifest', '/sw.js', '/favicon.ico'];
+const PUBLIC_PATHS = [
+  '/login',
+  '/privacy',
+  '/terms',
+  '/api/cron/reminders',
+  '/manifest.webmanifest',
+  '/sw.js',
+  '/favicon.ico',
+];
 
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
@@ -24,8 +32,10 @@ export async function middleware(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
-  // Los endpoints de cron y assets públicos no requieren sesión de usuario.
+  // Los endpoints de cron, páginas legales y assets públicos no requieren sesión de usuario.
   if (
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
     pathname === '/api/cron/reminders' ||
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/icons/') ||

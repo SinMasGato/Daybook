@@ -15,6 +15,27 @@ export type NotificationType = 'medication' | 'overtime_check';
 export interface Database {
   public: {
     Tables: {
+      api_rate_limits: {
+        Row: {
+          user_id: string;
+          endpoint: string;
+          window_start: string;
+          request_count: number;
+        };
+        Insert: {
+          user_id: string;
+          endpoint: string;
+          window_start: string;
+          request_count?: number;
+        };
+        Update: {
+          user_id?: string;
+          endpoint?: string;
+          window_start?: string;
+          request_count?: number;
+        };
+        Relationships: [];
+      };
       organizations: {
         Row: {
           id: string;
@@ -373,6 +394,14 @@ export interface Database {
       create_organization: {
         Args: { org_name: string; org_slug: string };
         Returns: Database['public']['Tables']['organizations']['Row'];
+      };
+      check_rate_limit: {
+        Args: {
+          p_endpoint: string;
+          p_max_requests?: number;
+          p_window_seconds?: number;
+        };
+        Returns: boolean;
       };
     };
     Enums: { [_ in never]: never };

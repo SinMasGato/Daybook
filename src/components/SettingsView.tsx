@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bell, BellOff, Check, Download, Loader2, Send, Smartphone } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -485,6 +486,16 @@ export function SettingsView({
           </div>
         </div>
       </section>
+
+      <div className="flex items-center justify-center gap-3 pt-1 text-xs text-[#6B7280]">
+        <Link href="/privacy" className="underline-offset-2 hover:text-[#2D6A4F] hover:underline">
+          Privacidad
+        </Link>
+        <span>·</span>
+        <Link href="/terms" className="underline-offset-2 hover:text-[#2D6A4F] hover:underline">
+          Condiciones
+        </Link>
+      </div>
     </div>
   );
 }
