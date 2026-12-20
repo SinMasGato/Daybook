@@ -79,10 +79,16 @@ describe('invariantes de seguridad en migraciones SQL 005, 006 y 007', () => {
     expect(migration006).toContain('public.check_org_rate_limit');
   });
 
-  it('impone políticas AS RESTRICTIVE para exigir aal2 cuando existe factor MFA verificado en 007', () => {
+  it('impone políticas AS RESTRICTIVE mediante SECURITY DEFINER para exigir aal2 sin error 42501 en 007', () => {
+    expect(migration007).toContain('CREATE OR REPLACE FUNCTION public.check_mfa_aal()');
+    expect(migration007).toContain('SECURITY DEFINER');
+    expect(migration007).toContain('SET search_path = public, auth');
+    expect(migration007).toContain('GRANT EXECUTE ON FUNCTION public.check_mfa_aal() TO authenticated');
     expect(migration007).toContain('AS RESTRICTIVE');
     expect(migration007).toContain('FROM auth.mfa_factors');
     expect(migration007).toContain("array['aal2']");
+    expect(migration007).toContain('USING (public.check_mfa_aal())');
+    expect(migration007).toContain('WITH CHECK (public.check_mfa_aal())');
     expect(migration007).toContain('ON public.overtime_entries');
     expect(migration007).toContain('ON public.events');
     expect(migration007).toContain('ON public.calendars');

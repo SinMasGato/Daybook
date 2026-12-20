@@ -38,6 +38,17 @@ export function normalizeOrgSlug(name: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/**
+ * Detecta si un error de Supabase indica que falta crear la tabla (migración pendiente)
+ * y no un bloqueo de permisos RLS u otro error de ejecución.
+ */
+export function isMissingRelationError(err: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!err) return false;
+  if (err.code === '42P01' || err.code === 'PGRST205') return true;
+  const msg = (err.message ?? '').toLowerCase();
+  return msg.includes('does not exist') || msg.includes('could not find the table');
+}
+
 export async function listUserOrganizations(
   supabase: SupabaseClient<Database>,
 ): Promise<Result<OrganizationWithRole[]>> {
@@ -56,7 +67,13 @@ export async function listUserOrganizations(
     .eq('user_id', user.id);
 
   if (memError) {
-    return { ok: false, error: 'No se pudieron cargar las membresías.' };
+    return {
+      ok: false,
+      error: memError.message
+        ? `No se pudieron cargar las membresías (${memError.code ?? 'RLS'}: ${memError.message}).`
+        : 'No se pudieron cargar las membresías.',
+      code: isMissingRelationError(memError) ? 'MISSING_SCHEMA' : (memError.code ?? 'QUERY_ERROR'),
+    };
   }
 
   if (!memberships || memberships.length === 0) {
@@ -76,7 +93,13 @@ export async function listUserOrganizations(
     .order('created_at', { ascending: true });
 
   if (orgError) {
-    return { ok: false, error: 'No se pudieron cargar las organizaciones.' };
+    return {
+      ok: false,
+      error: orgError.message
+        ? `No se pudieron cargar las organizaciones (${orgError.code ?? 'RLS'}: ${orgError.message}).`
+        : 'No se pudieron cargar las organizaciones.',
+      code: isMissingRelationError(orgError) ? 'MISSING_SCHEMA' : (orgError.code ?? 'QUERY_ERROR'),
+    };
   }
 
   const result: OrganizationWithRole[] = (organizations ?? []).map((org) => ({

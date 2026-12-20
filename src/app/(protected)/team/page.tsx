@@ -29,10 +29,12 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
 
   const orgsResult = await listUserOrganizations(supabase);
   if (!orgsResult.ok) {
+    const isMissingSchema = orgsResult.code === 'MISSING_SCHEMA';
     return (
       <TeamManagerView
         userId={user.id}
-        schemaPending
+        schemaPending={isMissingSchema}
+        initialLoadError={isMissingSchema ? null : orgsResult.error}
         organizations={[]}
         selectedOrgId={null}
         members={[]}

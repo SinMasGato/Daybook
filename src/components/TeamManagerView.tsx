@@ -37,6 +37,7 @@ import type { OrganizationRole } from '@/types/database';
 interface TeamManagerViewProps {
   userId: string;
   schemaPending: boolean;
+  initialLoadError?: string | null;
   organizations: OrganizationWithRole[];
   selectedOrgId: string | null;
   members: MembershipRow[];
@@ -59,6 +60,7 @@ const ROLE_BADGE_CLASSES: Record<OrganizationRole, string> = {
 export function TeamManagerView({
   userId,
   schemaPending,
+  initialLoadError = null,
   organizations,
   selectedOrgId,
   members,
@@ -267,6 +269,23 @@ export function TeamManagerView({
             </code>{' '}
             en el SQL Editor de tu proyecto Supabase. El modo personal sigue funcionando con
             normalidad.
+          </p>
+        </div>
+      ) : null}
+
+      {initialLoadError ? (
+        <div
+          role="alert"
+          className="space-y-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          <p className="font-semibold">Error de permisos o consulta en Supabase</p>
+          <p className="break-words text-xs">{initialLoadError}</p>
+          <p className="text-xs text-rose-700">
+            Si aplicaste las políticas 2FA, asegúrate de haber ejecutado la versión actualizada de{' '}
+            <code className="rounded bg-rose-100 px-1 py-0.5">
+              supabase/migrations/007_mfa_restrictive_rls.sql
+            </code>
+            .
           </p>
         </div>
       ) : null}

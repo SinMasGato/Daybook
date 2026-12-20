@@ -1,3 +1,3 @@
 export type Result<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string };

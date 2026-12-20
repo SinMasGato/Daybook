@@ -4,6 +4,7 @@ import type { Database } from '@/types/database';
 import {
   createOrganization,
   generateInviteCode,
+  isMissingRelationError,
   joinOrganizationByCode,
   listUserOrganizations,
   normalizeOrgSlug,
@@ -112,6 +113,14 @@ describe('listUserOrganizations', () => {
       ok: true,
       data: [{ ...orgRow, role: 'owner' }],
     });
+  });
+
+  it('distingue error de tabla inexistente (42P01/PGRST205) frente a error de permisos RLS (42501)', () => {
+    expect(isMissingRelationError({ code: '42P01', message: 'relation does not exist' })).toBe(true);
+    expect(isMissingRelationError({ code: 'PGRST205', message: 'Could not find the table' })).toBe(true);
+    expect(
+      isMissingRelationError({ code: '42501', message: 'permission denied for table mfa_factors' }),
+    ).toBe(false);
   });
 });
 
