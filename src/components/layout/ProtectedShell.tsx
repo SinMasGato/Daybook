@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { PushAutoSync } from '@/components/PushAutoSync';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import type { Database } from '@/types/database';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
@@ -136,6 +137,8 @@ export function ProtectedShell({
           })}
         </div>
       </nav>
+
+      <PushAutoSync />
 
       <ScreenshotImporter
         open={importOpen}

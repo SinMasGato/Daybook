@@ -9,6 +9,7 @@ import {
   scheduleParseResponseSchema,
   type ParseMode,
 } from '@/lib/ai/schemas';
+import { getConfiguredGeminiModels } from '@/lib/ai/models';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,6 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/heif',
 ]);
 const HEIC_BRANDS = new Set(['heic', 'heix', 'mif1', 'msf1']);
-const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
 
 function matchesMagicBytes(buffer: Buffer, mimeType: string): boolean {
   if (buffer.length < 12) return false;
@@ -208,10 +208,12 @@ export async function POST(request: Request) {
   const base64Data = buffer.toString('base64');
   const prompt = buildPrompt(parsedMode.data, parsedDate.data);
 
+  const configuredModels = getConfiguredGeminiModels(process.env.GEMINI_MODELS);
   let rawText = '';
   let lastError: unknown = null;
 
-  for (const model of GEMINI_MODELS) {
+  for (let i = 0; i < configuredModels.length; i += 1) {
+    const model = configuredModels[i];
     try {
       const response = await ai.models.generateContent({
         model,
@@ -241,7 +243,13 @@ export async function POST(request: Request) {
       lastError = error;
       const status = getErrorStatus(error);
       console.error('[parse-screenshot] error:', getSafeErrorMessage(error));
-      if (status === 401 || status === 403 || status === 429) {
+      if (status === 401 || status === 403) {
+        break;
+      }
+      const hasNextModel = i < configuredModels.length - 1;
+      if (hasNextModel && (status === 429 || status === 503)) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      } else if (status === 429) {
         break;
       }
     }
