@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/types/database';
+import {
+  createOrganization,
+  listUserOrganizations,
+  normalizeOrgSlug,
+} from '@/lib/services/organizationService';
+
+describe('normalizeOrgSlug', () => {
+  it('elimina tildes, mayúsculas, espacios y caracteres especiales', () => {
+    expect(normalizeOrgSlug('  Restaurante El Rincón & Cía!  ')).toBe(
+      'restaurante-el-rincon-cia',
+    );
+    expect(normalizeOrgSlug('Cocina_Norte 2026')).toBe('cocina-norte-2026');
+    expect(normalizeOrgSlug('ÁÉÍÓÚ ñ')).toBe('aeiou-n');
+  });
+
+  it('devuelve cadena vacía si no hay caracteres alfanuméricos', () => {
+    expect(normalizeOrgSlug('---!!!---')).toBe('');
+  });
+});
+
+describe('createOrganization', () => {
+  it('rechaza nombres demasiado cortos sin llamar a Supabase', async () => {
+    const rpc = vi.fn();
+    const mockSupabase = { rpc } as unknown as SupabaseClient<Database>;
+
+    const result = await createOrganization(mockSupabase, 'A');
+    expect(result.ok).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('genera slug limpio y llama a rpc create_organization', async () => {
+    const fakeOrg = {
+      id: 'org-1',
+      name: 'Café Central',
+      slug: 'cafe-central',
+      created_by: 'user-1',
+      created_at: '2026-12-20T09:00:00Z',
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: fakeOrg, error: null });
+    const mockSupabase = { rpc } as unknown as SupabaseClient<Database>;
+
+    const result = await createOrganization(mockSupabase, '  Café Central  ');
+    expect(rpc).toHaveBeenCalledWith('create_organization', {
+      org_name: 'Café Central',
+      org_slug: 'cafe-central',
+    });
+    expect(result).toEqual({ ok: true, data: fakeOrg });
+  });
+});
+
+describe('listUserOrganizations', () => {
+  it('devuelve error si no hay sesión', async () => {
+    const mockSupabase = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
+      },
+    } as unknown as SupabaseClient<Database>;
+
+    const result = await listUserOrganizations(mockSupabase);
+    expect(result.ok).toBe(false);
+  });
+
+  it('combina organizaciones con el rol del usuario', async () => {
+    const orgRow = {
+      id: 'org-1',
+      name: 'Restaurante Sur',
+      slug: 'restaurante-sur',
+      created_by: 'user-1',
+      created_at: '2026-12-20T09:00:00Z',
+    };
+
+    const from = vi.fn((table: string) => {
+      if (table === 'memberships') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({
+              data: [{ organization_id: 'org-1', role: 'owner' }],
+              error: null,
+            }),
+          }),
+        };
+      }
+      return {
+        select: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({
+              data: [orgRow],
+              error: null,
+            }),
+          }),
+        }),
+      };
+    });
+
+    const mockSupabase = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: 'user-1' } },
+          error: null,
+        }),
+      },
+      from,
+    } as unknown as SupabaseClient<Database>;
+
+    const result = await listUserOrganizations(mockSupabase);
+    expect(result).toEqual({
+      ok: true,
+      data: [{ ...orgRow, role: 'owner' }],
+    });
+  });
+});

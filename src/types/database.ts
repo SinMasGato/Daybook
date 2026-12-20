@@ -8,11 +8,69 @@ export type Json =
 
 export type CalendarCategory = 'work' | 'boxing' | 'other';
 export type OvertimeEntryType = 'earned' | 'used';
+export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
+export type OrganizationRole = 'owner' | 'manager' | 'employee';
 export type NotificationType = 'medication' | 'overtime_check';
 
 export interface Database {
   public: {
     Tables: {
+      organizations: {
+        Row: {
+          id: string;
+          name: string;
+          slug: string;
+          created_by: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          slug: string;
+          created_by: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          slug?: string;
+          created_by?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      memberships: {
+        Row: {
+          id: string;
+          organization_id: string;
+          user_id: string;
+          role: OrganizationRole;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          user_id: string;
+          role?: OrganizationRole;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          user_id?: string;
+          role?: OrganizationRole;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'memberships_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       user_settings: {
         Row: {
           user_id: string;
@@ -41,6 +99,7 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
+          organization_id?: string | null;
           name: string;
           category: CalendarCategory;
           color: string;
@@ -50,6 +109,7 @@ export interface Database {
         Insert: {
           id?: string;
           user_id: string;
+          organization_id?: string | null;
           name: string;
           category?: CalendarCategory;
           color?: string;
@@ -59,6 +119,7 @@ export interface Database {
         Update: {
           id?: string;
           user_id?: string;
+          organization_id?: string | null;
           name?: string;
           category?: CalendarCategory;
           color?: string;
@@ -71,6 +132,7 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
+          organization_id?: string | null;
           calendar_id: string;
           title: string;
           notes: string | null;
@@ -81,6 +143,7 @@ export interface Database {
         Insert: {
           id?: string;
           user_id: string;
+          organization_id?: string | null;
           calendar_id: string;
           title: string;
           notes?: string | null;
@@ -91,6 +154,7 @@ export interface Database {
         Update: {
           id?: string;
           user_id?: string;
+          organization_id?: string | null;
           calendar_id?: string;
           title?: string;
           notes?: string | null;
@@ -112,31 +176,43 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
+          organization_id?: string | null;
           event_id: string | null;
           entry_date: string;
           entry_type: OvertimeEntryType;
           minutes: number;
           notes: string | null;
+          status?: OvertimeStatus;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           user_id: string;
+          organization_id?: string | null;
           event_id?: string | null;
           entry_date: string;
           entry_type: OvertimeEntryType;
           minutes: number;
           notes?: string | null;
+          status?: OvertimeStatus;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           user_id?: string;
+          organization_id?: string | null;
           event_id?: string | null;
           entry_date?: string;
           entry_type?: OvertimeEntryType;
           minutes?: number;
           notes?: string | null;
+          status?: OvertimeStatus;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -285,7 +361,20 @@ export interface Database {
       };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      is_org_member: {
+        Args: { org_id: string };
+        Returns: boolean;
+      };
+      is_org_manager: {
+        Args: { org_id: string };
+        Returns: boolean;
+      };
+      create_organization: {
+        Args: { org_name: string; org_slug: string };
+        Returns: Database['public']['Tables']['organizations']['Row'];
+      };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

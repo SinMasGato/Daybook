@@ -1,0 +1,97 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database, OrganizationRole } from '@/types/database';
+import type { Result } from '@/lib/types/result';
+
+export type OrganizationRow = Database['public']['Tables']['organizations']['Row'];
+
+export interface OrganizationWithRole extends OrganizationRow {
+  role: OrganizationRole;
+}
+
+/**
+ * Convierte un nombre de organización en un slug limpio, sin tildes ni caracteres especiales.
+ */
+export function normalizeOrgSlug(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export async function listUserOrganizations(
+  supabase: SupabaseClient<Database>,
+): Promise<Result<OrganizationWithRole[]>> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: 'Usuario no autenticado.' };
+  }
+
+  const { data: memberships, error: memError } = await supabase
+    .from('memberships')
+    .select('organization_id, role')
+    .eq('user_id', user.id);
+
+  if (memError) {
+    return { ok: false, error: 'No se pudieron cargar las membresías.' };
+  }
+
+  if (!memberships || memberships.length === 0) {
+    return { ok: true, data: [] };
+  }
+
+  const orgIds = memberships.map((m) => m.organization_id);
+  const roleByOrg = new Map<string, OrganizationRole>();
+  for (const m of memberships) {
+    roleByOrg.set(m.organization_id, m.role);
+  }
+
+  const { data: organizations, error: orgError } = await supabase
+    .from('organizations')
+    .select('*')
+    .in('id', orgIds)
+    .order('created_at', { ascending: true });
+
+  if (orgError) {
+    return { ok: false, error: 'No se pudieron cargar las organizaciones.' };
+  }
+
+  const result: OrganizationWithRole[] = (organizations ?? []).map((org) => ({
+    ...org,
+    role: roleByOrg.get(org.id) ?? 'employee',
+  }));
+
+  return { ok: true, data: result };
+}
+
+export async function createOrganization(
+  supabase: SupabaseClient<Database>,
+  name: string,
+): Promise<Result<OrganizationRow>> {
+  const trimmedName = name.trim();
+  if (trimmedName.length < 2 || trimmedName.length > 80) {
+    return { ok: false, error: 'El nombre debe tener entre 2 y 80 caracteres.' };
+  }
+
+  const slug = normalizeOrgSlug(trimmedName);
+  if (!slug) {
+    return { ok: false, error: 'El nombre no genera un identificador válido.' };
+  }
+
+  const { data, error } = await supabase.rpc('create_organization', {
+    org_name: trimmedName,
+    org_slug: slug,
+  });
+
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? 'No se pudo crear la organización.' };
+  }
+
+  return { ok: true, data };
+}
