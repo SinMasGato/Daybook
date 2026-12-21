@@ -1,5 +1,5 @@
-import { GoogleGenAI, type Schema } from '@google/genai';
-import { getConfiguredGeminiModels } from '@/lib/ai/models';
+import { GoogleGenAI, type Model, type Schema } from '@google/genai';
+import { buildGeminiCandidateModels } from '@/lib/ai/models';
 
 export interface ExtractJsonFromImageParams {
   apiKey: string;
@@ -14,6 +14,8 @@ export interface AiProviderErrorInfo {
   status?: number;
   message: string;
 }
+
+const EXCLUDED_MODEL_REGEX = /(tts|imagen|image|embedding|aqa|veo|audio|live|transcribe|robotics|computer-use)/i;
 
 function getErrorStatus(error: unknown): number | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
@@ -40,9 +42,54 @@ function isInvalidApiKeyMessage(message: string): boolean {
   return lower.includes('api_key_invalid') || lower.includes('api key not valid');
 }
 
+function extractLiveGeminiCandidates(models: Model[], triedModels: Set<string>): string[] {
+  const flashModels: string[] = [];
+  const otherModels: string[] = [];
+
+  for (const item of models) {
+    const rawName = item.name?.trim();
+    if (!rawName) continue;
+    const modelId = rawName.replace(/^models\//, '');
+    if (triedModels.has(modelId)) continue;
+    if (!modelId.toLowerCase().includes('gemini')) continue;
+    if (EXCLUDED_MODEL_REGEX.test(modelId)) continue;
+
+    if (
+      Array.isArray(item.supportedActions) &&
+      item.supportedActions.length > 0 &&
+      !item.supportedActions.includes('generateContent')
+    ) {
+      continue;
+    }
+
+    if (modelId.toLowerCase().includes('flash')) {
+      flashModels.push(modelId);
+    } else {
+      otherModels.push(modelId);
+    }
+  }
+
+  return [...flashModels, ...otherModels].slice(0, 6);
+}
+
+async function discoverLiveGeminiModels(
+  ai: GoogleGenAI,
+  triedModels: Set<string>,
+): Promise<string[]> {
+  try {
+    const pager = await ai.models.list({ config: { pageSize: 50 } });
+    const discovered = extractLiveGeminiCandidates(pager.page ?? [], triedModels);
+    console.info('[ai-provider] discovered live models:', { count: discovered.length, discovered });
+    return discovered;
+  } catch (err) {
+    console.error('[ai-provider] list models error:', getSafeErrorMessage(err).slice(0, 200));
+    return [];
+  }
+}
+
 /**
  * Adaptador de proveedor IA para análisis multimodal estructurado.
- * Centraliza la integración con Gemini y el respaldo entre modelos configurables.
+ * Centraliza la integración con Gemini, el fallback sin schema y el autodescubrimiento ante 404.
  */
 export async function extractStructuredJsonFromImage(
   params: ExtractJsonFromImageParams,
@@ -52,13 +99,16 @@ export async function extractStructuredJsonFromImage(
 > {
   const apiKey = params.apiKey.trim();
   const ai = new GoogleGenAI({ apiKey });
-  const configuredModels = getConfiguredGeminiModels(
+  const staticCandidates = buildGeminiCandidateModels(
     process.env.GEMINI_MODELS,
     process.env.GEMINI_MODEL,
   );
 
   let lastError: unknown = null;
   let lastStatus: number | undefined;
+  let abortedByAuthOrQuota = false;
+  let sawNotFound = false;
+  const triedModels = new Set<string>();
 
   const contents = [
     {
@@ -75,79 +125,108 @@ export async function extractStructuredJsonFromImage(
     },
   ];
 
-  for (let i = 0; i < configuredModels.length; i += 1) {
-    const model = configuredModels[i];
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction: params.systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: params.responseSchema,
-          temperature: 0.1,
-        },
-      });
+  async function tryCandidateList(candidates: string[]): Promise<string | null> {
+    for (let i = 0; i < candidates.length; i += 1) {
+      const model = candidates[i];
+      if (triedModels.has(model)) continue;
+      triedModels.add(model);
 
-      return { ok: true, rawText: response.text ?? '' };
-    } catch (error) {
-      lastError = error;
-      const status = getErrorStatus(error);
-      const message = getSafeErrorMessage(error);
-      lastStatus = status;
-      console.error('[ai-provider] error:', {
-        model,
-        status,
-        message: message.slice(0, 200),
-      });
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            systemInstruction: params.systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: params.responseSchema,
+            temperature: 0.1,
+          },
+        });
 
-      if (isInvalidApiKeyMessage(message)) {
-        lastStatus = 401;
-        break;
-      }
+        return response.text ?? '';
+      } catch (error) {
+        lastError = error;
+        const status = getErrorStatus(error);
+        const message = getSafeErrorMessage(error);
+        lastStatus = status;
+        if (status === 404) sawNotFound = true;
+        console.error('[ai-provider] error:', {
+          model,
+          status,
+          message: message.slice(0, 200),
+        });
 
-      if (status === 401 || status === 403) {
-        break;
-      }
+        if (isInvalidApiKeyMessage(message)) {
+          lastStatus = 401;
+          abortedByAuthOrQuota = true;
+          break;
+        }
 
-      if (status === 400) {
-        try {
-          const fallbackResponse = await ai.models.generateContent({
-            model,
-            contents,
-            config: {
-              systemInstruction: params.systemInstruction,
-              responseMimeType: 'application/json',
-              temperature: 0.1,
-            },
-          });
+        if (status === 401 || status === 403) {
+          abortedByAuthOrQuota = true;
+          break;
+        }
 
-          return { ok: true, rawText: fallbackResponse.text ?? '' };
-        } catch (fallbackError) {
-          lastError = fallbackError;
-          const fallbackStatus = getErrorStatus(fallbackError);
-          const fallbackMessage = getSafeErrorMessage(fallbackError);
-          lastStatus = fallbackStatus;
-          console.error('[ai-provider] error:', {
-            model,
-            status: fallbackStatus,
-            message: fallbackMessage.slice(0, 200),
-          });
-          if (isInvalidApiKeyMessage(fallbackMessage)) {
-            lastStatus = 401;
-            break;
-          }
-          if (fallbackStatus === 401 || fallbackStatus === 403) {
-            break;
+        if (status === 400) {
+          try {
+            const fallbackResponse = await ai.models.generateContent({
+              model,
+              contents,
+              config: {
+                systemInstruction: params.systemInstruction,
+                responseMimeType: 'application/json',
+                temperature: 0.1,
+              },
+            });
+
+            return fallbackResponse.text ?? '';
+          } catch (fallbackError) {
+            lastError = fallbackError;
+            const fallbackStatus = getErrorStatus(fallbackError);
+            const fallbackMessage = getSafeErrorMessage(fallbackError);
+            lastStatus = fallbackStatus;
+            if (fallbackStatus === 404) sawNotFound = true;
+            console.error('[ai-provider] error:', {
+              model,
+              status: fallbackStatus,
+              message: fallbackMessage.slice(0, 200),
+            });
+            if (isInvalidApiKeyMessage(fallbackMessage)) {
+              lastStatus = 401;
+              abortedByAuthOrQuota = true;
+              break;
+            }
+            if (fallbackStatus === 401 || fallbackStatus === 403) {
+              abortedByAuthOrQuota = true;
+              break;
+            }
           }
         }
-      }
 
-      const hasNextModel = i < configuredModels.length - 1;
-      if (hasNextModel && (lastStatus === 429 || lastStatus === 503)) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
-      } else if (lastStatus === 429) {
-        break;
+        const hasNextModel = i < candidates.length - 1;
+        if (hasNextModel && (lastStatus === 429 || lastStatus === 503)) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        } else if (lastStatus === 429) {
+          abortedByAuthOrQuota = true;
+          break;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  const staticResult = await tryCandidateList(staticCandidates);
+  if (staticResult !== null) {
+    return { ok: true, rawText: staticResult };
+  }
+
+  if (!abortedByAuthOrQuota && sawNotFound) {
+    const liveCandidates = await discoverLiveGeminiModels(ai, triedModels);
+    if (liveCandidates.length > 0) {
+      const liveResult = await tryCandidateList(liveCandidates);
+      if (liveResult !== null) {
+        return { ok: true, rawText: liveResult };
       }
     }
   }
