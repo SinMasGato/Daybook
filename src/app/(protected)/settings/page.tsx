@@ -23,6 +23,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsView
+      userEmail={user.email ?? 'Usuario'}
       initialTimezone={settings?.timezone ?? 'Europe/Madrid'}
       initialOvertimeEnabled={settings?.overtime_reminder_enabled ?? true}
       initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}

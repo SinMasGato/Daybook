@@ -6,6 +6,16 @@ export type OrganizationRow = Database['public']['Tables']['organizations']['Row
 export type MembershipRow = Database['public']['Tables']['memberships']['Row'];
 export type OvertimeEntryRow = Database['public']['Tables']['overtime_entries']['Row'];
 export type OrganizationInviteRow = Database['public']['Tables']['organization_invites']['Row'];
+export type DepartmentRow = Database['public']['Tables']['departments']['Row'];
+export type EmployeeRow = Database['public']['Tables']['employees']['Row'];
+
+const DEFAULT_DEPARTMENTS: ReadonlyArray<{ name: string; color: string; sort_order: number }> = [
+  { name: 'Cocina', color: '#DC2626', sort_order: 10 },
+  { name: 'Sala', color: '#2563EB', sort_order: 20 },
+  { name: 'Barra', color: '#D97706', sort_order: 30 },
+  { name: 'Recepción', color: '#7C3AED', sort_order: 40 },
+  { name: 'Pisos', color: '#059669', sort_order: 50 },
+];
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -39,15 +49,29 @@ export function normalizeOrgSlug(name: string): string {
 }
 
 /**
- * Detecta si un error de Supabase indica que falta crear la tabla (migración pendiente)
+ * Detecta si un error de Supabase indica que falta crear la tabla o columna (migración pendiente)
  * y no un bloqueo de permisos RLS u otro error de ejecución.
  */
-export function isMissingRelationError(err: { code?: string | null; message?: string | null } | null | undefined): boolean {
+export function isMissingSchemaError(
+  err: { code?: string | null; message?: string | null } | null | undefined,
+): boolean {
   if (!err) return false;
-  if (err.code === '42P01' || err.code === 'PGRST205') return true;
+  if (
+    err.code === '42P01' ||
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    err.code === 'PGRST205'
+  ) {
+    return true;
+  }
   const msg = (err.message ?? '').toLowerCase();
-  return msg.includes('does not exist') || msg.includes('could not find the table');
+  return msg.includes('does not exist') || msg.includes('could not find');
 }
+
+/**
+ * Alias de compatibilidad para código existente que comprobaba relaciones ausentes.
+ */
+export const isMissingRelationError = isMissingSchemaError;
 
 export async function listUserOrganizations(
   supabase: SupabaseClient<Database>,
@@ -251,6 +275,307 @@ export async function joinOrganizationByCode(
 
   if (error || !data) {
     return { ok: false, error: error?.message ?? 'Código de invitación inválido o caducado.' };
+  }
+
+  return { ok: true, data };
+}
+
+export async function listOrgDepartments(
+  supabase: SupabaseClient<Database>,
+  organizationId: string,
+): Promise<Result<DepartmentRow[]>> {
+  const { data, error } = await supabase
+    .from('departments')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('sort_order', { ascending: true })
+    .order('name', { ascending: true });
+
+  if (error) {
+    if (isMissingSchemaError(error)) {
+      return { ok: true, data: [] };
+    }
+    return {
+      ok: false,
+      error: 'No se pudieron cargar los departamentos.',
+      code: error.code ?? 'QUERY_ERROR',
+    };
+  }
+
+  return { ok: true, data: data ?? [] };
+}
+
+export async function createDepartment(
+  supabase: SupabaseClient<Database>,
+  params: {
+    organizationId: string;
+    name: string;
+    color?: string;
+    sortOrder?: number;
+    managerId?: string | null;
+  },
+): Promise<Result<DepartmentRow>> {
+  const trimmedName = params.name.trim();
+  if (!trimmedName || trimmedName.length > 80) {
+    return { ok: false, error: 'El nombre del departamento debe tener entre 1 y 80 caracteres.' };
+  }
+
+  const insertPayload: Database['public']['Tables']['departments']['Insert'] = {
+    organization_id: params.organizationId,
+    name: trimmedName,
+    color: params.color ?? '#3B82F6',
+    sort_order: params.sortOrder ?? 0,
+  };
+  if (params.managerId !== undefined) {
+    insertPayload.manager_id = params.managerId;
+  }
+
+  const { data, error } = await supabase
+    .from('departments')
+    .insert(insertPayload)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: error?.message ?? 'No se pudo crear el departamento.',
+      code: isMissingSchemaError(error) ? 'MISSING_SCHEMA' : (error?.code ?? 'INSERT_ERROR'),
+    };
+  }
+
+  return { ok: true, data };
+}
+
+export async function updateDepartment(
+  supabase: SupabaseClient<Database>,
+  departmentId: string,
+  params: {
+    name?: string;
+    color?: string;
+    sortOrder?: number;
+    managerId?: string | null;
+  },
+): Promise<Result<DepartmentRow>> {
+  const updates: Database['public']['Tables']['departments']['Update'] = {};
+  if (params.name !== undefined) {
+    const trimmed = params.name.trim();
+    if (!trimmed || trimmed.length > 80) {
+      return { ok: false, error: 'El nombre del departamento debe tener entre 1 y 80 caracteres.' };
+    }
+    updates.name = trimmed;
+  }
+  if (params.color !== undefined) updates.color = params.color;
+  if (params.sortOrder !== undefined) updates.sort_order = params.sortOrder;
+  if (params.managerId !== undefined) updates.manager_id = params.managerId;
+
+  const { data, error } = await supabase
+    .from('departments')
+    .update(updates)
+    .eq('id', departmentId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: error?.message ?? 'No se pudo actualizar el departamento.',
+      code: isMissingSchemaError(error) ? 'MISSING_SCHEMA' : (error?.code ?? 'UPDATE_ERROR'),
+    };
+  }
+
+  return { ok: true, data };
+}
+
+export async function deleteDepartment(
+  supabase: SupabaseClient<Database>,
+  departmentId: string,
+): Promise<Result<void>> {
+  const { error } = await supabase.from('departments').delete().eq('id', departmentId);
+
+  if (error) {
+    return {
+      ok: false,
+      error: error.message ?? 'No se pudo eliminar el departamento.',
+      code: isMissingSchemaError(error) ? 'MISSING_SCHEMA' : (error.code ?? 'DELETE_ERROR'),
+    };
+  }
+
+  return { ok: true, data: undefined };
+}
+
+export async function ensureDefaultDepartments(
+  supabase: SupabaseClient<Database>,
+  organizationId: string,
+): Promise<Result<DepartmentRow[]>> {
+  const existing = await listOrgDepartments(supabase, organizationId);
+  if (!existing.ok) return existing;
+  if (existing.data.length > 0) return existing;
+
+  const inserts = DEFAULT_DEPARTMENTS.map((dept) => ({
+    organization_id: organizationId,
+    name: dept.name,
+    color: dept.color,
+    sort_order: dept.sort_order,
+  }));
+
+  const { data, error } = await supabase
+    .from('departments')
+    .insert(inserts)
+    .select('*');
+
+  if (error) {
+    if (isMissingSchemaError(error)) {
+      return { ok: true, data: [] };
+    }
+    return {
+      ok: false,
+      error: error.message ?? 'No se pudieron crear los departamentos por defecto.',
+      code: error.code ?? 'INSERT_ERROR',
+    };
+  }
+
+  return { ok: true, data: data ?? [] };
+}
+
+export async function listOrgEmployees(
+  supabase: SupabaseClient<Database>,
+  organizationId: string,
+): Promise<Result<EmployeeRow[]>> {
+  const { data, error } = await supabase
+    .from('employees')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .order('is_active', { ascending: false })
+    .order('full_name', { ascending: true });
+
+  if (error) {
+    if (isMissingSchemaError(error)) {
+      return { ok: true, data: [] };
+    }
+    return {
+      ok: false,
+      error: 'No se pudieron cargar los empleados.',
+      code: error.code ?? 'QUERY_ERROR',
+    };
+  }
+
+  return { ok: true, data: data ?? [] };
+}
+
+export async function createEmployee(
+  supabase: SupabaseClient<Database>,
+  params: {
+    organizationId: string;
+    fullName: string;
+    departmentId?: string | null;
+    userId?: string | null;
+    color?: string;
+    legacyCalendarId?: string | null;
+  },
+): Promise<Result<EmployeeRow>> {
+  const trimmedName = params.fullName.trim();
+  if (!trimmedName || trimmedName.length > 120) {
+    return { ok: false, error: 'El nombre del empleado debe tener entre 1 y 120 caracteres.' };
+  }
+
+  let legacyCalendarId = params.legacyCalendarId ?? null;
+  const color = params.color ?? '#3B82F6';
+
+  if (!legacyCalendarId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      const { data: cal } = await supabase
+        .from('calendars')
+        .insert({
+          user_id: user.id,
+          organization_id: params.organizationId,
+          name: trimmedName,
+          category: 'work',
+          color,
+          is_visible: true,
+        })
+        .select('id')
+        .single();
+      if (cal?.id) {
+        legacyCalendarId = cal.id;
+      }
+    }
+  }
+
+  const { data, error } = await supabase
+    .from('employees')
+    .insert({
+      organization_id: params.organizationId,
+      full_name: trimmedName,
+      department_id: params.departmentId ?? null,
+      user_id: params.userId ?? null,
+      legacy_calendar_id: legacyCalendarId,
+      color,
+      is_active: true,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: error?.message ?? 'No se pudo crear el empleado.',
+      code: isMissingSchemaError(error) ? 'MISSING_SCHEMA' : (error?.code ?? 'INSERT_ERROR'),
+    };
+  }
+
+  return { ok: true, data };
+}
+
+export async function updateEmployee(
+  supabase: SupabaseClient<Database>,
+  employeeId: string,
+  params: {
+    fullName?: string;
+    departmentId?: string | null;
+    userId?: string | null;
+    color?: string;
+    isActive?: boolean;
+    legacyCalendarId?: string | null;
+  },
+): Promise<Result<EmployeeRow>> {
+  const updates: Database['public']['Tables']['employees']['Update'] = {};
+  if (params.fullName !== undefined) {
+    const trimmed = params.fullName.trim();
+    if (!trimmed || trimmed.length > 120) {
+      return { ok: false, error: 'El nombre del empleado debe tener entre 1 y 120 caracteres.' };
+    }
+    updates.full_name = trimmed;
+  }
+  if (params.departmentId !== undefined) updates.department_id = params.departmentId;
+  if (params.userId !== undefined) updates.user_id = params.userId;
+  if (params.color !== undefined) updates.color = params.color;
+  if (params.isActive !== undefined) updates.is_active = params.isActive;
+
+  const { data, error } = await supabase
+    .from('employees')
+    .update(updates)
+    .eq('id', employeeId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: error?.message ?? 'No se pudo actualizar el empleado.',
+      code: isMissingSchemaError(error) ? 'MISSING_SCHEMA' : (error?.code ?? 'UPDATE_ERROR'),
+    };
+  }
+
+  const calId = params.legacyCalendarId ?? data.legacy_calendar_id;
+  if (calId && (params.fullName !== undefined || params.color !== undefined)) {
+    const calUpdates: Database['public']['Tables']['calendars']['Update'] = {};
+    if (updates.full_name !== undefined) calUpdates.name = updates.full_name;
+    if (updates.color !== undefined) calUpdates.color = updates.color;
+    await supabase.from('calendars').update(calUpdates).eq('id', calId);
   }
 
   return { ok: true, data };

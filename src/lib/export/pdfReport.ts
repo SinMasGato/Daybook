@@ -24,10 +24,10 @@ export interface EventPdfRow {
   notes?: string | null;
 }
 
-const BRAND_BLUE: [number, number, number] = [0, 82, 204];
-const SLATE_TEXT: [number, number, number] = [23, 43, 77];
-const MUTED_TEXT: [number, number, number] = [94, 108, 132];
-const SURFACE_BG: [number, number, number] = [244, 245, 247];
+const BRAND_BLUE: [number, number, number] = [15, 23, 42];
+const SLATE_TEXT: [number, number, number] = [15, 23, 42];
+const MUTED_TEXT: [number, number, number] = [100, 116, 139];
+const SURFACE_BG: [number, number, number] = [248, 250, 252];
 
 /**
  * Limpia caracteres de control y espacios sobrantes antes de escribir en el PDF.
@@ -279,7 +279,7 @@ export async function exportFullBackupPdf(params: {
       params.calendars.length > 0
         ? params.calendars.map((c) => [
             sanitizePdfText(c.name),
-            c.category === 'work' ? 'Trabajo' : c.category === 'boxing' ? 'Boxeo' : 'Otro',
+            c.category === 'work' ? 'Operaciones' : c.category === 'boxing' ? 'Actividad' : 'General',
             c.organization_id ? 'Empresa' : 'Personal',
           ])
         : [['Sin calendarios', '-', '-']],

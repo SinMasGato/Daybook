@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, CalendarPlus, Check, ChevronRight, Copy, Download, FileText, Loader2, RefreshCw, Send, ShieldCheck, Smartphone, Trash2, Users } from 'lucide-react';
+import { Bell, BellOff, CalendarPlus, Check, ChevronRight, Copy, Download, FileText, Loader2, LogOut, RefreshCw, Send, ShieldCheck, Smartphone, Trash2, Users } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
 import { exportFullBackupPdf } from '@/lib/export/pdfReport';
 import { urlBase64ToUint8Array } from '@/lib/push/vapid';
 
 interface SettingsViewProps {
+  userEmail?: string;
   initialTimezone: string;
   initialOvertimeEnabled: boolean;
   initialOvertimeDelay: number;
@@ -24,6 +25,7 @@ function generateSecureIcalToken(): string {
 }
 
 export function SettingsView({
+  userEmail = 'Usuario',
   initialTimezone,
   initialOvertimeEnabled,
   initialOvertimeDelay,
@@ -53,6 +55,7 @@ export function SettingsView({
   const [icalBusy, setIcalBusy] = useState(false);
   const [copiedIcal, setCopiedIcal] = useState(false);
   const [icalMessage, setIcalMessage] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
@@ -390,15 +393,36 @@ export function SettingsView({
     }
   }
 
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      try {
+        for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
+          const key = window.localStorage.key(i);
+          if (key && key.startsWith('daybook_today_snapshot_')) {
+            window.localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Silencioso si localStorage no está disponible.
+      }
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } finally {
+      router.replace('/login');
+      router.refresh();
+    }
+  }
+
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-[#0052CC] uppercase">
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
           Preferencias y Seguridad
         </p>
-        <h1 className="text-2xl font-bold tracking-tight text-[#172B4D]">Ajustes</h1>
-        <p className="mt-0.5 text-sm text-[#5E6C84]">
-          Configura tu zona horaria, verificación 2FA, avisos Push y exportación de datos.
+        <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Ajustes</h1>
+        <p className="mt-0.5 text-sm text-[#64748B]">
+          Configura tu zona horaria, verificación 2FA, avisos Push, exportación y sesión.
         </p>
       </div>
 
@@ -478,7 +502,7 @@ export function SettingsView({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl bg-[#2D6A4F] px-5 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0F172A] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Guardar ajustes
@@ -635,9 +659,9 @@ export function SettingsView({
                 type="button"
                 disabled={icalBusy}
                 onClick={handleGenerateOrRotateIcal}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] disabled:opacity-50"
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
               >
-                {icalBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
+                {icalBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4 text-[#1E3A8A]" />}
                 Activar enlace privado .ics
               </button>
             ) : (
@@ -645,18 +669,18 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={handleCopyIcalUrl}
-                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6]"
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
                 >
-                  {copiedIcal ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copiedIcal ? <Check className="h-4 w-4 text-emerald-700" /> : <Copy className="h-4 w-4 text-[#1E3A8A]" />}
                   {copiedIcal ? 'Enlace copiado' : 'Copiar URL .ics'}
                 </button>
                 <button
                   type="button"
                   disabled={icalBusy}
                   onClick={handleGenerateOrRotateIcal}
-                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#DFE1E6] bg-white px-3.5 py-2 text-sm font-semibold text-[#172B4D] transition hover:bg-[#F4F5F7] disabled:opacity-50"
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
                 >
-                  <RefreshCw className="h-4 w-4 text-[#5E6C84]" />
+                  <RefreshCw className="h-4 w-4 text-[#64748B]" />
                   Rotar enlace
                 </button>
                 <button
@@ -691,12 +715,12 @@ export function SettingsView({
               type="button"
               onClick={handleDownloadBackup}
               disabled={backingUp || backingUpPdf}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#DFE1E6] bg-[#F4F5F7] px-4 py-2 text-sm font-semibold text-[#172B4D] transition hover:bg-slate-200/70 active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98] disabled:opacity-50"
             >
               {backingUp ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Download className="h-4 w-4" />
+                <Download className="h-4 w-4 text-[#64748B]" />
               )}
               Descargar JSON
             </button>
@@ -704,17 +728,38 @@ export function SettingsView({
               type="button"
               onClick={handleDownloadBackupPdf}
               disabled={backingUp || backingUpPdf}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98] disabled:opacity-50"
             >
               {backingUpPdf ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin text-[#1E3A8A]" />
               ) : (
-                <FileText className="h-4 w-4" />
+                <FileText className="h-4 w-4 text-[#1E3A8A]" />
               )}
               Descargar informe (PDF)
             </button>
-            {backupMessage ? <span className="text-sm font-medium text-[#006644]">{backupMessage}</span> : null}
+            {backupMessage ? <span className="text-sm font-medium text-emerald-700">{backupMessage}</span> : null}
           </div>
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="px-2 text-xs font-semibold tracking-wider text-[#64748B] uppercase">
+          Cuenta y sesión
+        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#0F172A]">Sesión iniciada</p>
+            <p className="truncate text-xs text-[#64748B]">{userEmail}</p>
+          </div>
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={handleSignOut}
+            className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98] disabled:opacity-50"
+          >
+            {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+            Cerrar sesión
+          </button>
         </div>
       </section>
 

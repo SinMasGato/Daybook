@@ -7,6 +7,8 @@ export interface AuditEventInput {
   action: string;
   entityType: string;
   entityId?: string | null;
+  targetType?: string | null;
+  targetId?: string | null;
   metadata?: Json;
 }
 
@@ -25,6 +27,8 @@ export async function recordAuditEvent(
       action: input.action,
       entity_type: input.entityType,
       entity_id: input.entityId ?? null,
+      target_type: input.targetType ?? input.entityType,
+      target_id: input.targetId ?? input.entityId ?? null,
       metadata: input.metadata ?? {},
     });
   } catch {

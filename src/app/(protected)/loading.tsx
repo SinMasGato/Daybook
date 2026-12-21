@@ -3,9 +3,9 @@ export default function ProtectedLoading() {
     <section
       aria-busy="true"
       aria-label="Cargando contenido"
-      className="space-y-5 bg-[#F4F5F7]"
+      className="space-y-5 bg-[#F8FAFC]"
     >
-      <div className="rounded-xl border border-[#DFE1E6] bg-white p-5 shadow-xs">
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
         <div className="h-3 w-36 animate-pulse rounded bg-slate-200" />
         <div className="mt-2 h-7 w-48 animate-pulse rounded bg-slate-200" />
         <div className="mt-2 h-3 w-64 animate-pulse rounded bg-slate-100" />

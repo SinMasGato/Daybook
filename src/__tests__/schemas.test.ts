@@ -4,7 +4,13 @@ import {
   overtimeParseResponseSchema,
   scheduleParseResponseSchema,
 } from '../lib/ai/schemas';
-import { eventFormSchema } from '../lib/validation/calendar';
+import {
+  departmentInputSchema,
+  employeeInputSchema,
+  eventFormSchema,
+  personalCalendarInputSchema,
+  splitShiftInputSchema,
+} from '../lib/validation/calendar';
 import { medicationSchema } from '../lib/validation/medications';
 import { overtimeEntrySchema } from '../lib/validation/overtime';
 
@@ -128,6 +134,77 @@ describe('scheduleParseResponseSchema', () => {
       warnings: [],
     });
     expect(tooManyItems.success).toBe(false);
+  });
+});
+
+describe('esquemas B2B de calendario y turnos', () => {
+  it('valida departmentInputSchema', () => {
+    const ok = departmentInputSchema.safeParse({
+      name: 'Cocina',
+      color: '#DC2626',
+      sort_order: 10,
+    });
+    expect(ok.success).toBe(true);
+
+    const bad = departmentInputSchema.safeParse({
+      name: '   ',
+      color: 'rojo',
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it('valida employeeInputSchema', () => {
+    const ok = employeeInputSchema.safeParse({
+      full_name: 'Toñin',
+      department_id: VALID_UUID,
+      color: '#1E3A8A',
+      is_active: true,
+    });
+    expect(ok.success).toBe(true);
+
+    const bad = employeeInputSchema.safeParse({
+      full_name: '',
+      department_id: 'no-uuid',
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it('valida personalCalendarInputSchema', () => {
+    const ok = personalCalendarInputSchema.safeParse({
+      name: 'Boxeo',
+      color: '#D97706',
+      category: 'boxing',
+    });
+    expect(ok.success).toBe(true);
+
+    const bad = personalCalendarInputSchema.safeParse({
+      name: 'Boxeo',
+      color: '#FFF',
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it('valida splitShiftInputSchema y rechaza tramos solapados', () => {
+    const ok = splitShiftInputSchema.safeParse({
+      calendar_id: VALID_UUID,
+      employee_id: VALID_UUID,
+      title: 'Turno partido',
+      morningStart: '2026-05-04T12:00:00+02:00',
+      morningEnd: '2026-05-04T16:00:00+02:00',
+      eveningStart: '2026-05-04T19:30:00+02:00',
+      eveningEnd: '2026-05-04T23:30:00+02:00',
+    });
+    expect(ok.success).toBe(true);
+
+    const overlap = splitShiftInputSchema.safeParse({
+      calendar_id: VALID_UUID,
+      title: 'Turno solapado',
+      morningStart: '2026-05-04T12:00:00+02:00',
+      morningEnd: '2026-05-04T16:00:00+02:00',
+      eveningStart: '2026-05-04T15:30:00+02:00',
+      eveningEnd: '2026-05-04T23:30:00+02:00',
+    });
+    expect(overlap.success).toBe(false);
   });
 });
 
@@ -388,5 +465,76 @@ describe('overtimeParseResponseSchema', () => {
       warnings: [],
     });
     expect(tooManyItems.success).toBe(false);
+  });
+});
+
+describe('esquemas B2B de calendario y turnos', () => {
+  it('valida departmentInputSchema', () => {
+    const ok = departmentInputSchema.safeParse({
+      name: 'Cocina',
+      color: '#DC2626',
+      sort_order: 10,
+    });
+    expect(ok.success).toBe(true);
+
+    const bad = departmentInputSchema.safeParse({
+      name: '   ',
+      color: 'rojo',
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it('valida employeeInputSchema', () => {
+    const ok = employeeInputSchema.safeParse({
+      full_name: 'Toñin',
+      department_id: VALID_UUID,
+      color: '#1E3A8A',
+      is_active: true,
+    });
+    expect(ok.success).toBe(true);
+
+    const bad = employeeInputSchema.safeParse({
+      full_name: '',
+      department_id: 'no-uuid',
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it('valida personalCalendarInputSchema', () => {
+    const ok = personalCalendarInputSchema.safeParse({
+      name: 'Boxeo',
+      color: '#D97706',
+      category: 'boxing',
+    });
+    expect(ok.success).toBe(true);
+
+    const bad = personalCalendarInputSchema.safeParse({
+      name: 'Boxeo',
+      color: '#FFF',
+    });
+    expect(bad.success).toBe(false);
+  });
+
+  it('valida splitShiftInputSchema y rechaza tramos solapados', () => {
+    const ok = splitShiftInputSchema.safeParse({
+      calendar_id: VALID_UUID,
+      employee_id: VALID_UUID,
+      title: 'Turno partido',
+      morningStart: '2026-05-04T12:00:00+02:00',
+      morningEnd: '2026-05-04T16:00:00+02:00',
+      eveningStart: '2026-05-04T19:30:00+02:00',
+      eveningEnd: '2026-05-04T23:30:00+02:00',
+    });
+    expect(ok.success).toBe(true);
+
+    const overlap = splitShiftInputSchema.safeParse({
+      calendar_id: VALID_UUID,
+      title: 'Turno solapado',
+      morningStart: '2026-05-04T12:00:00+02:00',
+      morningEnd: '2026-05-04T16:00:00+02:00',
+      eveningStart: '2026-05-04T15:30:00+02:00',
+      eveningEnd: '2026-05-04T23:30:00+02:00',
+    });
+    expect(overlap.success).toBe(false);
   });
 });

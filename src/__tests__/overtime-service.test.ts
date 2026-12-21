@@ -5,6 +5,7 @@ import {
   buildOvertimeCsv,
   computeOvertimeSummary,
   reviewOvertimeEntry,
+  reviewOvertimeWithAudit,
   sanitizeCsvCell,
 } from '../lib/services/overtimeService';
 
@@ -118,5 +119,105 @@ describe('reviewOvertimeEntry', () => {
 
     const result = await reviewOvertimeEntry(mockSupabase, 'entry-1', 'rejected', 'manager-1');
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('reviewOvertimeWithAudit', () => {
+  it('rechaza sin motivo válido (< 3 caracteres)', async () => {
+    const from = vi.fn();
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await reviewOvertimeWithAudit(mockSupabase, {
+      entryId: 'entry-1',
+      organizationId: 'org-1',
+      status: 'rejected',
+      reviewerId: 'manager-1',
+      reason: 'no',
+    });
+
+    expect(result.ok).toBe(false);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('registra rechazo con motivo en overtime_entries y audit_logs con organization_id', async () => {
+    const eq = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn().mockReturnValue({ eq });
+    const auditInsert = vi.fn().mockResolvedValue({ error: null });
+
+    const from = vi.fn((table: string) => {
+      if (table === 'overtime_entries') return { update };
+      if (table === 'audit_logs') return { insert: auditInsert };
+      throw new Error(`Tabla inesperada: ${table}`);
+    });
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await reviewOvertimeWithAudit(mockSupabase, {
+      entryId: 'entry-1',
+      organizationId: 'org-1',
+      status: 'rejected',
+      reviewerId: 'manager-1',
+      reason: 'No estaba autorizada',
+      existingNotes: 'Cierre terraza',
+    });
+
+    expect(result).toEqual({ ok: true, data: undefined });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'rejected',
+        notes: 'Cierre terraza\n[Rechazada: No estaba autorizada]',
+      }),
+    );
+    expect(auditInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organization_id: 'org-1',
+        actor_id: 'manager-1',
+        action: 'overtime_rejected',
+        target_type: 'overtime_entry',
+        target_id: 'entry-1',
+      }),
+    );
+  });
+
+  it('registra ajuste de minutos (overtime_adjusted) en overtime_entries y audit_logs', async () => {
+    const eq = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn().mockReturnValue({ eq });
+    const auditInsert = vi.fn().mockResolvedValue({ error: null });
+
+    const from = vi.fn((table: string) => {
+      if (table === 'overtime_entries') return { update };
+      if (table === 'audit_logs') return { insert: auditInsert };
+      throw new Error(`Tabla inesperada: ${table}`);
+    });
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await reviewOvertimeWithAudit(mockSupabase, {
+      entryId: 'entry-2',
+      organizationId: 'org-1',
+      status: 'approved',
+      reviewerId: 'manager-1',
+      previousMinutes: 120,
+      adjustedMinutes: 90,
+      reason: 'Descuento de pausa',
+    });
+
+    expect(result).toEqual({ ok: true, data: undefined });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'approved',
+        minutes: 90,
+        notes: '[Ajustada de 2h 0m a 1h 30m: Descuento de pausa]',
+      }),
+    );
+    expect(auditInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organization_id: 'org-1',
+        action: 'overtime_adjusted',
+        metadata: expect.objectContaining({
+          previous_minutes: 120,
+          adjusted_minutes: 90,
+          reason: 'Descuento de pausa',
+        }),
+      }),
+    );
   });
 });

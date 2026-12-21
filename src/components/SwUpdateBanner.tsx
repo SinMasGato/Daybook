@@ -66,14 +66,14 @@ export function SwUpdateBanner() {
   return (
     <div
       role="status"
-      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#0052CC]/25 bg-[#E9F2FF] px-4 py-2.5 text-xs text-[#172B4D] shadow-xs"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs text-[#0F172A] shadow-xs"
     >
       <span className="font-medium">Hay una nueva versión de Daybook disponible.</span>
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => waitingWorker.postMessage({ type: 'SKIP_WAITING' })}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0052CC] px-3 text-xs font-semibold text-white transition hover:bg-[#0747A6]"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white transition hover:bg-[#1E3A8A]"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Actualizar
@@ -82,7 +82,7 @@ export function SwUpdateBanner() {
           type="button"
           aria-label="Cerrar aviso de actualización"
           onClick={() => setDismissed(true)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#42526E] hover:bg-blue-100"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F8FAFC]"
         >
           <X className="h-4 w-4" />
         </button>

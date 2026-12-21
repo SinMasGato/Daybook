@@ -119,8 +119,8 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
 
   if (loadingFactor) {
     return (
-      <div className="flex items-center justify-center gap-2 py-6 text-sm text-[#6B7280]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#2D6A4F]" />
+      <div className="flex items-center justify-center gap-2 py-6 text-sm text-[#64748B]">
+        <Loader2 className="h-4 w-4 animate-spin text-[#1E3A8A]" />
         Preparando verificación...
       </div>
     );
@@ -130,7 +130,7 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
     <div className="space-y-4">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="totp-code" className="mb-1.5 block text-sm font-medium text-stone-700">
+          <label htmlFor="totp-code" className="mb-1.5 block text-sm font-medium text-slate-700">
             Código de 6 dígitos ({factorName})
           </label>
           <input
@@ -146,14 +146,14 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             placeholder="000000"
-            className="min-h-11 w-full rounded-2xl border border-stone-900/10 bg-[#FAF8F5] px-4 py-2.5 text-center text-base font-semibold tracking-[0.35em] tabular-nums text-[#1C1917] shadow-xs outline-none transition placeholder:text-stone-400 focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
+            className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-center text-base font-semibold tracking-[0.35em] tabular-nums text-[#0F172A] shadow-xs outline-none transition placeholder:text-slate-400 focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
           />
         </div>
 
         {error ? (
           <div
             role="alert"
-            className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
           >
             {error}
           </div>
@@ -162,7 +162,7 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
         <button
           type="submit"
           disabled={verifying || !factorId || code.length !== 6}
-          className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg bg-[#0052CC] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#0747A6] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {verifying ? (
             <>
@@ -182,7 +182,7 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
         type="button"
         disabled={signingOut}
         onClick={handleSignOut}
-        className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-[#FAF8F5] disabled:opacity-50"
+        className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
       >
         {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
         Cerrar sesión
