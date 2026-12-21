@@ -41,6 +41,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     .maybeSingle();
 
   const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
+  const rosterName = settingsResult.data?.roster_name ?? null;
   const todayMonth = getLocalDateParts(new Date(), timeZone).dateStr.slice(0, 7);
 
   const params = await searchParams;
@@ -79,7 +80,11 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const primaryOrg = organizations[0] ?? null;
   const activeOrgId = primaryOrg?.id ?? null;
   const employeeOnly = isEmployeeOnlyView(organizations);
-  const canManage = primaryOrg ? primaryOrg.role === 'owner' || primaryOrg.role === 'manager' : true;
+  const canManage = primaryOrg
+    ? primaryOrg.mode === 'coworker_group' ||
+      primaryOrg.role === 'owner' ||
+      primaryOrg.role === 'manager'
+    : true;
 
   let departments: DepartmentRow[] = [];
   let employees: EmployeeRow[] = [];
@@ -140,6 +145,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       activeOrgId={activeOrgId}
       canManage={canManage}
       employeeOnly={employeeOnly}
+      rosterName={rosterName}
       departments={visibleDepartments}
       employees={visibleEmployees}
       initialMonth={activeMonth}

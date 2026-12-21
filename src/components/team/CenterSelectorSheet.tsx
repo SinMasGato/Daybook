@@ -10,7 +10,7 @@ import {
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import { redeemOrganizationInvitation } from '@/lib/services/hrService';
-import type { OrganizationRole } from '@/types/database';
+import type { OrganizationMode, OrganizationRole } from '@/types/database';
 
 interface CenterSelectorSheetProps {
   open: boolean;
@@ -38,6 +38,7 @@ export function CenterSelectorSheet({
 }: CenterSelectorSheetProps) {
   const router = useRouter();
   const [orgName, setOrgName] = useState('');
+  const [orgMode, setOrgMode] = useState<OrganizationMode>('coworker_group');
   const [joinCode, setJoinCode] = useState(() => initialJoinCode?.trim().toUpperCase() ?? '');
   const [creatingOrg, setCreatingOrg] = useState(false);
   const [joiningOrg, setJoiningOrg] = useState(false);
@@ -52,14 +53,18 @@ export function CenterSelectorSheet({
 
     try {
       const supabase = createClient();
-      const result = await createOrganization(supabase, orgName);
+      const result = await createOrganization(supabase, orgName, orgMode);
       if (!result.ok) {
         setError(result.error);
         return;
       }
 
       setOrgName('');
-      onNotice?.(`Centro "${result.data.name}" creado.`);
+      onNotice?.(
+        orgMode === 'coworker_group'
+          ? `Grupo de compañeras "${result.data.name}" creado.`
+          : `Centro "${result.data.name}" creado.`,
+      );
       onClose();
       router.push(`/team?org=${result.data.id}`);
       router.refresh();
@@ -205,8 +210,38 @@ export function CenterSelectorSheet({
               className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#64748B] uppercase"
             >
               <Plus className="h-3.5 w-3.5" />
-              Crear nuevo centro
+              Crear nuevo grupo o centro
             </label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setOrgMode('coworker_group')}
+                className={`rounded-lg border p-2.5 text-left transition ${
+                  orgMode === 'coworker_group'
+                    ? 'border-[#1E3A8A] bg-blue-50/70 ring-1 ring-[#1E3A8A]/20'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
+                }`}
+              >
+                <p className="text-xs font-bold text-[#0F172A]">Grupo de compañeras</p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  Horarios compartidos, horas extras 100% privadas, sin 2FA obligatorio.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrgMode('company')}
+                className={`rounded-lg border p-2.5 text-left transition ${
+                  orgMode === 'company'
+                    ? 'border-[#1E3A8A] bg-blue-50/70 ring-1 ring-[#1E3A8A]/20'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
+                }`}
+              >
+                <p className="text-xs font-bold text-[#0F172A]">Empresa / Restaurante</p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  Control de encargados, aprobaciones, gestoría y 2FA reforzado.
+                </p>
+              </button>
+            </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 id="new-org-name"

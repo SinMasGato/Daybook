@@ -45,10 +45,14 @@ export interface MemberWithProfile extends MembershipRow {
 
 /**
  * Devuelve true cuando el usuario pertenece al menos a una organización
- * y en todas ellas tiene estrictamente rol 'employee'.
+ * y en todas ellas tiene modo empresa ('company') con rol estrictamente 'employee'.
+ * En un 'coworker_group' los miembros sí acceden al cuadrante compartido y a "Compañeros".
  */
 export function isEmployeeOnlyView(organizations: OrganizationWithRole[]): boolean {
-  return organizations.length > 0 && organizations.every((org) => org.role === 'employee');
+  return (
+    organizations.length > 0 &&
+    organizations.every((org) => (org.mode ?? 'company') === 'company' && org.role === 'employee')
+  );
 }
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildBackupEventRows,
   buildOvertimePdfRows,
+  formatLoggedTimestampEs,
   formatOvertimeStatusLabel,
   sanitizePdfText,
 } from '../lib/export/pdfReport';
@@ -61,5 +62,31 @@ describe('pdfReport helpers', () => {
     );
 
     expect(rows).toEqual([['2026-12-20', '16:00 - 23:00', 'Turno tarde', 'Toñin', 'Barra']]);
+  });
+
+  it('formatea el sello de registro y lo incluye junto a previsto vs real en filas PDF', () => {
+    const stamp = formatLoggedTimestampEs('2026-12-12T22:20:00Z', 'Europe/Madrid');
+    expect(stamp).toMatch(/^Apuntado el .* a las 23:20$/);
+    expect(formatLoggedTimestampEs(null, 'Europe/Madrid')).toBe('');
+    expect(formatLoggedTimestampEs('fecha-invalida', 'Europe/Madrid')).toBe('');
+
+    const rows = buildOvertimePdfRows(
+      [
+        {
+          entry_date: '2026-12-12',
+          entry_type: 'earned',
+          minutes: 60,
+          status: 'approved',
+          notes: 'Cierre sala',
+          created_at: '2026-12-12T22:20:00Z',
+          planned_vs_actual: 'Previsto 16:00-22:00 / Real 16:00-23:00',
+        },
+      ],
+      'Europe/Madrid',
+    );
+
+    expect(rows[0][4]).toContain('Cierre sala');
+    expect(rows[0][4]).toContain('Previsto 16:00-22:00 / Real 16:00-23:00');
+    expect(rows[0][4]).toContain('a las 23:20');
   });
 });

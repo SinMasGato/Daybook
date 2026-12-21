@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildWeeklyScheduleMatrix,
   calculateNightMinutes,
+  computeWeeklyWorkCardSummary,
   evaluateRestCompliance,
   evaluateWeeklyHoursCompliance,
   groupEmployeeDayShifts,
+  matchRosterEmployee,
   type ScheduleEventItem,
 } from '@/lib/services/scheduleService';
 import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationService';
@@ -239,5 +241,63 @@ describe('evaluateWeeklyHoursCompliance y buildWeeklyScheduleMatrix', () => {
     expect(rows[0].restAlerts).toHaveLength(1);
     expect(rows[0].restAlerts[0].restMinutes).toBe(540);
     expect(rows[0].restAlerts[0].severity).toBe('critical');
+  });
+});
+
+describe('matchRosterEmployee y computeWeeklyWorkCardSummary', () => {
+  const sampleEmployees = [
+    {
+      id: 'emp-naye',
+      full_name: 'Nayelí Gómez',
+      legacy_calendar_id: 'cal-naye',
+      department_id: null,
+    },
+    {
+      id: 'emp-soto',
+      full_name: 'José Soto',
+      legacy_calendar_id: 'cal-soto',
+      department_id: null,
+    },
+  ];
+
+  it('empareja nombres ignorando tildes, mayúsculas y usando roster_name', () => {
+    expect(matchRosterEmployee('nayeli gomez', sampleEmployees)?.id).toBe('emp-naye');
+    expect(matchRosterEmployee('  SOTO  ', sampleEmployees, 'Soto')?.id).toBe('emp-soto');
+    expect(matchRosterEmployee('Inexistente', sampleEmployees)).toBeNull();
+  });
+
+  it('calcula horas de la semana actual (L-D) y próximo día libre en [hoy..hoy+14]', () => {
+    // Miércoles 2026-05-06 -> semana Lunes 2026-05-04 .. Domingo 2026-05-10
+    const now = new Date('2026-05-06T10:00:00+02:00');
+    const summary = computeWeeklyWorkCardSummary({
+      events: [
+        {
+          employee_id: 'emp-naye',
+          title: 'Turno Lunes',
+          start_time: '2026-05-04T09:00:00+02:00',
+          end_time: '2026-05-04T17:00:00+02:00',
+        },
+        {
+          employee_id: 'emp-naye',
+          title: 'Turno Miércoles',
+          start_time: '2026-05-06T09:00:00+02:00',
+          end_time: '2026-05-06T15:00:00+02:00',
+        },
+        {
+          employee_id: 'emp-soto',
+          title: 'Turno Ajeno',
+          start_time: '2026-05-07T09:00:00+02:00',
+          end_time: '2026-05-07T17:00:00+02:00',
+        },
+      ],
+      myEmployeeIds: new Set(['emp-naye']),
+      myRosterName: 'Naye',
+      now,
+      timeZone: 'Europe/Madrid',
+    });
+
+    expect(summary.plannedMinutesThisWeek).toBe(840);
+    expect(summary.weeklyTargetMinutes).toBe(2400);
+    expect(summary.nextDayOffDate).toBe('2026-05-07');
   });
 });

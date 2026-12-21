@@ -14,6 +14,7 @@ import {
 import { createClient } from '@/lib/supabase/server';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import {
+  isCoworkerGroupOnlyView,
   listOrgDepartments,
   listOrgEmployees,
   listUserOrganizations,
@@ -21,6 +22,7 @@ import {
   type EmployeeRow,
 } from '@/lib/services/organizationService';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
+import { computeWeeklyWorkCardSummary } from '@/lib/services/scheduleService';
 import {
   computeOnDutyNow,
   extractEmployeeDisplayName,
@@ -64,11 +66,13 @@ export default async function TodayPage() {
 
   const settingsResult = await supabase
     .from('user_settings')
-    .select('timezone')
+    .select('*')
     .eq('user_id', user.id)
     .maybeSingle();
 
   const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
+  const rosterName = settingsResult.data?.roster_name ?? null;
+  const showMedications = settingsResult.data?.show_medications ?? true;
   const now = new Date();
   const nowMs = now.getTime();
   const localNow = getLocalDateParts(now, timeZone);
@@ -76,10 +80,10 @@ export default async function TodayPage() {
   const formattedToday = formatShortDateEs(todayStr);
   const greeting = getGreeting(localNow.timeStr);
 
-  // Ventana amplia UTC para cubrir turnos del día y turnos nocturnos en curso.
+  // Ventana amplia UTC para cubrir turnos de la semana actual y próximos 14 días.
   const [y, m, d] = todayStr.split('-').map(Number);
-  const windowStart = new Date(Date.UTC(y, m - 1, d - 1, 0, 0, 0)).toISOString();
-  const windowEnd = new Date(Date.UTC(y, m - 1, d + 2, 0, 0, 0)).toISOString();
+  const windowStart = new Date(Date.UTC(y, m - 1, d - 7, 0, 0, 0)).toISOString();
+  const windowEnd = new Date(Date.UTC(y, m - 1, d + 15, 0, 0, 0)).toISOString();
 
   const [calendarsResult, eventsResult, overtimeResult, orgsResult, activeClockRes, recentClockRes] =
     await Promise.all([
@@ -136,6 +140,8 @@ export default async function TodayPage() {
   const organizations = orgsResult.ok ? orgsResult.data : [];
   const primaryOrg = organizations[0] ?? null;
   const employeeOnly = isEmployeeOnlyView(organizations);
+  const coworkerOnly = isCoworkerGroupOnlyView(organizations);
+  const isPersonalFocusedView = employeeOnly || coworkerOnly;
 
   let departments: DepartmentRow[] = [];
   let employees: EmployeeRow[] = [];
@@ -213,7 +219,7 @@ export default async function TodayPage() {
       endTime: ev.end_time,
     }));
 
-  const myUpcomingWorkShift = employeeOnly
+  const myUpcomingWorkShift = isPersonalFocusedView
     ? allWindowEvents
         .filter(
           (ev) =>
@@ -225,7 +231,7 @@ export default async function TodayPage() {
       null
     : null;
 
-  const myPersonalEvents = employeeOnly
+  const myPersonalEvents = isPersonalFocusedView
     ? allWindowEvents
         .filter(
           (ev) =>
@@ -238,6 +244,23 @@ export default async function TodayPage() {
         .slice(0, 4)
     : [];
 
+  const myWorkWindowEvents = isPersonalFocusedView
+    ? allWindowEvents.filter(
+        (ev) =>
+          Boolean(ev.organization_id) || calendarMap.get(ev.calendar_id)?.category === 'work',
+      )
+    : [];
+
+  const weeklyWorkSummary = isPersonalFocusedView
+    ? computeWeeklyWorkCardSummary({
+        events: myWorkWindowEvents,
+        myEmployeeIds,
+        myRosterName: rosterName,
+        now,
+        timeZone,
+      })
+    : null;
+
   const activeOvertimeRows = overtimeRows.filter((row) => !row.voided_at);
   const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(activeOvertimeRows);
   const pendingCount = activeOvertimeRows.filter((row) => row.status === 'pending').length;
@@ -247,7 +270,7 @@ export default async function TodayPage() {
       ? Math.round((earnedMinutes / (earnedMinutes + usedMinutes)) * 100)
       : 0;
 
-  if (employeeOnly) {
+  if (isPersonalFocusedView) {
     const myTodayEvents = todayEvents.filter(isOwnEvent);
     const myPlannedMinutes = myTodayEvents.reduce((total, ev) => {
       const startMs = new Date(ev.start_time).getTime();
@@ -255,6 +278,13 @@ export default async function TodayPage() {
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return total;
       return total + Math.round((endMs - startMs) / 60000);
     }, 0);
+    const sharedCoworkersToday = coworkerOnly
+      ? new Set(
+          todayEvents
+            .filter((ev) => Boolean(ev.organization_id))
+            .map((ev) => ev.employee_id ?? ev.calendar_id),
+        ).size
+      : 0;
 
     return (
       <section className="space-y-5">
@@ -272,7 +302,9 @@ export default async function TodayPage() {
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#64748B]">
                 <span className="inline-flex items-center gap-1.5 text-[#1E3A8A]">
                   <Building2 className="h-3.5 w-3.5" />
-                  {primaryOrg ? `${primaryOrg.name} · Mi jornada` : 'Mi jornada'}
+                  {primaryOrg
+                    ? `${primaryOrg.name} · ${coworkerOnly ? 'Cuadrante compartido' : 'Mi jornada'}`
+                    : 'Mi jornada'}
                 </span>
                 <span aria-hidden="true">/</span>
                 <span className="rounded bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#334155]">
@@ -281,19 +313,60 @@ export default async function TodayPage() {
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">{greeting}</h1>
               <p className="text-xs text-[#64748B]">
-                Consulta tu próximo turno, ficha tu jornada y gestiona tu bolsa de horas.
+                {coworkerOnly
+                  ? `Consulta tus turnos y tus compañeras de hoy (${sharedCoworkersToday} en el cuadrante compartido). Tus horas extras son 100% privadas.`
+                  : 'Consulta tu próximo turno, ficha tu jornada y gestiona tu bolsa de horas.'}
               </p>
             </div>
 
             <Link
-              href="/overtime?new=true&kind=request"
+              href={coworkerOnly ? '/overtime?new=true' : '/overtime?new=true&kind=request'}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A]"
             >
               <Plus className="h-3.5 w-3.5" />
-              Solicitar día / cambio
+              {coworkerOnly ? 'Apuntar horas' : 'Solicitar día / cambio'}
             </Link>
           </div>
         </div>
+
+        {weeklyWorkSummary ? (
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[#1E3A8A]" />
+                <h2 className="text-sm font-bold text-[#0F172A]">
+                  Mi semana y próximos días libres
+                </h2>
+              </div>
+              <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+                Ver cuadrante
+              </Link>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                  Horas esta semana
+                </p>
+                <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A]">
+                  {formatMinutesToHoursMinutes(weeklyWorkSummary.plannedMinutesThisWeek)}{' '}
+                  <span className="text-xs font-semibold text-[#64748B]">
+                    / {formatMinutesToHoursMinutes(weeklyWorkSummary.weeklyTargetMinutes)}
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                  Próximo día libre
+                </p>
+                <p className="mt-1 text-xl font-bold text-[#0F172A]">
+                  {weeklyWorkSummary.nextDayOffDate
+                    ? formatShortDateEs(weeklyWorkSummary.nextDayOffDate)
+                    : 'Sin datos en 14 días'}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <TimeClockWidget
           timeZone={timeZone}
@@ -448,6 +521,18 @@ export default async function TodayPage() {
               puedes verlo.
             </p>
           )}
+
+          {showMedications ? (
+            <div className="mt-3 flex items-center justify-end">
+              <Link
+                href="/meds"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E3A8A] hover:underline"
+              >
+                Control de medicación (privado)
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          ) : null}
         </div>
       </section>
     );

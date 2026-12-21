@@ -184,4 +184,21 @@ describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () =
       "CHECK (notification_type IN ('medication', 'overtime_check', 'shift_upcoming', 'personal_event'))",
     );
   });
+
+  it('mantiene aislamiento estricto de horas/fichajes y cuadrante compartido sin recursión en 014', () => {
+    const migration014 = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/014_coworker_group_and_preferences.sql'),
+      'utf8',
+    );
+
+    expect(migration014).toContain("CHECK (mode IN ('company', 'coworker_group'))");
+    expect(migration014).toContain('ADD COLUMN IF NOT EXISTS roster_name text');
+    expect(migration014).toContain('CREATE OR REPLACE FUNCTION public.is_coworker_group(org_id uuid)');
+    expect(migration014).toContain('REVOKE ALL ON FUNCTION public.is_coworker_group(uuid) FROM PUBLIC;');
+    expect(migration014).toContain('GRANT EXECUTE ON FUNCTION public.is_coworker_group(uuid) TO authenticated;');
+    expect(migration014).toContain('DROP FUNCTION IF EXISTS public.create_organization(text, text);');
+    expect(migration014).toMatch(/overtime_select_personal_or_org[\s\S]*?is_coworker_group\(organization_id\)[\s\S]*?auth\.uid\(\)\)\s*=\s*user_id/i);
+    expect(migration014).toMatch(/time_clock_select_personal_or_org[\s\S]*?is_coworker_group\(organization_id\)[\s\S]*?auth\.uid\(\)\)\s*=\s*user_id/i);
+    expect(migration014).toMatch(/void_overtime_entry[\s\S]*?is_coworker_group\(v_entry\.organization_id\)[\s\S]*?v_entry\.user_id\s*<>\s*v_uid/i);
+  });
 });

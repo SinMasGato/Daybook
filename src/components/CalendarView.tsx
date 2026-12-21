@@ -40,10 +40,11 @@ interface CalendarViewProps {
   activeOrgId?: string | null;
   canManage?: boolean;
   employeeOnly?: boolean;
+  rosterName?: string | null;
   departments?: DepartmentRow[];
   employees?: EmployeeRow[];
   initialMonth?: string;
-  initialScope?: 'org' | 'personal';
+  initialScope?: 'all' | 'org' | 'personal';
   openNewOnLoad?: boolean;
   loadedRange?: { start: string; end: string };
 }
@@ -107,6 +108,7 @@ export function CalendarView({
   activeOrgId = null,
   canManage = true,
   employeeOnly = false,
+  rosterName = null,
   departments = [],
   employees = [],
   initialMonth,
@@ -120,8 +122,16 @@ export function CalendarView({
     initialMonth && initialMonth !== todayStr.slice(0, 7) ? `${initialMonth}-01` : todayStr;
 
   const hasOrg = Boolean(activeOrgId);
-  const resolvedInitialScope: 'org' | 'personal' =
-    initialScope === 'personal' ? 'personal' : initialScope === 'org' && hasOrg ? 'org' : hasOrg ? 'org' : 'personal';
+  const resolvedInitialScope: 'all' | 'org' | 'personal' =
+    initialScope === 'personal'
+      ? 'personal'
+      : initialScope === 'org' && hasOrg
+        ? 'org'
+        : initialScope === 'all' && hasOrg
+          ? 'all'
+          : hasOrg
+            ? 'all'
+            : 'personal';
   const initialPersonalCalendars = calendars.filter(
     (c) => !c.organization_id && c.user_id === userId,
   );
@@ -133,9 +143,9 @@ export function CalendarView({
         ? initialOrgCalendars
         : calendars;
 
-  const [scope, setScope] = useState<'org' | 'personal'>(resolvedInitialScope);
+  const [scope, setScope] = useState<'all' | 'org' | 'personal'>(resolvedInitialScope);
   const [viewMode, setViewMode] = useState<ViewMode>(
-    resolvedInitialScope === 'org' && hasOrg && !employeeOnly ? 'matrix' : 'month',
+    resolvedInitialScope !== 'personal' && hasOrg && !employeeOnly ? 'matrix' : 'month',
   );
   const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
@@ -296,6 +306,9 @@ export function CalendarView({
       scopedEmployeesForMatrix.map((e) => e.legacy_calendar_id).filter(Boolean),
     );
     return events.filter((ev) => {
+      if (scope === 'all' && !ev.organization_id) {
+        return visibleCalendarIds.has(ev.calendar_id);
+      }
       if (ev.organization_id !== activeOrgId) return false;
       if (selectedDeptId === 'all' && selectedEmployeeId === 'all' && !employeeSearch.trim()) {
         return true;
@@ -543,6 +556,18 @@ export function CalendarView({
               <button
                 type="button"
                 onClick={() => {
+                  setScope('all');
+                  setViewMode(employeeOnly ? 'month' : 'matrix');
+                }}
+                className={`min-h-9 rounded-md px-3 text-xs font-semibold transition ${
+                  scope === 'all' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+                }`}
+              >
+                Todo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setScope('org');
                   setViewMode(employeeOnly ? 'month' : 'matrix');
                 }}
@@ -550,7 +575,7 @@ export function CalendarView({
                   scope === 'org' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
                 }`}
               >
-                Empresa
+                Solo Trabajo
               </button>
               <button
                 type="button"
@@ -567,7 +592,7 @@ export function CalendarView({
             </div>
           ) : null}
 
-          {scope === 'org' ? (
+          {scope !== 'personal' ? (
             canManage ? (
               <>
                 <button
@@ -616,7 +641,7 @@ export function CalendarView({
       {/* Barra de vistas y navegación de rango */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xs">
         <div className="flex flex-wrap rounded-lg bg-[#F8FAFC] p-1">
-          {scope === 'org' && !employeeOnly ? (
+          {scope !== 'personal' && !employeeOnly ? (
             <button
               type="button"
               onClick={() => setViewMode('matrix')}
@@ -689,8 +714,8 @@ export function CalendarView({
         </div>
       </div>
 
-      {/* Filtros: Empresa (compactos) vs Personal (privado) */}
-      {scope === 'org' ? (
+      {/* Filtros: Empresa/Todo (compactos) vs Personal (privado) */}
+      {scope !== 'personal' ? (
         employeeOnly ? (
           <p className="text-xs font-medium text-[#64748B]">
             Mostrando únicamente tus turnos asignados.
@@ -819,7 +844,7 @@ export function CalendarView({
       )}
 
       {/* Cuadrante semanal B2B */}
-      {scope === 'org' && viewMode === 'matrix' ? (
+      {scope !== 'personal' && viewMode === 'matrix' ? (
         <WeeklyScheduleMatrix
           employees={scopedEmployeesForMatrix}
           departments={departments}
@@ -1405,8 +1430,10 @@ export function CalendarView({
         calendars={calendars}
         timezone={timeZone}
         initialMode="schedule"
+        rosterName={rosterName}
         managedOrganizations={organizations.filter(
-          (o) => o.role === 'owner' || o.role === 'manager',
+          (o) =>
+            o.mode === 'coworker_group' || o.role === 'owner' || o.role === 'manager',
         )}
       />
     </section>

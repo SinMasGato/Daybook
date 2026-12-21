@@ -390,3 +390,118 @@ export function buildWeeklyScheduleMatrix(params: {
     };
   });
 }
+
+function normalizePersonKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Empareja el nombre detectado en una captura del cuadrante con el empleado correspondiente,
+ * ignorando tildes, mayúsculas y espacios repetidos. Prioriza coincidencia exacta y luego por palabra/subcadena.
+ */
+export function matchRosterEmployee<
+  T extends Pick<EmployeeRow, 'id' | 'full_name' | 'legacy_calendar_id' | 'department_id'>,
+>(personName: string, employees: T[], myRosterName?: string | null): T | null {
+  const needle = normalizePersonKey(personName);
+  if (!needle) return null;
+
+  const exact = employees.find((emp) => normalizePersonKey(emp.full_name) === needle);
+  if (exact) return exact;
+
+  // Si coincide con el alias configurado en user_settings.roster_name, busca al empleado con ese alias o nombre.
+  const myKey = myRosterName ? normalizePersonKey(myRosterName) : '';
+  if (myKey && (needle === myKey || needle.includes(myKey) || myKey.includes(needle))) {
+    const aliasMatch = employees.find((emp) => {
+      const empKey = normalizePersonKey(emp.full_name);
+      return empKey === myKey || empKey.includes(myKey) || myKey.includes(empKey);
+    });
+    if (aliasMatch) return aliasMatch;
+  }
+
+  const tokenMatch = employees.find((emp) => {
+    const empKey = normalizePersonKey(emp.full_name);
+    return empKey.includes(needle) || needle.includes(empKey);
+  });
+  return tokenMatch ?? null;
+}
+
+export interface WeeklyWorkCardSummary {
+  plannedMinutesThisWeek: number;
+  weeklyTargetMinutes: number;
+  nextDayOffDate: string | null;
+}
+
+/**
+ * Calcula las horas laborales propias de la semana actual (Lunes..Domingo en `timeZone`)
+ * y el primer día libre (`YYYY-MM-DD`) dentro de los próximos 15 días [hoy..hoy+14].
+ */
+export function computeWeeklyWorkCardSummary(params: {
+  events: Array<{
+    employee_id?: string | null;
+    title: string;
+    start_time: string;
+    end_time: string;
+    organization_id?: string | null;
+  }>;
+  myEmployeeIds: Set<string>;
+  myRosterName?: string | null;
+  now: Date;
+  timeZone?: string;
+  weeklyTargetMinutes?: number;
+}): WeeklyWorkCardSummary {
+  const timeZone = params.timeZone ?? 'Europe/Madrid';
+  const weeklyTargetMinutes = params.weeklyTargetMinutes ?? 2400;
+  const todayStr = getLocalDateParts(params.now, timeZone).dateStr;
+
+  const [y, m, d] = todayStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const weekday = dt.getUTCDay();
+  const offsetToMonday = weekday === 0 ? -6 : 1 - weekday;
+  const weekStartStr = addDaysToIsoDate(todayStr, offsetToMonday);
+  const weekEndStr = addDaysToIsoDate(weekStartStr, 6);
+
+  const normalizedAlias = params.myRosterName ? normalizePersonKey(params.myRosterName) : '';
+  const workDaysSet = new Set<string>();
+  let plannedMinutesThisWeek = 0;
+
+  for (const ev of params.events) {
+    const isMyEmployee = Boolean(ev.employee_id && params.myEmployeeIds.has(ev.employee_id));
+    const isMyAlias =
+      !isMyEmployee &&
+      Boolean(normalizedAlias) &&
+      normalizePersonKey(ev.title).includes(normalizedAlias);
+
+    if (!isMyEmployee && !isMyAlias) continue;
+
+    const startMs = new Date(ev.start_time).getTime();
+    const endMs = new Date(ev.end_time).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+
+    const eventDateStr = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+    workDaysSet.add(eventDateStr);
+
+    if (eventDateStr >= weekStartStr && eventDateStr <= weekEndStr) {
+      plannedMinutesThisWeek += Math.round((endMs - startMs) / 60000);
+    }
+  }
+
+  let nextDayOffDate: string | null = null;
+  for (let i = 0; i <= 14; i += 1) {
+    const candidate = addDaysToIsoDate(todayStr, i);
+    if (!workDaysSet.has(candidate)) {
+      nextDayOffDate = candidate;
+      break;
+    }
+  }
+
+  return {
+    plannedMinutesThisWeek,
+    weeklyTargetMinutes,
+    nextDayOffDate,
+  };
+}

@@ -5,11 +5,13 @@ import { getSupabasePublicEnv } from '@/lib/env';
 import { buildContentSecurityPolicy } from '@/lib/security/csp';
 import { evaluateMfaGate } from '@/lib/security/mfa';
 import { sanitizeNextPath } from '@/lib/security/redirect';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 const PUBLIC_PATHS = [
   '/login',
+  '/auth/update-password',
   '/privacy',
   '/terms',
   '/api/health',
@@ -113,13 +115,27 @@ export async function middleware(request: NextRequest) {
 
     let isManager = false;
     if ((aalData?.currentLevel ?? 'aal1') !== 'aal2' && aalData?.nextLevel !== 'aal2' && !hasVerifiedFactor) {
-      const { data: managerMemberships, error: managerCheckError } = await supabase
+      const { data: companyManagerMemberships, error: companyManagerError } = await supabase
         .from('memberships')
-        .select('id')
+        .select('id, organizations!inner(mode)')
         .eq('user_id', user.id)
+        .eq('status', 'active')
         .in('role', ['owner', 'manager'])
+        .eq('organizations.mode', 'company')
         .limit(1);
-      isManager = !managerCheckError && (managerMemberships?.length ?? 0) > 0;
+
+      if (!companyManagerError) {
+        isManager = (companyManagerMemberships?.length ?? 0) > 0;
+      } else if (isMissingSchemaError(companyManagerError)) {
+        // Fallback seguro si aún no se ha aplicado la migración 014 (columna mode).
+        const { data: managerMemberships, error: managerCheckError } = await supabase
+          .from('memberships')
+          .select('id')
+          .eq('user_id', user.id)
+          .in('role', ['owner', 'manager'])
+          .limit(1);
+        isManager = !managerCheckError && (managerMemberships?.length ?? 0) > 0;
+      }
     }
 
     const mfaGate = evaluateMfaGate({
