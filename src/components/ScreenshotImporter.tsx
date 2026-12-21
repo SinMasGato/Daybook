@@ -23,6 +23,7 @@ interface ScreenshotImporterProps {
   calendars: CalendarRow[];
   timezone: string;
   initialMode?: ParseMode;
+  defaultScope?: 'all' | 'org' | 'personal';
   managedOrganizations?: OrganizationWithRole[];
   rosterName?: string | null;
 }
@@ -33,7 +34,48 @@ interface EditableScheduleRow extends ScheduleParsedItem {
   selected: boolean;
 }
 
-const PERSON_COLOR_PALETTE = ['#2D6A4F', '#2563EB', '#D97706', '#7C3AED', '#0891B2', '#DB2777'] as const;
+const WORK_COLOR_PALETTE = ['#1E3A8A', '#2563EB', '#0891B2', '#4F46E5'] as const;
+const PERSONAL_COLOR_PALETTE = ['#059669', '#D97706', '#DB2777', '#7C3AED'] as const;
+
+function resolveInitialTargetBucket(
+  defaultScope: 'all' | 'org' | 'personal' | undefined,
+  managedOrganizations: OrganizationWithRole[],
+): string {
+  if (defaultScope === 'personal') return 'own_personal';
+  if (managedOrganizations.length > 0) return `org:${managedOrganizations[0].id}`;
+  return 'own_work';
+}
+
+function parseTargetBucket(bucket: string): {
+  kind: 'org' | 'own_work' | 'own_personal';
+  orgId: string | null;
+  category: 'work' | 'other';
+} {
+  if (bucket === 'own_personal') {
+    return { kind: 'own_personal', orgId: null, category: 'other' };
+  }
+  if (bucket.startsWith('org:')) {
+    const orgId = bucket.slice(4);
+    if (orgId) {
+      return { kind: 'org', orgId, category: 'work' };
+    }
+  }
+  return { kind: 'own_work', orgId: null, category: 'work' };
+}
+
+function getCompatibleCalendarsForBucket(
+  calendars: CalendarRow[],
+  bucket: string,
+): CalendarRow[] {
+  const parsed = parseTargetBucket(bucket);
+  if (parsed.kind === 'org' && parsed.orgId) {
+    return calendars.filter((c) => c.organization_id === parsed.orgId);
+  }
+  if (parsed.kind === 'own_work') {
+    return calendars.filter((c) => !c.organization_id && c.category === 'work');
+  }
+  return calendars.filter((c) => !c.organization_id && c.category !== 'work');
+}
 
 interface EditableMedicationRow extends MedicationParsedItem {
   id: string;
@@ -134,13 +176,16 @@ export function ScreenshotImporter({
   calendars,
   timezone,
   initialMode = 'schedule',
+  defaultScope = 'all',
   managedOrganizations = [],
   rosterName = null,
 }: ScreenshotImporterProps) {
   const router = useRouter();
   const [mode, setMode] = useState<ParseMode>(initialMode);
   const [prevOpen, setPrevOpen] = useState(open);
-  const [targetOrgId, setTargetOrgId] = useState('');
+  const [targetBucket, setTargetBucket] = useState<string>(() =>
+    resolveInitialTargetBucket(defaultScope, managedOrganizations),
+  );
   const [files, setFiles] = useState<File[]>([]);
   const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [step, setStep] = useState<'upload' | 'review'>('upload');
@@ -161,10 +206,24 @@ export function ScreenshotImporter({
     setPrevOpen(open);
     if (open) {
       setMode(initialMode);
+      setTargetBucket(resolveInitialTargetBucket(defaultScope, managedOrganizations));
     }
   }
 
   if (!open) return null;
+
+  const parsedTarget = parseTargetBucket(targetBucket);
+  const compatibleCalendars = getCompatibleCalendarsForBucket(calendars, targetBucket);
+  const targetOrgName =
+    parsedTarget.kind === 'org' && parsedTarget.orgId
+      ? managedOrganizations.find((o) => o.id === parsedTarget.orgId)?.name ?? 'Equipo'
+      : null;
+  const targetDestinationLabel =
+    parsedTarget.kind === 'own_work'
+      ? 'Trabajo (propio)'
+      : parsedTarget.kind === 'own_personal'
+        ? 'Personal'
+        : `Trabajo compartido · ${targetOrgName}`;
 
   function resetAndClose() {
     setFiles([]);
@@ -183,9 +242,29 @@ export function ScreenshotImporter({
     onClose();
   }
 
-  function pickDefaultCalendarId(category: 'work' | 'boxing'): string {
-    const match = calendars.find((c) => c.category === category);
-    return match?.id ?? calendars[0]?.id ?? '';
+  function pickDefaultCalendarId(
+    category: 'work' | 'boxing',
+    bucket: string = targetBucket,
+  ): string {
+    const bucketCalendars = getCompatibleCalendarsForBucket(calendars, bucket);
+    if (bucketCalendars.length === 0) return '';
+    const parsed = parseTargetBucket(bucket);
+    if (parsed.kind === 'own_personal') {
+      const match = bucketCalendars.find((c) => c.category === category);
+      return match?.id ?? bucketCalendars[0]?.id ?? '';
+    }
+    const workMatch = bucketCalendars.find((c) => c.category === 'work');
+    return workMatch?.id ?? bucketCalendars[0]?.id ?? '';
+  }
+
+  function handleTargetBucketChange(nextBucket: string) {
+    setTargetBucket(nextBucket);
+    setScheduleRows((prev) =>
+      prev.map((row) => ({
+        ...row,
+        calendarId: pickDefaultCalendarId(row.suggestedCategory, nextBucket),
+      })),
+    );
   }
 
   function handleAddFiles(fileList: FileList | null) {
@@ -405,21 +484,35 @@ export function ScreenshotImporter({
 
         // Mapa de calendarios existentes + recién creados por persona
         const knownCalendars = [...calendars];
+        const bucketInfo = parseTargetBucket(targetBucket);
+        const activePalette =
+          bucketInfo.kind === 'own_personal' ? PERSONAL_COLOR_PALETTE : WORK_COLOR_PALETTE;
         const usedColors = new Set(knownCalendars.map((c) => c.color.toLowerCase()));
         let paletteIdx = 0;
 
         const nextPaletteColor = (): string => {
-          for (let i = 0; i < PERSON_COLOR_PALETTE.length; i++) {
-            const candidate = PERSON_COLOR_PALETTE[(paletteIdx + i) % PERSON_COLOR_PALETTE.length];
+          for (let i = 0; i < activePalette.length; i++) {
+            const candidate = activePalette[(paletteIdx + i) % activePalette.length];
             if (!usedColors.has(candidate.toLowerCase())) {
-              paletteIdx = (paletteIdx + i + 1) % PERSON_COLOR_PALETTE.length;
+              paletteIdx = (paletteIdx + i + 1) % activePalette.length;
               usedColors.add(candidate.toLowerCase());
               return candidate;
             }
           }
-          const fallback = PERSON_COLOR_PALETTE[paletteIdx % PERSON_COLOR_PALETTE.length];
+          const fallback = activePalette[paletteIdx % activePalette.length];
           paletteIdx += 1;
           return fallback;
+        };
+
+        const isCalendarCompatible = (cal: CalendarRow | undefined): boolean => {
+          if (!cal) return false;
+          if (bucketInfo.kind === 'org') {
+            return (cal.organization_id ?? null) === bucketInfo.orgId;
+          }
+          if (bucketInfo.kind === 'own_work') {
+            return !cal.organization_id && cal.category === 'work';
+          }
+          return !cal.organization_id && cal.category !== 'work';
         };
 
         const resolvedCalendarByPerson = new Map<string, string>();
@@ -431,13 +524,13 @@ export function ScreenshotImporter({
           ),
         );
 
-        const normalizedTargetOrgId = targetOrgId || null;
+        const normalizedTargetOrgId = bucketInfo.orgId;
         const resolvedEmployeeByPerson = new Map<string, { id: string; department_id: string | null }>();
 
         for (const personName of distinctPersons) {
           const lower = personName.toLowerCase();
           const match = knownCalendars.find((c) => {
-            if ((c.organization_id ?? null) !== normalizedTargetOrgId) return false;
+            if (!isCalendarCompatible(c)) return false;
             const cLower = c.name.trim().toLowerCase();
             return cLower === lower || cLower === `trabajo · ${lower}` || cLower === `trabajo - ${lower}`;
           });
@@ -451,7 +544,7 @@ export function ScreenshotImporter({
                 user_id: user.id,
                 organization_id: normalizedTargetOrgId,
                 name: personName,
-                category: 'work',
+                category: bucketInfo.category,
                 color: nextPaletteColor(),
                 is_visible: true,
               })
@@ -527,32 +620,48 @@ export function ScreenshotImporter({
           }
         }
 
-        // Asegura que los eventos de empresa se vinculen siempre a un calendario del mismo ámbito.
-        let fallbackOrgCalendarId: string | null = null;
-        if (normalizedTargetOrgId) {
-          const existingOrgCal = knownCalendars.find(
-            (c) => (c.organization_id ?? null) === normalizedTargetOrgId,
-          );
-          if (existingOrgCal) {
-            fallbackOrgCalendarId = existingOrgCal.id;
-          } else {
-            const { data: createdFallback, error: fallbackError } = await supabase
-              .from('calendars')
-              .insert({
-                user_id: user.id,
-                organization_id: normalizedTargetOrgId,
-                name: 'General',
-                category: 'work',
-                color: nextPaletteColor(),
-                is_visible: true,
-              })
-              .select()
-              .single();
-            if (!fallbackError && createdFallback) {
-              knownCalendars.push(createdFallback);
-              fallbackOrgCalendarId = createdFallback.id;
-            }
+        // Asegura que cada evento caiga estrictamente en un calendario compatible con el apartado elegido.
+        let fallbackCalendarId: string | null = null;
+        const ensureFallbackCalendar = async (): Promise<string | null> => {
+          if (fallbackCalendarId) return fallbackCalendarId;
+          const existingCompatible = knownCalendars.find((c) => isCalendarCompatible(c));
+          if (existingCompatible) {
+            fallbackCalendarId = existingCompatible.id;
+            return fallbackCalendarId;
           }
+          const defaultName =
+            bucketInfo.kind === 'own_work'
+              ? 'Trabajo'
+              : bucketInfo.kind === 'own_personal'
+                ? 'Personal'
+                : 'General';
+          const { data: createdFallback, error: fallbackError } = await supabase
+            .from('calendars')
+            .insert({
+              user_id: user.id,
+              organization_id: normalizedTargetOrgId,
+              name: defaultName,
+              category: bucketInfo.category,
+              color: nextPaletteColor(),
+              is_visible: true,
+            })
+            .select()
+            .single();
+          if (!fallbackError && createdFallback) {
+            knownCalendars.push(createdFallback);
+            fallbackCalendarId = createdFallback.id;
+          }
+          return fallbackCalendarId;
+        };
+
+        const needsFallback = selectedRows.some((row) => {
+          const personKey = row.personName?.trim().toLowerCase();
+          const candidateId =
+            (personKey ? resolvedCalendarByPerson.get(personKey) : undefined) ?? row.calendarId;
+          return !isCalendarCompatible(knownCalendars.find((c) => c.id === candidateId));
+        });
+        if (needsFallback) {
+          await ensureFallbackCalendar();
         }
 
         const inserts = selectedRows.map((row) => {
@@ -560,14 +669,11 @@ export function ScreenshotImporter({
           let calendarId =
             (personKey ? resolvedCalendarByPerson.get(personKey) : undefined) ?? row.calendarId;
           const resolvedCal = knownCalendars.find((c) => c.id === calendarId);
-          if (
-            normalizedTargetOrgId &&
-            (resolvedCal?.organization_id ?? null) !== normalizedTargetOrgId
-          ) {
-            calendarId = fallbackOrgCalendarId ?? calendarId;
+          if (!isCalendarCompatible(resolvedCal)) {
+            calendarId = fallbackCalendarId ?? '';
           }
           if (!calendarId) {
-            throw new Error('Selecciona un calendario destino para cada fila.');
+            throw new Error('No se pudo asignar un calendario compatible para el destino elegido.');
           }
           const endDate =
             row.endTime <= row.startTime ? addDaysToIsoDate(row.date, 1) : row.date;
@@ -647,7 +753,7 @@ export function ScreenshotImporter({
           return;
         }
 
-        const normalizedTargetOrgId = targetOrgId || null;
+        const normalizedTargetOrgId = parseTargetBucket(targetBucket).orgId;
         const inserts = selectedRows.map((row) => {
           const totalMinutes = Math.max(0, Math.trunc(row.hours)) * 60 + Math.max(0, Math.trunc(row.mins));
           if (totalMinutes < 1 || totalMinutes > 1440) {
@@ -777,26 +883,27 @@ export function ScreenshotImporter({
               </p>
             </div>
 
-            {mode === 'schedule' && managedOrganizations.length > 0 ? (
+            {mode === 'schedule' ? (
               <div>
                 <label
-                  htmlFor="import-target-org"
+                  htmlFor="import-target-bucket"
                   className="mb-1 block text-xs font-semibold text-[#64748B]"
                 >
                   Guardar en
                 </label>
                 <select
-                  id="import-target-org"
-                  value={targetOrgId}
-                  onChange={(e) => setTargetOrgId(e.target.value)}
+                  id="import-target-bucket"
+                  value={targetBucket}
+                  onChange={(e) => handleTargetBucketChange(e.target.value)}
                   className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
                 >
-                  <option value="">Personal</option>
                   {managedOrganizations.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name} (equipo compartido)
+                    <option key={org.id} value={`org:${org.id}`}>
+                      Trabajo compartido · {org.name}
                     </option>
                   ))}
+                  <option value="own_work">Trabajo (mi calendario de trabajo)</option>
+                  <option value="own_personal">Personal (tiempo libre y citas)</option>
                 </select>
               </div>
             ) : null}
@@ -906,6 +1013,22 @@ export function ScreenshotImporter({
 
             {mode === 'schedule' ? (
               <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-1 font-semibold ${
+                      parsedTarget.kind === 'own_personal'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-blue-50 text-[#1E3A8A]'
+                    }`}
+                  >
+                    Destino: {targetDestinationLabel}
+                  </span>
+                  <span className="text-[#64748B]">
+                    {compatibleCalendars.length === 0
+                      ? 'Se creará el calendario automáticamente al guardar.'
+                      : `${compatibleCalendars.length} ${compatibleCalendars.length === 1 ? 'calendario compatible' : 'calendarios compatibles'}`}
+                  </span>
+                </div>
                 {existingScheduleCount > 0 ? (
                   <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                     <p className="font-semibold">
@@ -1069,7 +1192,16 @@ export function ScreenshotImporter({
                           }
                           className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
                         >
-                          {calendars.map((cal) => (
+                          {compatibleCalendars.length === 0 ? (
+                            <option value="">
+                              {row.personName?.trim()
+                                ? `Se creará "${row.personName.trim()}"`
+                                : parsedTarget.kind === 'own_personal'
+                                  ? 'Se creará "Personal"'
+                                  : 'Se creará "Trabajo"'}
+                            </option>
+                          ) : null}
+                          {compatibleCalendars.map((cal) => (
                             <option key={cal.id} value={cal.id}>
                               {cal.name}
                             </option>

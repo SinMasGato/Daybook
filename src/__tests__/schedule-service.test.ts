@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildBulkMovePayload,
   buildWeeklyScheduleMatrix,
   calculateNightMinutes,
+  classifyCalendarScopes,
   computeWeeklyWorkCardSummary,
   evaluateRestCompliance,
   evaluateWeeklyHoursCompliance,
@@ -299,5 +301,44 @@ describe('matchRosterEmployee y computeWeeklyWorkCardSummary', () => {
     expect(summary.plannedMinutesThisWeek).toBe(840);
     expect(summary.weeklyTargetMinutes).toBe(2400);
     expect(summary.nextDayOffDate).toBe('2026-05-07');
+  });
+});
+
+describe('classifyCalendarScopes y buildBulkMovePayload', () => {
+  it('separa estrictamente calendarios de empresa, trabajo propio y personal propio', () => {
+    const calendars = [
+      { id: 'c-org', user_id: 'u-1', organization_id: 'org-1', category: 'work' },
+      { id: 'c-other-org', user_id: 'u-2', organization_id: 'org-2', category: 'work' },
+      { id: 'c-own-work', user_id: 'u-1', organization_id: null, category: 'work' },
+      { id: 'c-own-pers', user_id: 'u-1', organization_id: null, category: 'other' },
+      { id: 'c-own-box', user_id: 'u-1', organization_id: null, category: 'boxing' },
+      { id: 'c-foreign-pers', user_id: 'u-2', organization_id: null, category: 'other' },
+    ];
+
+    const scopes = classifyCalendarScopes(calendars, 'u-1', 'org-1');
+    expect(scopes.orgCalendars.map((c) => c.id)).toEqual(['c-org']);
+    expect(scopes.ownWorkCalendars.map((c) => c.id)).toEqual(['c-own-work']);
+    expect(scopes.ownPersonalCalendars.map((c) => c.id)).toEqual(['c-own-pers', 'c-own-box']);
+    expect(scopes.workCalendars.map((c) => c.id)).toEqual(['c-org', 'c-own-work']);
+    expect(scopes.personalCalendars.map((c) => c.id)).toEqual(['c-own-pers', 'c-own-box']);
+  });
+
+  it('limpia organization_id, employee_id, department_id y split_group_id al mover a un calendario propio', () => {
+    expect(
+      buildBulkMovePayload({ id: 'cal-personal', organization_id: null }),
+    ).toEqual({
+      calendar_id: 'cal-personal',
+      organization_id: null,
+      employee_id: null,
+      department_id: null,
+      split_group_id: null,
+    });
+
+    expect(
+      buildBulkMovePayload({ id: 'cal-org', organization_id: 'org-99' }),
+    ).toEqual({
+      calendar_id: 'cal-org',
+      organization_id: 'org-99',
+    });
   });
 });
