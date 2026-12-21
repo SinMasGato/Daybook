@@ -43,7 +43,8 @@ function isInvalidApiKeyMessage(message: string): boolean {
 }
 
 function extractLiveGeminiCandidates(models: Model[], triedModels: Set<string>): string[] {
-  const flashModels: string[] = [];
+  const stableFlashModels: string[] = [];
+  const previewFlashModels: string[] = [];
   const otherModels: string[] = [];
 
   for (const item of models) {
@@ -62,14 +63,19 @@ function extractLiveGeminiCandidates(models: Model[], triedModels: Set<string>):
       continue;
     }
 
-    if (modelId.toLowerCase().includes('flash')) {
-      flashModels.push(modelId);
+    const lower = modelId.toLowerCase();
+    if (lower.includes('flash')) {
+      if (lower.includes('preview') || lower.includes('exp')) {
+        previewFlashModels.push(modelId);
+      } else {
+        stableFlashModels.push(modelId);
+      }
     } else {
       otherModels.push(modelId);
     }
   }
 
-  return [...flashModels, ...otherModels].slice(0, 6);
+  return [...stableFlashModels, ...previewFlashModels, ...otherModels].slice(0, 6);
 }
 
 async function discoverLiveGeminiModels(
@@ -108,6 +114,7 @@ export async function extractStructuredJsonFromImage(
   let lastStatus: number | undefined;
   let abortedByAuthOrQuota = false;
   let sawNotFound = false;
+  let first503Model: string | null = null;
   const triedModels = new Set<string>();
 
   const contents = [
@@ -150,6 +157,7 @@ export async function extractStructuredJsonFromImage(
         const message = getSafeErrorMessage(error);
         lastStatus = status;
         if (status === 404) sawNotFound = true;
+        if (status === 503 && !first503Model) first503Model = model;
         console.error('[ai-provider] error:', {
           model,
           status,
@@ -186,6 +194,7 @@ export async function extractStructuredJsonFromImage(
             const fallbackMessage = getSafeErrorMessage(fallbackError);
             lastStatus = fallbackStatus;
             if (fallbackStatus === 404) sawNotFound = true;
+            if (fallbackStatus === 503 && !first503Model) first503Model = model;
             console.error('[ai-provider] error:', {
               model,
               status: fallbackStatus,
@@ -228,6 +237,15 @@ export async function extractStructuredJsonFromImage(
       if (liveResult !== null) {
         return { ok: true, rawText: liveResult };
       }
+    }
+  }
+
+  if (!abortedByAuthOrQuota && lastStatus === 503 && first503Model) {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    triedModels.delete(first503Model);
+    const retryResult = await tryCandidateList([first503Model]);
+    if (retryResult !== null) {
+      return { ok: true, rawText: retryResult };
     }
   }
 
