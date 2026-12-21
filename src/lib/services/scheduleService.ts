@@ -505,3 +505,77 @@ export function computeWeeklyWorkCardSummary(params: {
     nextDayOffDate,
   };
 }
+
+export interface ClassifiedCalendarScopes<T> {
+  ownWorkCalendars: T[];
+  ownPersonalCalendars: T[];
+  orgCalendars: T[];
+  workCalendars: T[];
+  personalCalendars: T[];
+}
+
+/**
+ * Separa estrictamente los calendarios de organización, trabajo propio y personal propio.
+ * Evita mezclar calendarios propios con category='work' dentro de Personal.
+ */
+export function classifyCalendarScopes<
+  T extends { organization_id?: string | null; user_id: string; category: string },
+>(
+  calendars: T[],
+  userId: string,
+  activeOrgId: string | null,
+): ClassifiedCalendarScopes<T> {
+  const ownWorkCalendars = calendars.filter(
+    (c) => !c.organization_id && c.user_id === userId && c.category === 'work',
+  );
+  const ownPersonalCalendars = calendars.filter(
+    (c) => !c.organization_id && c.user_id === userId && c.category !== 'work',
+  );
+  const orgCalendars = activeOrgId
+    ? calendars.filter((c) => c.organization_id === activeOrgId)
+    : [];
+
+  return {
+    ownWorkCalendars,
+    ownPersonalCalendars,
+    orgCalendars,
+    workCalendars: [...orgCalendars, ...ownWorkCalendars],
+    personalCalendars: ownPersonalCalendars,
+  };
+}
+
+export type BulkMovePayload =
+  | {
+      calendar_id: string;
+      organization_id: null;
+      employee_id: null;
+      department_id: null;
+      split_group_id: null;
+    }
+  | {
+      calendar_id: string;
+      organization_id: string;
+    };
+
+/**
+ * Construye el payload seguro para mover eventos en lote a otro calendario.
+ * Al pasar a un calendario propio (sin organization_id), limpia los vínculos de empresa.
+ */
+export function buildBulkMovePayload(targetCalendar: {
+  id: string;
+  organization_id?: string | null;
+}): BulkMovePayload {
+  if (!targetCalendar.organization_id) {
+    return {
+      calendar_id: targetCalendar.id,
+      organization_id: null,
+      employee_id: null,
+      department_id: null,
+      split_group_id: null,
+    };
+  }
+  return {
+    calendar_id: targetCalendar.id,
+    organization_id: targetCalendar.organization_id,
+  };
+}
