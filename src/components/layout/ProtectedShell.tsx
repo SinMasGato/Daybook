@@ -16,6 +16,7 @@ import { SwUpdateBanner } from '@/components/SwUpdateBanner';
 import { TimezoneNotice } from '@/components/TimezoneNotice';
 import type { Database } from '@/types/database';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
+import { isEmployeeOnlyView } from '@/lib/services/hrService';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
@@ -43,7 +44,19 @@ export function ProtectedShell({
 }: ProtectedShellProps) {
   const activeOrg = organizations[0] ?? null;
   const pathname = usePathname();
-  const contextLabel = activeOrg ? `${activeOrg.name} · Operaciones` : 'Centro de operaciones';
+  const employeeOnly = isEmployeeOnlyView(organizations);
+  const navItems = employeeOnly
+    ? ([
+        { href: '/', label: 'Panel', mobileLabel: 'Panel', icon: LayoutDashboard },
+        { href: '/calendar', label: 'Mi horario', mobileLabel: 'Mi horario', icon: CalendarDays },
+        { href: '/overtime', label: 'Mi bolsa', mobileLabel: 'Mi bolsa', icon: Clock },
+      ] as const)
+    : NAV_ITEMS;
+  const contextLabel = activeOrg
+    ? employeeOnly
+      ? `${activeOrg.name} · Portal empleado`
+      : `${activeOrg.name} · Operaciones`
+    : 'Centro de operaciones';
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#F8FAFC] text-[#0F172A]">
@@ -103,7 +116,7 @@ export function ProtectedShell({
                 Gestión operativa
               </p>
               <nav className="space-y-1">
-                {NAV_ITEMS.map((item) => {
+                {navItems.map((item) => {
                   const Icon = item.icon;
                   const active =
                     item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
@@ -168,8 +181,12 @@ export function ProtectedShell({
         aria-label="Navegación principal"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-[#E2E8F0] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-4 gap-1 px-2 py-1.5">
-          {NAV_ITEMS.map((item) => {
+        <div
+          className={`mx-auto grid max-w-3xl gap-1 px-2 py-1.5 ${
+            employeeOnly ? 'grid-cols-3' : 'grid-cols-4'
+          }`}
+        >
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 

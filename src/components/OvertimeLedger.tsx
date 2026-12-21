@@ -2,10 +2,26 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, Clock, Copy, Download, FileText, Loader2, Pencil, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Ban,
+  ChevronDown,
+  Clock,
+  Copy,
+  Download,
+  FileText,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { exportOvertimePdf } from '@/lib/export/pdfReport';
+import { voidOvertimeEntry } from '@/lib/services/timeClockService';
 import type { Database, OvertimeEntryType } from '@/types/database';
 import {
   formatMinutesToHoursMinutes,
@@ -35,6 +51,7 @@ interface OvertimeLedgerProps {
   initialSummary?: OvertimeSummary;
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
+  openRequestOnLoad?: boolean;
   organizations?: OrganizationWithRole[];
 }
 
@@ -49,20 +66,27 @@ export function OvertimeLedger({
   initialSummary,
   workEvents,
   openNewOnLoad,
+  openRequestOnLoad = false,
   organizations = [],
 }: OvertimeLedgerProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
+  const defaultRequestOrgId = organizations[0]?.id ?? '';
 
   const [formOpen, setFormOpen] = useState(openNewOnLoad);
   const [importOpen, setImportOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<OvertimeRow | null>(null);
-  const [entryType, setEntryType] = useState<OvertimeEntryType>('earned');
+  const [entryType, setEntryType] = useState<OvertimeEntryType>(
+    openRequestOnLoad ? 'used' : 'earned',
+  );
+  const [requestKind, setRequestKind] = useState<'standard' | 'time_off' | 'shift_change'>(
+    openRequestOnLoad ? 'time_off' : 'standard',
+  );
   const [entryDate, setEntryDate] = useState(todayStr);
-  const [hoursInput, setHoursInput] = useState('0');
-  const [minutesInput, setMinutesInput] = useState('30');
+  const [hoursInput, setHoursInput] = useState(openRequestOnLoad ? '8' : '0');
+  const [minutesInput, setMinutesInput] = useState(openRequestOnLoad ? '0' : '30');
   const [eventId, setEventId] = useState('');
-  const [selectedOrgId, setSelectedOrgId] = useState('');
+  const [selectedOrgId, setSelectedOrgId] = useState(openRequestOnLoad ? defaultRequestOrgId : '');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -75,6 +99,13 @@ export function OvertimeLedger({
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [restoring, setRestoring] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending' | 'approved' | 'rejected' | 'voided'
+  >('all');
+  const [monthFilter, setMonthFilter] = useState('');
+  const [voidingEntryId, setVoidingEntryId] = useState<string | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidBusy, setVoidBusy] = useState(false);
   const [extraEntries, setExtraEntries] = useState<OvertimeRow[]>([]);
   const [prevEntriesRef, setPrevEntriesRef] = useState(entries);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -87,14 +118,53 @@ export function OvertimeLedger({
   }
 
   const displayedEntries = useMemo(() => {
-    if (extraEntries.length === 0) return entries;
-    const seen = new Set(entries.map((e) => e.id));
-    const uniqueExtra = extraEntries.filter((e) => !seen.has(e.id));
-    return [...entries, ...uniqueExtra];
+    const base =
+      extraEntries.length === 0
+        ? entries
+        : (() => {
+            const seen = new Set(entries.map((e) => e.id));
+            const uniqueExtra = extraEntries.filter((e) => !seen.has(e.id));
+            return [...entries, ...uniqueExtra];
+          })();
+    return base.filter((entry) => {
+      if (monthFilter && !entry.entry_date.startsWith(monthFilter)) {
+        return false;
+      }
+      const isVoided = Boolean(entry.voided_at);
+      if (statusFilter === 'voided') return isVoided;
+      if (isVoided) return false;
+      if (statusFilter === 'all') return true;
+      const effectiveStatus = entry.status ?? 'approved';
+      return effectiveStatus === statusFilter;
+    });
+  }, [entries, extraEntries, monthFilter, statusFilter]);
+
+  const availableMonths = useMemo(() => {
+    const months = new Set<string>();
+    for (const entry of [...entries, ...extraEntries]) {
+      months.add(entry.entry_date.slice(0, 7));
+    }
+    return Array.from(months).sort((a, b) => b.localeCompare(a));
   }, [entries, extraEntries]);
 
-  const totalCount = Math.max(initialTotalCount ?? displayedEntries.length, displayedEntries.length);
-  const remainingCount = Math.max(0, totalCount - displayedEntries.length);
+  const loadedCount = useMemo(() => {
+    const seen = new Set(entries.map((e) => e.id));
+    const uniqueExtra = extraEntries.filter((e) => !seen.has(e.id));
+    return entries.length + uniqueExtra.length;
+  }, [entries, extraEntries]);
+
+  const totalCount = Math.max(initialTotalCount ?? loadedCount, loadedCount);
+  const remainingCount = Math.max(0, totalCount - loadedCount);
+
+  const managedOrgAlertThreshold = useMemo(() => {
+    const managed = organizations.filter((o) => o.role === 'owner' || o.role === 'manager');
+    if (managed.length === 0) return null;
+    const minThreshold = managed.reduce((acc, org) => {
+      const value = org.overtime_alert_threshold_minutes ?? 900;
+      return Math.min(acc, value);
+    }, 900);
+    return minThreshold;
+  }, [organizations]);
 
   useEffect(() => {
     return () => {
@@ -132,6 +202,7 @@ export function OvertimeLedger({
 
   function openNewForm(defaultType: OvertimeEntryType = 'earned') {
     setEditingEntry(null);
+    setRequestKind('standard');
     setEntryType(defaultType);
     setEntryDate(todayStr);
     setHoursInput('0');
@@ -143,8 +214,23 @@ export function OvertimeLedger({
     setFormOpen(true);
   }
 
+  function openRequestForm(kind: 'time_off' | 'shift_change' = 'time_off') {
+    setEditingEntry(null);
+    setRequestKind(kind);
+    setEntryType('used');
+    setEntryDate(todayStr);
+    setHoursInput(kind === 'time_off' ? '8' : '0');
+    setMinutesInput(kind === 'time_off' ? '0' : '30');
+    setEventId('');
+    setSelectedOrgId(defaultRequestOrgId);
+    setNotes('');
+    setFormError(null);
+    setFormOpen(true);
+  }
+
   function openEditForm(entry: OvertimeRow) {
     setEditingEntry(entry);
+    setRequestKind('standard');
     setEntryType(entry.entry_type);
     setEntryDate(entry.entry_date);
     setHoursInput(String(Math.floor(entry.minutes / 60)));
@@ -169,12 +255,20 @@ export function OvertimeLedger({
     const m = Number(minutesInput || '0');
     const totalMinutes = (Number.isFinite(h) ? Math.trunc(h) : 0) * 60 + (Number.isFinite(m) ? Math.trunc(m) : 0);
 
+    const trimmedNotes = notes.trim();
+    const finalNotes =
+      !editingEntry && requestKind === 'shift_change'
+        ? trimmedNotes.toLowerCase().includes('cambio de turno')
+          ? trimmedNotes
+          : `[Cambio de turno] ${trimmedNotes || 'Solicitud de cambio de turno'}`
+        : trimmedNotes;
+
     const parsed = overtimeEntrySchema.safeParse({
       entry_date: entryDate,
       entry_type: entryType,
       minutes: totalMinutes,
       event_id: eventId ? eventId : null,
-      notes: notes.trim() ? notes.trim() : null,
+      notes: finalNotes ? finalNotes : null,
     });
 
     if (!parsed.success) {
@@ -307,23 +401,62 @@ export function OvertimeLedger({
     }
   }
 
+  async function handleVoidConfirm(entry: OvertimeRow) {
+    setFormError(null);
+    setVoidBusy(true);
+    try {
+      const supabase = createClient();
+      const result = await voidOvertimeEntry(supabase, {
+        entryId: entry.id,
+        reason: voidReason,
+      });
+
+      if (!result.ok) {
+        setFormError(result.error);
+        return;
+      }
+
+      setVoidingEntryId(null);
+      setVoidReason('');
+      router.refresh();
+    } catch {
+      setFormError('Error de conexión al anular el registro.');
+    } finally {
+      setVoidBusy(false);
+    }
+  }
+
   async function handleLoadMore() {
     setLoadingMore(true);
     try {
       const supabase = createClient();
-      const fromIdx = displayedEntries.length;
+      const fromIdx = loadedCount;
       const toIdx = fromIdx + OVERTIME_PAGE_SIZE - 1;
-      const { data, error } = await supabase
+      const res = await supabase
         .from('overtime_entries')
         .select(
-          'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at',
+          'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
         )
         .eq('user_id', userId)
         .order('entry_date', { ascending: false })
         .order('created_at', { ascending: false })
         .range(fromIdx, toIdx);
 
-      if (!error && data && data.length > 0) {
+      let data = res.data;
+      if (res.error) {
+        const legacyRes = await supabase
+          .from('overtime_entries')
+          .select(
+            'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at',
+          )
+          .eq('user_id', userId)
+          .order('entry_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .range(fromIdx, toIdx);
+        data = legacyRes.data as typeof data;
+      }
+
+      if (data && data.length > 0) {
         setExtraEntries((prev) => [...prev, ...(data as OvertimeRow[])]);
       }
     } finally {
@@ -502,6 +635,21 @@ export function OvertimeLedger({
         </div>
       </div>
 
+      {/* Alerta discreta de bolsa acumulada para mandos */}
+      {managedOrgAlertThreshold !== null && totals.net > managedOrgAlertThreshold ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <p className="tabular-nums">
+            Tu bolsa neta acumulada ({formatMinutesToHoursMinutes(totals.net)}) supera el umbral de
+            alerta configurado ({formatMinutesToHoursMinutes(managedOrgAlertThreshold)}). Revisa
+            posibles compensaciones en tu centro.
+          </p>
+        </div>
+      ) : null}
+
       {/* Tarjeta resumen compacta para priorizar el historial visible */}
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -537,7 +685,7 @@ export function OvertimeLedger({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => openNewForm('earned')}
@@ -553,6 +701,15 @@ export function OvertimeLedger({
             >
               Usar horas libres
             </button>
+            {organizations.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => openRequestForm('time_off')}
+                className="inline-flex min-h-11 flex-1 select-none items-center justify-center whitespace-nowrap rounded-lg border border-[#1E3A8A]/25 bg-blue-50/70 px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] transition hover:bg-blue-100/70 active:scale-[0.98] sm:flex-initial sm:text-sm"
+              >
+                Solicitar día libre / cambio
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -601,6 +758,39 @@ export function OvertimeLedger({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
+            {!editingEntry && requestKind !== 'standard' ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestKind('time_off');
+                    setEntryType('used');
+                  }}
+                  className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
+                    requestKind === 'time_off'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]'
+                  }`}
+                >
+                  Día libre
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestKind('shift_change');
+                    setEntryType('used');
+                  }}
+                  className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
+                    requestKind === 'shift_change'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]'
+                  }`}
+                >
+                  Cambio de turno
+                </button>
+              </div>
+            ) : null}
+
             {organizations.length > 0 ? (
               <div>
                 <label
@@ -772,11 +962,11 @@ export function OvertimeLedger({
       {/* Historial */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
               Historial
             </h2>
-            {entries.length > 0 ? (
+            {displayedEntries.length > 0 && statusFilter !== 'voided' ? (
               <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-[#6B7280]">
                 <input
                   type="checkbox"
@@ -787,6 +977,42 @@ export function OvertimeLedger({
                 Seleccionar todo
               </label>
             ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrar por estado"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(
+                  e.target.value as 'all' | 'pending' | 'approved' | 'rejected' | 'voided',
+                );
+                setSelectedIds([]);
+              }}
+              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A] sm:text-xs"
+            >
+              <option value="all">Todos</option>
+              <option value="pending">Pendientes</option>
+              <option value="approved">Aprobadas</option>
+              <option value="rejected">Rechazadas</option>
+              <option value="voided">Anuladas</option>
+            </select>
+            <select
+              aria-label="Filtrar por mes"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A] sm:text-xs"
+            >
+              <option value="">Todos los meses</option>
+              {availableMonths.map((month) => {
+                const [y, m] = month.split('-').map(Number);
+                return (
+                  <option key={month} value={month}>
+                    {formatMonthYearEs(y, m)}
+                  </option>
+                );
+              })}
+            </select>
           </div>
 
           {selectedIds.length > 0 ? (
@@ -818,95 +1044,187 @@ export function OvertimeLedger({
             <ul className="space-y-2">
               {displayedEntries.map((entry) => {
               const isEarned = entry.entry_type === 'earned';
+              const isVoided = Boolean(entry.voided_at);
+              const requiresVoidReason =
+                !isVoided &&
+                (entry.organization_id != null || (entry.status != null && entry.status !== 'pending'));
+              const effectiveStatus = entry.status ?? 'approved';
               const linkedEvent = entry.event_id ? workEventMap.get(entry.event_id) : null;
               const isSelected = selectedIds.includes(entry.id);
               const isExpanded = expandedIds.includes(entry.id);
+              const isVoidingThis = voidingEntryId === entry.id;
               const formattedDate = formatShortDateEs(entry.entry_date);
 
               return (
                 <li
                   key={entry.id}
-                  className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-3 shadow-xs transition ${
-                    isSelected
-                      ? 'border-[#1E3A8A]/40 bg-slate-50'
-                      : 'border-[#E2E8F0] bg-white'
+                  className={`rounded-xl border px-3 py-3 shadow-xs transition ${
+                    isVoided
+                      ? 'border-slate-200 bg-slate-50 opacity-80'
+                      : isSelected
+                        ? 'border-[#1E3A8A]/40 bg-slate-50'
+                        : 'border-[#E2E8F0] bg-white'
                   }`}
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-2">
-                    <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelectOne(entry.id)}
-                        aria-label={`Seleccionar registro ${formattedDate}`}
-                        className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => toggleExpandOne(entry.id)}
-                      aria-expanded={isExpanded}
-                      className="min-w-0 flex-1 py-1 text-left"
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
-                            isEarned
-                              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
-                              : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
-                          }`}
-                        >
-                          {isEarned ? '+' : '-'}
-                          {formatMinutesToHoursMinutes(entry.minutes)}
-                        </span>
-                        <span className="text-xs font-medium tabular-nums text-[#475569]">
-                          {formattedDate}
-                        </span>
-                        {entry.status && entry.status !== 'approved' ? (
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-start gap-2">
+                      {!isVoided ? (
+                        <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectOne(entry.id)}
+                            aria-label={`Seleccionar registro ${formattedDate}`}
+                            className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
+                          />
+                        </label>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => toggleExpandOne(entry.id)}
+                        aria-expanded={isExpanded}
+                        className="min-w-0 flex-1 py-1 text-left"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                              entry.status === 'pending'
-                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
+                              isVoided
+                                ? 'bg-slate-200 text-slate-600 line-through'
+                                : isEarned
+                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
                             }`}
                           >
-                            {entry.status === 'pending' ? 'Pendiente' : 'Rechazada'}
+                            {isEarned ? '+' : '-'}
+                            {formatMinutesToHoursMinutes(entry.minutes)}
                           </span>
+                          <span className="text-xs font-medium tabular-nums text-[#475569]">
+                            {formattedDate}
+                          </span>
+                          {isVoided ? (
+                            <span className="inline-flex items-center rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                              Anulada
+                            </span>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                                effectiveStatus === 'pending'
+                                  ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                  : effectiveStatus === 'rejected'
+                                    ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                                    : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                              }`}
+                            >
+                              {effectiveStatus === 'pending'
+                                ? 'Pendiente'
+                                : effectiveStatus === 'rejected'
+                                  ? 'Rechazada'
+                                  : 'Aprobada'}
+                            </span>
+                          )}
+                        </div>
+                        {linkedEvent ? (
+                          <p className="mt-0.5 text-xs text-[#64748B]">{linkedEvent.title}</p>
                         ) : null}
+                        {entry.void_reason ? (
+                          <p className="mt-1 text-xs text-slate-600">
+                            Motivo de anulación: {entry.void_reason}
+                          </p>
+                        ) : null}
+                        {entry.notes ? (
+                          <p
+                            className={`mt-1 text-xs text-[#475569] ${
+                              isExpanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-1'
+                            }`}
+                          >
+                            {entry.notes}
+                          </p>
+                        ) : null}
+                      </button>
+                    </div>
+
+                    {!isVoided ? (
+                      <div className="flex items-center gap-0.5">
+                        {!requiresVoidReason ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditForm(entry)}
+                            aria-label="Editar registro"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-stone-100 hover:text-[#1C1917]"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        ) : null}
+                        {requiresVoidReason ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoidingEntryId(isVoidingThis ? null : entry.id);
+                              setVoidReason('');
+                              setFormError(null);
+                            }}
+                            aria-label="Anular con motivo"
+                            title="Anular con motivo"
+                            className="inline-flex h-11 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Anular</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(entry)}
+                            aria-label="Borrar registro"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
-                      {linkedEvent ? (
-                        <p className="mt-0.5 text-xs text-[#64748B]">{linkedEvent.title}</p>
-                      ) : null}
-                      {entry.notes ? (
-                        <p
-                          className={`mt-1 text-xs text-[#475569] ${
-                            isExpanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-1'
-                          }`}
-                        >
-                          {entry.notes}
-                        </p>
-                      ) : null}
-                    </button>
+                    ) : null}
                   </div>
 
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => openEditForm(entry)}
-                      aria-label="Editar registro"
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-stone-100 hover:text-[#1C1917]"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(entry)}
-                      aria-label="Borrar registro"
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
+                  {isVoidingThis ? (
+                    <div className="mt-3 space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-3">
+                      <label
+                        htmlFor={`void-reason-${entry.id}`}
+                        className="block text-xs font-semibold text-rose-900"
+                      >
+                        Anular con motivo (mínimo 3 caracteres)
+                      </label>
+                      <input
+                        id={`void-reason-${entry.id}`}
+                        type="text"
+                        maxLength={300}
+                        value={voidReason}
+                        onChange={(e) => setVoidReason(e.target.value)}
+                        placeholder="Ej: Registro duplicado tras ajuste de cuadrante"
+                        className="min-h-11 w-full rounded-lg border border-rose-200 bg-white px-3 text-base text-[#0F172A] outline-none focus:border-rose-500 sm:text-sm"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={voidBusy}
+                          onClick={() => handleVoidConfirm(entry)}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-rose-700 px-3 text-xs font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
+                        >
+                          {voidBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                          Confirmar anulación
+                        </button>
+                        <button
+                          type="button"
+                          disabled={voidBusy}
+                          onClick={() => {
+                            setVoidingEntryId(null);
+                            setVoidReason('');
+                          }}
+                          className="inline-flex min-h-10 items-center rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

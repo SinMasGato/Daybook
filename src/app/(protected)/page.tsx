@@ -20,6 +20,7 @@ import {
   type DepartmentRow,
   type EmployeeRow,
 } from '@/lib/services/organizationService';
+import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import {
   computeOnDutyNow,
   extractEmployeeDisplayName,
@@ -27,7 +28,13 @@ import {
   getInitials,
 } from '@/lib/services/dashboardService';
 import { DashboardPdfButton } from '@/components/DashboardPdfButton';
+import { TimeClockWidget, type ClockShiftOption } from '@/components/TimeClockWidget';
 import { TodayOfflineBanner } from '@/components/TodayOfflineBanner';
+import {
+  getActiveClockEntry,
+  listTimeClockEntries,
+  type TimeClockEntryRow,
+} from '@/lib/services/timeClockService';
 import {
   formatDurationMinutesCompact,
   formatMinutesToHoursMinutes,
@@ -74,23 +81,61 @@ export default async function TodayPage() {
   const windowStart = new Date(Date.UTC(y, m - 1, d - 1, 0, 0, 0)).toISOString();
   const windowEnd = new Date(Date.UTC(y, m - 1, d + 2, 0, 0, 0)).toISOString();
 
-  const [calendarsResult, eventsResult, overtimeResult, orgsResult] = await Promise.all([
-    supabase.from('calendars').select('*'),
-    supabase
-      .from('events')
-      .select('*')
-      .gte('end_time', windowStart)
-      .lt('start_time', windowEnd)
-      .order('start_time', { ascending: true }),
-    supabase
+  const [calendarsResult, eventsResult, overtimeResult, orgsResult, activeClockRes, recentClockRes] =
+    await Promise.all([
+      supabase.from('calendars').select('*'),
+      supabase
+        .from('events')
+        .select('*')
+        .gte('end_time', windowStart)
+        .lt('start_time', windowEnd)
+        .order('start_time', { ascending: true }),
+      supabase
+        .from('overtime_entries')
+        .select('entry_type, minutes, status, voided_at')
+        .eq('user_id', user.id),
+      listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+      getActiveClockEntry(supabase, user.id).catch(() => ({
+        ok: false as const,
+        error: '',
+        code: 'MISSING_SCHEMA',
+      })),
+      listTimeClockEntries(supabase, {
+        userId: user.id,
+        sinceIso: windowStart,
+        limit: 10,
+      }).catch(() => ({
+        ok: false as const,
+        error: '',
+        code: 'MISSING_SCHEMA',
+      })),
+    ]);
+
+  let overtimeRows: Array<{
+    entry_type: 'earned' | 'used';
+    minutes: number;
+    status?: string;
+    voided_at?: string | null;
+  }> = [];
+  if (overtimeResult.error) {
+    const legacyOvertime = await supabase
       .from('overtime_entries')
       .select('entry_type, minutes, status')
-      .eq('user_id', user.id),
-    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
-  ]);
+      .eq('user_id', user.id);
+    overtimeRows = legacyOvertime.data ?? [];
+  } else {
+    overtimeRows = overtimeResult.data ?? [];
+  }
+
+  const timeClockSchemaPending =
+    (!activeClockRes.ok && activeClockRes.code === 'MISSING_SCHEMA') ||
+    (!recentClockRes.ok && recentClockRes.code === 'MISSING_SCHEMA');
+  const activeClockEntry: TimeClockEntryRow | null = activeClockRes.ok ? activeClockRes.data : null;
+  const recentClockEntries: TimeClockEntryRow[] = recentClockRes.ok ? recentClockRes.data : [];
 
   const organizations = orgsResult.ok ? orgsResult.data : [];
   const primaryOrg = organizations[0] ?? null;
+  const employeeOnly = isEmployeeOnlyView(organizations);
 
   let departments: DepartmentRow[] = [];
   let employees: EmployeeRow[] = [];
@@ -138,14 +183,203 @@ export default async function TodayPage() {
   }, 0);
   const peopleCountToday = new Set(todayEvents.map((ev) => ev.calendar_id)).size;
 
-  const overtimeRows = overtimeResult.data ?? [];
-  const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(overtimeRows);
-  const pendingCount = overtimeRows.filter((row) => row.status === 'pending').length;
+  const myEmployees = employees.filter((emp) => emp.user_id === user.id && emp.is_active);
+  const myEmployeeIds = new Set(myEmployees.map((emp) => emp.id));
+  const myLegacyCalIds = new Set(
+    myEmployees
+      .map((emp) => emp.legacy_calendar_id)
+      .filter((id): id is string => Boolean(id)),
+  );
+
+  const isOwnEvent = (ev: (typeof allWindowEvents)[number]) => {
+    if (!ev.organization_id) return ev.user_id === user.id;
+    if (ev.employee_id && myEmployeeIds.has(ev.employee_id)) return true;
+    if (myLegacyCalIds.has(ev.calendar_id)) return true;
+    return false;
+  };
+
+  const myTodayShifts: ClockShiftOption[] = todayEvents
+    .filter((ev) => {
+      if (!ev.organization_id) return ev.user_id === user.id;
+      if (ev.employee_id) return myEmployeeIds.has(ev.employee_id);
+      if (myLegacyCalIds.has(ev.calendar_id)) return true;
+      return ev.user_id === user.id;
+    })
+    .map((ev) => ({
+      id: ev.id,
+      organizationId: ev.organization_id ?? null,
+      title: ev.title,
+      startTime: ev.start_time,
+      endTime: ev.end_time,
+    }));
+
+  const myUpcomingShift = employeeOnly
+    ? allWindowEvents
+        .filter((ev) => isOwnEvent(ev) && new Date(ev.end_time).getTime() >= nowMs)
+        .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())[0] ??
+      null
+    : null;
+
+  const activeOvertimeRows = overtimeRows.filter((row) => !row.voided_at);
+  const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(activeOvertimeRows);
+  const pendingCount = activeOvertimeRows.filter((row) => row.status === 'pending').length;
 
   const earnedRatio =
     earnedMinutes + usedMinutes > 0
       ? Math.round((earnedMinutes / (earnedMinutes + usedMinutes)) * 100)
       : 0;
+
+  if (employeeOnly) {
+    const myTodayEvents = todayEvents.filter(isOwnEvent);
+    const myPlannedMinutes = myTodayEvents.reduce((total, ev) => {
+      const startMs = new Date(ev.start_time).getTime();
+      const endMs = new Date(ev.end_time).getTime();
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return total;
+      return total + Math.round((endMs - startMs) / 60000);
+    }, 0);
+
+    return (
+      <section className="space-y-5">
+        <TodayOfflineBanner
+          userId={user.id}
+          dateStr={todayStr}
+          eventsCount={myTodayEvents.length}
+          plannedMinutesToday={myPlannedMinutes}
+          netMinutes={netMinutes}
+        />
+
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#64748B]">
+                <span className="inline-flex items-center gap-1.5 text-[#1E3A8A]">
+                  <Building2 className="h-3.5 w-3.5" />
+                  {primaryOrg ? `${primaryOrg.name} · Mi jornada` : 'Mi jornada'}
+                </span>
+                <span aria-hidden="true">/</span>
+                <span className="rounded bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#334155]">
+                  {formattedToday}
+                </span>
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">{greeting}</h1>
+              <p className="text-xs text-[#64748B]">
+                Consulta tu próximo turno, ficha tu jornada y gestiona tu bolsa de horas.
+              </p>
+            </div>
+
+            <Link
+              href="/overtime?new=true&kind=request"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Solicitar día / cambio
+            </Link>
+          </div>
+        </div>
+
+        <TimeClockWidget
+          timeZone={timeZone}
+          primaryOrgId={primaryOrg?.id ?? null}
+          activeEntry={activeClockEntry}
+          recentEntries={recentClockEntries}
+          todayShifts={myTodayShifts}
+          schemaPending={timeClockSchemaPending}
+        />
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-[#1E3A8A]" />
+                <h2 className="text-sm font-bold text-[#0F172A]">Mi próximo turno y agenda</h2>
+              </div>
+              <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+                Mi horario
+              </Link>
+            </div>
+
+            {myUpcomingShift ? (
+              <div className="mt-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                <p className="text-xs font-semibold text-[#1E3A8A] tabular-nums">
+                  {formatShortDateEs(getLocalDateParts(new Date(myUpcomingShift.start_time), timeZone).dateStr)}
+                </p>
+                <p className="mt-1 text-base font-bold text-[#0F172A]">{myUpcomingShift.title}</p>
+                <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
+                  {formatTimeInZone(myUpcomingShift.start_time, timeZone)} -{' '}
+                  {formatTimeInZone(myUpcomingShift.end_time, timeZone)}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-4 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+                No tienes turnos próximos asignados en este momento.
+              </p>
+            )}
+
+            <Link
+              href="/calendar"
+              className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+            >
+              Ver mi calendario completo
+              <ArrowRight className="h-3.5 w-3.5 text-[#1E3A8A]" />
+            </Link>
+          </div>
+
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[#1E3A8A]" />
+                <h2 className="text-sm font-bold text-[#0F172A]">Mi bolsa de horas</h2>
+              </div>
+              <Link href="/overtime" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+                Ver historial
+              </Link>
+            </div>
+
+            <div className="mt-4 flex items-baseline justify-between gap-2">
+              <p
+                className={`text-3xl font-bold tracking-tight tabular-nums ${
+                  netMinutes < 0 ? 'text-rose-700' : 'text-[#0F172A]'
+                }`}
+              >
+                {netMinutes > 0 ? '+' : ''}
+                {formatMinutesToHoursMinutes(netMinutes)}
+              </p>
+              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-[#334155]">
+                {pendingCount === 1 ? '1 pendiente' : `${pendingCount} pendientes`}
+              </span>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                  + Ganadas
+                </p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-emerald-700">
+                  +{formatMinutesToHoursMinutes(earnedMinutes)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                  - Disfrutadas
+                </p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-amber-700">
+                  -{formatMinutesToHoursMinutes(usedMinutes)}
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/overtime?new=true&kind=request"
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-xs font-semibold text-white transition hover:bg-[#1E3A8A]"
+            >
+              <Plus className="h-4 w-4" />
+              Solicitar día libre / cambio de turno
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-5">
@@ -205,6 +439,16 @@ export default async function TodayPage() {
           </div>
         </div>
       </div>
+
+      {/* Widget de fichaje planificado vs. real */}
+      <TimeClockWidget
+        timeZone={timeZone}
+        primaryOrgId={primaryOrg?.id ?? null}
+        activeEntry={activeClockEntry}
+        recentEntries={recentClockEntries}
+        todayShifts={myTodayShifts}
+        schemaPending={timeClockSchemaPending}
+      />
 
       {/* Bloque en tiempo real: En servicio ahora */}
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">

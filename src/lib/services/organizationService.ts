@@ -59,6 +59,7 @@ export function isMissingSchemaError(
   if (
     err.code === '42P01' ||
     err.code === '42703' ||
+    err.code === 'PGRST202' ||
     err.code === 'PGRST204' ||
     err.code === 'PGRST205'
   ) {

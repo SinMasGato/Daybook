@@ -24,7 +24,14 @@ import {
   X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { exportOvertimePdf } from '@/lib/export/pdfReport';
+import { exportOvertimePdf, exportPayrollMonthlyPdf } from '@/lib/export/pdfReport';
+import {
+  buildMonthlyPayrollReport,
+  buildPayrollMonthlyCsv,
+  type PayrollEventInput,
+  type PayrollExportMeta,
+} from '@/lib/services/payrollExportService';
+import type { TimeClockEntryRow } from '@/lib/services/timeClockService';
 import {
   createDepartment,
   deleteDepartment,
@@ -50,7 +57,7 @@ import {
   type OrganizationInvitationRow,
 } from '@/lib/services/hrService';
 import { buildOvertimeCsv } from '@/lib/services/overtimeService';
-import { formatMinutesToHoursMinutes } from '@/lib/time';
+import { formatMinutesToHoursMinutes, formatMonthYearEs, formatShortDateEs, getLocalDateParts } from '@/lib/time';
 import type { OrganizationRole } from '@/types/database';
 import { CenterSelectorSheet } from '@/components/team/CenterSelectorSheet';
 import { MemberDetailSheet } from '@/components/team/MemberDetailSheet';
@@ -72,6 +79,9 @@ interface TeamManagerViewProps {
   employees?: EmployeeRow[];
   auditLogs?: AuditLogRow[];
   mfaStatusByUserId?: Record<string, boolean | null>;
+  orgEvents?: PayrollEventInput[];
+  orgClockEntries?: TimeClockEntryRow[];
+  timeZone?: string;
 }
 
 type TeamTab = 'roster' | 'approvals' | 'structure' | 'access';
@@ -114,10 +124,16 @@ export function TeamManagerView({
   employees = [],
   auditLogs = [],
   mfaStatusByUserId = {},
+  orgEvents = [],
+  orgClockEntries = [],
+  timeZone = 'Europe/Madrid',
 }: TeamManagerViewProps) {
   const router = useRouter();
   const selectedOrg = organizations.find((o) => o.id === selectedOrgId) ?? null;
   const currentMembership = members.find((m) => m.user_id === userId) ?? null;
+  const currentMonth = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr.slice(0, 7), [timeZone]);
+  const [payrollMonth, setPayrollMonth] = useState(currentMonth);
+  const [exportingPayrollPdf, setExportingPayrollPdf] = useState(false);
   const actorRole: OrganizationRole = selectedOrg?.role ?? 'employee';
   const permissions = getRolePermissions(actorRole, currentMembership?.status ?? 'active');
   const isAdvisor = actorRole === 'advisor';
@@ -345,6 +361,64 @@ export function TeamManagerView({
       router.refresh();
     } finally {
       setBusyAssignKey(null);
+    }
+  }
+
+  function buildPayrollExportData(): { meta: PayrollExportMeta; rows: ReturnType<typeof buildMonthlyPayrollReport> } | null {
+    if (!selectedOrg) return null;
+    const safeMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(payrollMonth) ? payrollMonth : currentMonth;
+    const [y, m] = safeMonth.split('-').map(Number);
+    const now = new Date();
+    const issuedLocal = getLocalDateParts(now, timeZone);
+    const rows = buildMonthlyPayrollReport({
+      month: safeMonth,
+      timeZone,
+      members,
+      employees,
+      departments,
+      events: orgEvents,
+      clockEntries: orgClockEntries,
+      overtimeEntries,
+    });
+    const meta: PayrollExportMeta = {
+      organizationName: selectedOrg.name,
+      month: safeMonth,
+      monthLabel: formatMonthYearEs(y, m),
+      issuerName: currentMembership?.full_name ?? 'Dirección',
+      issuerRoleLabel: ROLE_LABELS[selectedOrg.role],
+      issuedAtIso: now.toISOString(),
+      issuedAtLabel: `${formatShortDateEs(issuedLocal.dateStr)} ${issuedLocal.timeStr}`,
+    };
+    return { meta, rows };
+  }
+
+  function handleExportPayrollCsv() {
+    const payload = buildPayrollExportData();
+    if (!payload) return;
+    const csv = buildPayrollMonthlyCsv(payload.rows, payload.meta);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `gestoria-${payload.meta.month}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleExportPayrollPdf() {
+    const payload = buildPayrollExportData();
+    if (!payload) return;
+    setExportingPayrollPdf(true);
+    try {
+      await exportPayrollMonthlyPdf({
+        meta: payload.meta,
+        rows: payload.rows,
+        fileName: `gestoria-${payload.meta.month}.pdf`,
+      });
+    } finally {
+      setExportingPayrollPdf(false);
     }
   }
 
@@ -775,6 +849,48 @@ export function TeamManagerView({
                   ) : null}
                 </div>
               </div>
+
+              {/* Informe mensual para Gestoría */}
+              {permissions.canViewTeam && selectedOrg ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#0F172A]">Informe mensual para Gestoría</p>
+                    <p className="text-[11px] text-[#64748B]">
+                      Agrupado por empleado (excluye registros anulados y rechazados).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="month"
+                      aria-label="Mes del informe para Gestoría"
+                      value={payrollMonth}
+                      onChange={(e) => setPayrollMonth(e.target.value)}
+                      className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={exportingPayrollPdf}
+                      onClick={handleExportPayrollPdf}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-60"
+                    >
+                      {exportingPayrollPdf ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5" />
+                      )}
+                      PDF Gestoría
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportPayrollCsv}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                    >
+                      <Download className="h-3.5 w-3.5 text-[#64748B]" />
+                      CSV Gestoría
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               {/* Listado de tarjetas de miembros */}
               {filteredMembers.length === 0 ? (

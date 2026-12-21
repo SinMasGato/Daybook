@@ -18,6 +18,7 @@ export interface OvertimeCsvEntry {
   entry_type: 'earned' | 'used';
   minutes: number;
   status?: string;
+  voided_at?: string | null;
   notes: string | null;
 }
 
@@ -41,7 +42,9 @@ export function sanitizeCsvCell(value: string): string {
  */
 export function buildOvertimeCsv(entries: OvertimeCsvEntry[]): string {
   const header = ['Fecha', 'Tipo', 'Duracion', 'Minutos', 'Estado', 'Notas'].join(';');
-  const rows = entries.map((entry) => {
+  const rows = entries
+    .filter((entry) => !entry.voided_at)
+    .map((entry) => {
     const tipo = entry.entry_type === 'earned' ? 'Ganadas' : 'Disfrutadas';
     const sign = entry.entry_type === 'earned' ? '+' : '-';
     const duracion = `${sign}${formatMinutesToHoursMinutes(entry.minutes)}`;
@@ -68,13 +71,15 @@ export function buildOvertimeCsv(entries: OvertimeCsvEntry[]): string {
 }
 
 export function computeOvertimeSummary(
-  entries: Array<Pick<OvertimeEntry, 'entry_type' | 'minutes'> & { status?: string }>,
+  entries: Array<
+    Pick<OvertimeEntry, 'entry_type' | 'minutes'> & { status?: string; voided_at?: string | null }
+  >,
 ): OvertimeSummary {
   let earnedMinutes = 0;
   let usedMinutes = 0;
 
   for (const entry of entries) {
-    if (entry.status === 'rejected') continue;
+    if (entry.voided_at || entry.status === 'rejected') continue;
     if (entry.entry_type === 'earned') {
       earnedMinutes += entry.minutes;
     } else {
