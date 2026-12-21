@@ -43,6 +43,8 @@ interface CalendarViewProps {
   departments?: DepartmentRow[];
   employees?: EmployeeRow[];
   initialMonth?: string;
+  initialScope?: 'org' | 'personal';
+  openNewOnLoad?: boolean;
   loadedRange?: { start: string; end: string };
 }
 
@@ -108,6 +110,8 @@ export function CalendarView({
   departments = [],
   employees = [],
   initialMonth,
+  initialScope,
+  openNewOnLoad = false,
   loadedRange,
 }: CalendarViewProps) {
   const router = useRouter();
@@ -116,13 +120,30 @@ export function CalendarView({
     initialMonth && initialMonth !== todayStr.slice(0, 7) ? `${initialMonth}-01` : todayStr;
 
   const hasOrg = Boolean(activeOrgId);
-  const [scope, setScope] = useState<'org' | 'personal'>(hasOrg ? 'org' : 'personal');
-  const [viewMode, setViewMode] = useState<ViewMode>(hasOrg && !employeeOnly ? 'matrix' : 'month');
+  const resolvedInitialScope: 'org' | 'personal' =
+    initialScope === 'personal' ? 'personal' : initialScope === 'org' && hasOrg ? 'org' : hasOrg ? 'org' : 'personal';
+  const initialPersonalCalendars = calendars.filter(
+    (c) => !c.organization_id && c.user_id === userId,
+  );
+  const initialOrgCalendars = calendars.filter((c) => c.organization_id === activeOrgId);
+  const initialScopeCalendars =
+    resolvedInitialScope === 'personal'
+      ? initialPersonalCalendars
+      : initialOrgCalendars.length > 0
+        ? initialOrgCalendars
+        : calendars;
+
+  const [scope, setScope] = useState<'org' | 'personal'>(resolvedInitialScope);
+  const [viewMode, setViewMode] = useState<ViewMode>(
+    resolvedInitialScope === 'org' && hasOrg && !employeeOnly ? 'matrix' : 'month',
+  );
   const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [employeeSearch, setEmployeeSearch] = useState('');
 
-  const [personalModalOpen, setPersonalModalOpen] = useState(false);
+  const [personalModalOpen, setPersonalModalOpen] = useState(
+    () => openNewOnLoad && resolvedInitialScope === 'personal' && initialPersonalCalendars.length === 0,
+  );
   const [personalCalName, setPersonalCalName] = useState('');
   const [personalCalColor, setPersonalCalColor] = useState('#1E3A8A');
   const [savingPersonalCal, setSavingPersonalCal] = useState(false);
@@ -134,9 +155,11 @@ export function CalendarView({
     () => new Set(calendars.filter((c) => c.is_visible).map((c) => c.id)),
   );
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(
+    () => openNewOnLoad && initialScopeCalendars.length > 0,
+  );
   const [editingEvent, setEditingEvent] = useState<EventRow | null>(null);
-  const [calendarId, setCalendarId] = useState(calendars[0]?.id ?? '');
+  const [calendarId, setCalendarId] = useState(initialScopeCalendars[0]?.id ?? '');
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [startInput, setStartInput] = useState(`${todayStr}T09:00`);
@@ -387,7 +410,11 @@ export function CalendarView({
 
   function openNewEventModal(defaultDate = selectedDate) {
     setEditingEvent(null);
-    setCalendarId(calendars[0]?.id ?? '');
+    setCalendarId(
+      scope === 'personal'
+        ? (personalCalendars[0]?.id ?? '')
+        : (orgCalendars[0]?.id ?? calendars[0]?.id ?? ''),
+    );
     setTitle('');
     setNotes('');
     setStartInput(`${defaultDate}T09:00`);
@@ -1071,7 +1098,7 @@ export function CalendarView({
                   required
                   className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
                 >
-                  {calendars.map((cal) => (
+                  {(scope === 'personal' ? personalCalendars : calendars).map((cal) => (
                     <option key={cal.id} value={cal.id}>
                       {cal.name}
                     </option>

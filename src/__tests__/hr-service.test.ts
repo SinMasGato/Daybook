@@ -553,7 +553,7 @@ describe('flujos de hrService con mocks de Supabase', () => {
     expect(decoded).toContain('Bistró Central');
     expect(decoded).toContain('Ana Pérez');
     expect(decoded).toContain('DBK-XYZ789');
-    expect(decoded).toContain('https://daybook.app/team');
+    expect(decoded).toContain('https://daybook.app/team?code=DBK-XYZ789');
   });
 
   it('classifyApprovalRequest y filterApprovalsForActor separan tipos y aíslan por departamento', () => {

@@ -13,7 +13,7 @@ export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
 export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voided';
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
 export type MembershipStatus = 'active' | 'inactive';
-export type NotificationType = 'medication' | 'overtime_check';
+export type NotificationType = 'medication' | 'overtime_check' | 'shift_upcoming' | 'personal_event';
 
 export interface Database {
   public: {

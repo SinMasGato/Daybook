@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { SettingsView } from '@/components/SettingsView';
+import { listUserOrganizations } from '@/lib/services/organizationService';
+import { isEmployeeOnlyView } from '@/lib/services/hrService';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,11 +17,17 @@ export default async function SettingsPage() {
   }
 
   // select('*') mantiene compatibilidad aunque la columna ical_token (migración 008) aún no exista.
-  const { data: settings } = await supabase
-    .from('user_settings')
-    .select('*')
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const [{ data: settings }, orgsResult] = await Promise.all([
+    supabase
+      .from('user_settings')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+  ]);
+
+  const organizations = orgsResult.ok ? orgsResult.data : [];
+  const isEmployeeOnly = isEmployeeOnlyView(organizations);
 
   return (
     <SettingsView
@@ -29,6 +37,7 @@ export default async function SettingsPage() {
       initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}
       initialShowMedications={settings?.show_medications ?? true}
       initialIcalToken={settings?.ical_token ?? null}
+      isEmployeeOnly={isEmployeeOnly}
     />
   );
 }

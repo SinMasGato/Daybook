@@ -674,7 +674,14 @@ export function buildWhatsAppInviteUrl(params: {
   code: string;
   appUrl?: string;
 }): string {
-  const link = params.appUrl?.trim() ? `\nEnlace: ${params.appUrl.trim()}` : '';
+  const baseUrl = params.appUrl?.trim() ?? '';
+  const codeQuery = `code=${encodeURIComponent(params.code)}`;
+  const urlWithCode = baseUrl
+    ? baseUrl.includes('code=')
+      ? baseUrl
+      : `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}${codeQuery}`
+    : '';
+  const link = urlWithCode ? `\nEnlace: ${urlWithCode}` : '';
   const text = `Hola ${params.invitedName}, te invitamos a unirte a ${params.organizationName} en Daybook.${link}\nEntra en Equipo -> Unirse con código e introduce: ${params.code}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
