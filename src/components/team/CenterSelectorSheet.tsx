@@ -17,6 +17,7 @@ interface CenterSelectorSheetProps {
   onClose: () => void;
   organizations: OrganizationWithRole[];
   selectedOrgId: string | null;
+  initialJoinCode?: string | null;
   onNotice?: (message: string) => void;
 }
 
@@ -32,11 +33,12 @@ export function CenterSelectorSheet({
   onClose,
   organizations,
   selectedOrgId,
+  initialJoinCode = null,
   onNotice,
 }: CenterSelectorSheetProps) {
   const router = useRouter();
   const [orgName, setOrgName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(() => initialJoinCode?.trim().toUpperCase() ?? '');
   const [creatingOrg, setCreatingOrg] = useState(false);
   const [joiningOrg, setJoiningOrg] = useState(false);
   const [error, setError] = useState<string | null>(null);

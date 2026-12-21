@@ -84,6 +84,7 @@ interface TeamManagerViewProps {
   orgClockEntries?: TimeClockEntryRow[];
   timeZone?: string;
   squareCallbackStatus?: string | null;
+  initialJoinCode?: string | null;
 }
 
 type TeamTab = 'roster' | 'approvals' | 'structure' | 'access';
@@ -130,6 +131,7 @@ export function TeamManagerView({
   orgClockEntries = [],
   timeZone = 'Europe/Madrid',
   squareCallbackStatus = null,
+  initialJoinCode = null,
 }: TeamManagerViewProps) {
   const router = useRouter();
   const selectedOrg = organizations.find((o) => o.id === selectedOrgId) ?? null;
@@ -144,7 +146,7 @@ export function TeamManagerView({
   const isOwner = actorRole === 'owner';
 
   const [activeTab, setActiveTab] = useState<TeamTab>('roster');
-  const [centerSheetOpen, setCenterSheetOpen] = useState(false);
+  const [centerSheetOpen, setCenterSheetOpen] = useState(() => Boolean(initialJoinCode?.trim()));
   const [inviteSheetOpen, setInviteSheetOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
@@ -1507,6 +1509,7 @@ export function TeamManagerView({
         onClose={() => setCenterSheetOpen(false)}
         organizations={organizations}
         selectedOrgId={selectedOrg?.id ?? null}
+        initialJoinCode={initialJoinCode}
         onNotice={(msg) => setNotice(msg)}
       />
 

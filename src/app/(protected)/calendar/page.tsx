@@ -15,7 +15,11 @@ import { getLocalDateParts } from '@/lib/time';
 export const dynamic = 'force-dynamic';
 
 interface CalendarPageProps {
-  searchParams: Promise<{ month?: string | string[] }>;
+  searchParams: Promise<{
+    month?: string | string[];
+    scope?: string | string[];
+    new?: string | string[];
+  }>;
 }
 
 const MONTH_PARAM_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -42,6 +46,11 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const params = await searchParams;
   const rawMonth = Array.isArray(params.month) ? params.month[0] : params.month;
   const activeMonth = rawMonth && MONTH_PARAM_REGEX.test(rawMonth) ? rawMonth : todayMonth;
+  const rawScope = Array.isArray(params.scope) ? params.scope[0] : params.scope;
+  const initialScope: 'org' | 'personal' | undefined =
+    rawScope === 'personal' ? 'personal' : rawScope === 'org' ? 'org' : undefined;
+  const rawNew = Array.isArray(params.new) ? params.new[0] : params.new;
+  const openNewOnLoad = rawNew === 'true';
 
   // Ventana acotada de ±45 días alrededor del mes visible para evitar cargar años completos.
   const [year, mon] = activeMonth.split('-').map(Number);
@@ -134,6 +143,8 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       departments={visibleDepartments}
       employees={visibleEmployees}
       initialMonth={activeMonth}
+      initialScope={initialScope}
+      openNewOnLoad={openNewOnLoad}
       loadedRange={{
         start: rangeStartIso.slice(0, 10),
         end: rangeEndIso.slice(0, 10),

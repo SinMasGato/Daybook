@@ -7,7 +7,7 @@ import { Bell, BellOff, CalendarPlus, Check, ChevronRight, Copy, Download, FileT
 import { createClient } from '@/lib/supabase/client';
 import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
 import { exportFullBackupPdf } from '@/lib/export/pdfReport';
-import { urlBase64ToUint8Array } from '@/lib/push/vapid';
+import { urlBase64ToUint8Array, vapidKeysMatch } from '@/lib/push/vapid';
 
 interface SettingsViewProps {
   userEmail?: string;
@@ -16,6 +16,7 @@ interface SettingsViewProps {
   initialOvertimeDelay: number;
   initialShowMedications?: boolean;
   initialIcalToken?: string | null;
+  isEmployeeOnly?: boolean;
 }
 
 function generateSecureIcalToken(): string {
@@ -31,6 +32,7 @@ export function SettingsView({
   initialOvertimeDelay,
   initialShowMedications = true,
   initialIcalToken = null,
+  isEmployeeOnly = false,
 }: SettingsViewProps) {
   const router = useRouter();
   const [timezone, setTimezone] = useState(initialTimezone);
@@ -157,10 +159,19 @@ export function SettingsView({
       await navigator.serviceWorker.ready;
       setSwActive(Boolean(registration));
 
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-      });
+      let subscription = await registration.pushManager.getSubscription();
+      if (subscription && !vapidKeysMatch(subscription.options?.applicationServerKey, vapidPublicKey)) {
+        // Evita InvalidStateError en Safari iOS/Android cuando ha rotado la clave VAPID.
+        await subscription.unsubscribe().catch(() => false);
+        subscription = null;
+      }
+
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+        });
+      }
 
       const res = await fetch('/api/push/subscribe', {
         method: 'POST',
@@ -432,18 +443,20 @@ export function SettingsView({
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
-        <Link
-          href="/team"
-          className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-[#1C1917] transition hover:bg-[#FAF8F5]"
-        >
-          <span className="flex items-center gap-2.5">
-            <Users className="h-4 w-4 text-[#2D6A4F]" />
-            Panel de Encargado y Empresa
-          </span>
-          <ChevronRight className="h-4 w-4 text-stone-400" />
-        </Link>
-      </div>
+      {!isEmployeeOnly ? (
+        <div className="rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+          <Link
+            href="/team"
+            className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-[#1C1917] transition hover:bg-[#FAF8F5]"
+          >
+            <span className="flex items-center gap-2.5">
+              <Users className="h-4 w-4 text-[#2D6A4F]" />
+              Panel de Encargado y Empresa
+            </span>
+            <ChevronRight className="h-4 w-4 text-stone-400" />
+          </Link>
+        </div>
+      ) : null}
 
       <form onSubmit={handleSaveSettings} className="space-y-2">
         <h2 className="px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">

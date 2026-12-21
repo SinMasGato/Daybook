@@ -172,4 +172,16 @@ describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () =
     expect(migration012).toContain('time_clock_entries_actor_check');
     expect(migration012).toContain("CHECK (status IN ('clocked_in', 'clocked_out', 'adjusted', 'voided'))");
   });
+
+  it('amplía notification_logs de forma idempotente en 013 para turnos y eventos personales', () => {
+    const migration013 = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/013_push_event_reminders.sql'),
+      'utf8',
+    );
+
+    expect(migration013).toContain('DROP CONSTRAINT IF EXISTS notification_logs_notification_type_check;');
+    expect(migration013).toContain(
+      "CHECK (notification_type IN ('medication', 'overtime_check', 'shift_upcoming', 'personal_event'))",
+    );
+  });
 });

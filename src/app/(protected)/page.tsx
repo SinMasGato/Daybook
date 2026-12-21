@@ -213,12 +213,30 @@ export default async function TodayPage() {
       endTime: ev.end_time,
     }));
 
-  const myUpcomingShift = employeeOnly
+  const myUpcomingWorkShift = employeeOnly
     ? allWindowEvents
-        .filter((ev) => isOwnEvent(ev) && new Date(ev.end_time).getTime() >= nowMs)
+        .filter(
+          (ev) =>
+            isOwnEvent(ev) &&
+            new Date(ev.end_time).getTime() >= nowMs &&
+            (Boolean(ev.organization_id) || calendarMap.get(ev.calendar_id)?.category === 'work'),
+        )
         .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())[0] ??
       null
     : null;
+
+  const myPersonalEvents = employeeOnly
+    ? allWindowEvents
+        .filter(
+          (ev) =>
+            isOwnEvent(ev) &&
+            new Date(ev.end_time).getTime() >= nowMs &&
+            !ev.organization_id &&
+            calendarMap.get(ev.calendar_id)?.category !== 'work',
+        )
+        .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
+        .slice(0, 4)
+    : [];
 
   const activeOvertimeRows = overtimeRows.filter((row) => !row.voided_at);
   const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(activeOvertimeRows);
@@ -291,22 +309,26 @@ export default async function TodayPage() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CalendarDays className="h-4 w-4 text-[#1E3A8A]" />
-                <h2 className="text-sm font-bold text-[#0F172A]">Mi próximo turno y agenda</h2>
+                <h2 className="text-sm font-bold text-[#0F172A]">Mi próximo turno</h2>
               </div>
               <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
                 Mi horario
               </Link>
             </div>
 
-            {myUpcomingShift ? (
+            {myUpcomingWorkShift ? (
               <div className="mt-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
                 <p className="text-xs font-semibold text-[#1E3A8A] tabular-nums">
-                  {formatShortDateEs(getLocalDateParts(new Date(myUpcomingShift.start_time), timeZone).dateStr)}
+                  {formatShortDateEs(
+                    getLocalDateParts(new Date(myUpcomingWorkShift.start_time), timeZone).dateStr,
+                  )}
                 </p>
-                <p className="mt-1 text-base font-bold text-[#0F172A]">{myUpcomingShift.title}</p>
+                <p className="mt-1 text-base font-bold text-[#0F172A]">
+                  {myUpcomingWorkShift.title}
+                </p>
                 <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
-                  {formatTimeInZone(myUpcomingShift.start_time, timeZone)} -{' '}
-                  {formatTimeInZone(myUpcomingShift.end_time, timeZone)}
+                  {formatTimeInZone(myUpcomingWorkShift.start_time, timeZone)} -{' '}
+                  {formatTimeInZone(myUpcomingWorkShift.end_time, timeZone)}
                 </p>
               </div>
             ) : (
@@ -376,6 +398,56 @@ export default async function TodayPage() {
               Solicitar día libre / cambio de turno
             </Link>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-[#1E3A8A]" />
+              <h2 className="text-sm font-bold text-[#0F172A]">Mis temas personales</h2>
+            </div>
+            <Link
+              href="/calendar?scope=personal&new=true"
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] transition hover:border-[#1E3A8A]/40 hover:bg-white"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#1E3A8A]" />
+              Añadir tema personal
+            </Link>
+          </div>
+
+          {myPersonalEvents.length > 0 ? (
+            <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-[#E2E8F0]">
+              {myPersonalEvents.map((ev) => {
+                const cal = calendarMap.get(ev.calendar_id);
+                const dateLabel = formatShortDateEs(
+                  getLocalDateParts(new Date(ev.start_time), timeZone).dateStr,
+                );
+                return (
+                  <li key={ev.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: cal?.color ?? '#1E3A8A' }}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#0F172A]">{ev.title}</p>
+                        <p className="text-xs tabular-nums text-[#64748B]">
+                          {dateLabel} · {formatTimeInZone(ev.start_time, timeZone)} -{' '}
+                          {formatTimeInZone(ev.end_time, timeZone)}
+                          {cal ? ` · ${cal.name}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-3 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+              Aún no tienes citas ni temas personales próximos. Este espacio es privado: solo tú
+              puedes verlo.
+            </p>
+          )}
         </div>
       </section>
     );

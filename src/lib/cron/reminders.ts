@@ -31,3 +31,19 @@ export function isTimeInWindow(targetTime: string, nowTime: string, windowMinute
   const diff = rawDiff < 0 ? rawDiff + 1440 : rawDiff;
   return diff >= 0 && diff <= windowMinutes;
 }
+
+/**
+ * Comprueba si una fecha ISO futura cae dentro de la ventana `[minMinutesAhead, maxMinutesAhead]`
+ * respecto a `nowMs` (en minutos, inclusive).
+ */
+export function isUpcomingInWindow(
+  startIso: string,
+  nowMs: number,
+  minMinutesAhead = 15,
+  maxMinutesAhead = 45,
+): boolean {
+  const startMs = Date.parse(startIso);
+  if (!Number.isFinite(startMs) || !Number.isFinite(nowMs)) return false;
+  const diffMinutes = (startMs - nowMs) / 60_000;
+  return diffMinutes >= minMinutesAhead && diffMinutes <= maxMinutesAhead;
+}

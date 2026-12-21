@@ -32,7 +32,11 @@ import { TeamManagerView } from '@/components/TeamManagerView';
 export const dynamic = 'force-dynamic';
 
 interface TeamPageProps {
-  searchParams: Promise<{ org?: string | string[]; square?: string | string[] }>;
+  searchParams: Promise<{
+    org?: string | string[];
+    square?: string | string[];
+    code?: string | string[];
+  }>;
 }
 
 function getPayrollEventWindowIso(): { startIso: string; endIso: string } {
@@ -74,10 +78,34 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   }
 
   const organizations = orgsResult.data;
-  if (isEmployeeOnlyView(organizations)) {
+  const params = await searchParams;
+  const rawJoinCode = Array.isArray(params.code) ? params.code[0] : params.code;
+  const initialJoinCode = rawJoinCode?.trim() ? rawJoinCode.trim().toUpperCase() : null;
+  const employeeOnly = isEmployeeOnlyView(organizations);
+
+  if (employeeOnly && !initialJoinCode) {
     redirect('/');
   }
-  const params = await searchParams;
+
+  // Si llega un empleado con ?code=..., abre /team en modo seguro sin exponer datos internos.
+  if (employeeOnly && initialJoinCode) {
+    return (
+      <TeamManagerView
+        userId={user.id}
+        schemaPending={false}
+        organizations={[]}
+        selectedOrgId={null}
+        members={[]}
+        overtimeEntries={[]}
+        invites={[]}
+        invitations={[]}
+        auditLogs={[]}
+        mfaStatusByUserId={{}}
+        initialJoinCode={initialJoinCode}
+      />
+    );
+  }
+
   const requestedOrgId = Array.isArray(params.org) ? params.org[0] : params.org;
   const squareCallbackStatus = Array.isArray(params.square) ? params.square[0] : params.square;
   const selectedOrg =
@@ -252,6 +280,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       orgClockEntries={orgClockEntries}
       timeZone={timeZone}
       squareCallbackStatus={squareCallbackStatus ?? null}
+      initialJoinCode={initialJoinCode}
     />
   );
 }

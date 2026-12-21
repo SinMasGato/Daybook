@@ -103,7 +103,7 @@ export function InviteQuickSheet({
   async function handleCopy() {
     if (!createdCode) return;
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const link = origin ? `\n${origin}/team` : '';
+    const link = origin ? `\n${origin}/team?code=${encodeURIComponent(createdCode)}` : '';
     const text = `Únete a ${organizationName} en Daybook con el código: ${createdCode}${link}`;
     try {
       await navigator.clipboard.writeText(text);
