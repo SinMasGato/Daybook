@@ -64,6 +64,7 @@ import { MemberDetailSheet } from '@/components/team/MemberDetailSheet';
 import { InviteQuickSheet } from '@/components/team/InviteQuickSheet';
 import { ApprovalsTab } from '@/components/team/ApprovalsTab';
 import { AccessAuditTab } from '@/components/team/AccessAuditTab';
+import { SquareIntegrationCard } from '@/components/SquareIntegrationCard';
 
 interface TeamManagerViewProps {
   userId: string;
@@ -82,6 +83,7 @@ interface TeamManagerViewProps {
   orgEvents?: PayrollEventInput[];
   orgClockEntries?: TimeClockEntryRow[];
   timeZone?: string;
+  squareCallbackStatus?: string | null;
 }
 
 type TeamTab = 'roster' | 'approvals' | 'structure' | 'access';
@@ -127,6 +129,7 @@ export function TeamManagerView({
   orgEvents = [],
   orgClockEntries = [],
   timeZone = 'Europe/Madrid',
+  squareCallbackStatus = null,
 }: TeamManagerViewProps) {
   const router = useRouter();
   const selectedOrg = organizations.find((o) => o.id === selectedOrgId) ?? null;
@@ -849,6 +852,16 @@ export function TeamManagerView({
                   ) : null}
                 </div>
               </div>
+
+              {/* Integración Square POS (solo Propietario y Encargado) */}
+              {selectedOrg && (selectedOrg.role === 'owner' || selectedOrg.role === 'manager') ? (
+                <SquareIntegrationCard
+                  organizationId={selectedOrg.id}
+                  actorRole={selectedOrg.role}
+                  timeZone={timeZone}
+                  initialCallbackStatus={squareCallbackStatus}
+                />
+              ) : null}
 
               {/* Informe mensual para Gestoría */}
               {permissions.canViewTeam && selectedOrg ? (

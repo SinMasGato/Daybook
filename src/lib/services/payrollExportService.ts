@@ -97,7 +97,10 @@ export function buildMonthlyPayrollReport(params: {
     let clockedMinutes = 0;
     let hasMonthClock = false;
     for (const entry of clockEntries) {
-      if (entry.user_id !== member.user_id) continue;
+      if (entry.voided_at || entry.status === 'voided') continue;
+      const matchesUser = entry.user_id === member.user_id;
+      const matchesEmployee = Boolean(entry.employee_id && linkedEmpIds.has(entry.employee_id));
+      if (!matchesUser && !matchesEmployee) continue;
       const localClockIn = getLocalDateParts(new Date(entry.clock_in), timeZone).dateStr;
       if (!localClockIn.startsWith(month)) continue;
 

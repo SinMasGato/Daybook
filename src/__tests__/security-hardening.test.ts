@@ -154,4 +154,22 @@ describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () =
       /CREATE POLICY "require_mfa_aal2"\s+ON public\.time_clock_entries\s+AS RESTRICTIVE/i,
     );
   });
+
+  it('mantiene invariantes de aislamiento, REVOKE ALL e idempotencia en 012 Square POS', () => {
+    const migration012 = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/012_square_pos_integration.sql'),
+      'utf8',
+    );
+
+    expect(migration012).toContain('uq_org_integrations_provider_merchant');
+    expect(migration012).toContain('uq_time_clock_external_id');
+    expect(migration012).toContain(
+      'REVOKE ALL ON public.organization_integrations FROM PUBLIC, anon, authenticated;',
+    );
+    expect(migration012).toContain(
+      'REVOKE ALL ON public.square_webhook_events FROM PUBLIC, anon, authenticated;',
+    );
+    expect(migration012).toContain('time_clock_entries_actor_check');
+    expect(migration012).toContain("CHECK (status IN ('clocked_in', 'clocked_out', 'adjusted', 'voided'))");
+  });
 });

@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   '/api/health',
   '/api/cron/reminders',
   '/api/calendar/ics',
+  '/api/webhooks/square',
   '/manifest.webmanifest',
   '/sw.js',
   '/favicon.ico',
@@ -55,6 +56,7 @@ export async function middleware(request: NextRequest) {
     pathname === '/api/health' ||
     pathname === '/api/cron/reminders' ||
     pathname === '/api/calendar/ics' ||
+    pathname === '/api/webhooks/square' ||
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/icons/') ||
     pathname === '/manifest.webmanifest' ||

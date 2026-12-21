@@ -32,7 +32,7 @@ import { TeamManagerView } from '@/components/TeamManagerView';
 export const dynamic = 'force-dynamic';
 
 interface TeamPageProps {
-  searchParams: Promise<{ org?: string | string[] }>;
+  searchParams: Promise<{ org?: string | string[]; square?: string | string[] }>;
 }
 
 function getPayrollEventWindowIso(): { startIso: string; endIso: string } {
@@ -79,6 +79,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   }
   const params = await searchParams;
   const requestedOrgId = Array.isArray(params.org) ? params.org[0] : params.org;
+  const squareCallbackStatus = Array.isArray(params.square) ? params.square[0] : params.square;
   const selectedOrg =
     organizations.find((o) => o.id === requestedOrgId) ?? organizations[0] ?? null;
 
@@ -250,6 +251,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       orgEvents={orgEvents}
       orgClockEntries={orgClockEntries}
       timeZone={timeZone}
+      squareCallbackStatus={squareCallbackStatus ?? null}
     />
   );
 }
