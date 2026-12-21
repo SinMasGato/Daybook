@@ -10,7 +10,7 @@ export type CalendarCategory = 'work' | 'boxing' | 'other';
 export type ShiftType = 'regular' | 'split' | 'night';
 export type OvertimeEntryType = 'earned' | 'used';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
-export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted';
+export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voided';
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
 export type MembershipStatus = 'active' | 'inactive';
 export type NotificationType = 'medication' | 'overtime_check';
@@ -609,11 +609,106 @@ export interface Database {
           },
         ];
       };
+      organization_integrations: {
+        Row: {
+          id: string;
+          organization_id: string;
+          provider: 'square';
+          merchant_id: string;
+          location_ids: string[];
+          access_token_enc: string;
+          refresh_token_enc: string | null;
+          token_expires_at: string | null;
+          scopes: string[];
+          webhook_subscription_id: string | null;
+          connected_by: string | null;
+          last_sync_at: string | null;
+          last_error: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          provider: 'square';
+          merchant_id: string;
+          location_ids?: string[];
+          access_token_enc: string;
+          refresh_token_enc?: string | null;
+          token_expires_at?: string | null;
+          scopes?: string[];
+          webhook_subscription_id?: string | null;
+          connected_by?: string | null;
+          last_sync_at?: string | null;
+          last_error?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          provider?: 'square';
+          merchant_id?: string;
+          location_ids?: string[];
+          access_token_enc?: string;
+          refresh_token_enc?: string | null;
+          token_expires_at?: string | null;
+          scopes?: string[];
+          webhook_subscription_id?: string | null;
+          connected_by?: string | null;
+          last_sync_at?: string | null;
+          last_error?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'organization_integrations_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      square_webhook_events: {
+        Row: {
+          event_id: string;
+          merchant_id: string;
+          event_type: string;
+          status: 'processing' | 'processed' | 'failed' | 'ignored';
+          payload_hash: string;
+          error_message: string | null;
+          received_at: string;
+          processed_at: string | null;
+        };
+        Insert: {
+          event_id: string;
+          merchant_id: string;
+          event_type: string;
+          status?: 'processing' | 'processed' | 'failed' | 'ignored';
+          payload_hash: string;
+          error_message?: string | null;
+          received_at?: string;
+          processed_at?: string | null;
+        };
+        Update: {
+          event_id?: string;
+          merchant_id?: string;
+          event_type?: string;
+          status?: 'processing' | 'processed' | 'failed' | 'ignored';
+          payload_hash?: string;
+          error_message?: string | null;
+          received_at?: string;
+          processed_at?: string | null;
+        };
+        Relationships: [];
+      };
       time_clock_entries: {
         Row: {
           id: string;
           organization_id: string | null;
-          user_id: string;
+          user_id: string | null;
           employee_id: string | null;
           shift_id: string | null;
           clock_in: string;
@@ -625,12 +720,16 @@ export interface Database {
           generated_overtime_id: string | null;
           status: TimeClockStatus;
           notes: string | null;
+          external_provider?: 'square' | null;
+          external_id?: string | null;
+          external_synced_at?: string | null;
+          voided_at?: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           organization_id?: string | null;
-          user_id: string;
+          user_id?: string | null;
           employee_id?: string | null;
           shift_id?: string | null;
           clock_in?: string;
@@ -642,12 +741,16 @@ export interface Database {
           generated_overtime_id?: string | null;
           status?: TimeClockStatus;
           notes?: string | null;
+          external_provider?: 'square' | null;
+          external_id?: string | null;
+          external_synced_at?: string | null;
+          voided_at?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           organization_id?: string | null;
-          user_id?: string;
+          user_id?: string | null;
           employee_id?: string | null;
           shift_id?: string | null;
           clock_in?: string;
@@ -659,6 +762,10 @@ export interface Database {
           generated_overtime_id?: string | null;
           status?: TimeClockStatus;
           notes?: string | null;
+          external_provider?: 'square' | null;
+          external_id?: string | null;
+          external_synced_at?: string | null;
+          voided_at?: string | null;
           created_at?: string;
         };
         Relationships: [
