@@ -13,6 +13,7 @@ import {
   formatRemainingExpiryEs,
   getInvitationStatus,
   getRolePermissions,
+  isEmployeeOnlyView,
   redeemOrganizationInvitation,
   updateMemberHr,
   type MemberWithProfile,
@@ -119,6 +120,39 @@ describe('canManagerAccessDepartment', () => {
   it('deniega gestión de departamento a empleado y gestoría', () => {
     expect(canManagerAccessDepartment(DEPT_COCINA_ID, DEPT_COCINA_ID, 'employee')).toBe(false);
     expect(canManagerAccessDepartment(DEPT_COCINA_ID, DEPT_COCINA_ID, 'advisor')).toBe(false);
+  });
+});
+
+describe('isEmployeeOnlyView', () => {
+  const baseOrg = {
+    id: ORG_ID,
+    name: 'Restaurante Norte',
+    slug: 'restaurante-norte',
+    created_by: ACTOR_ID,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+
+  it('devuelve true solo cuando hay organizaciones y todas tienen rol employee', () => {
+    expect(isEmployeeOnlyView([{ ...baseOrg, role: 'employee' }])).toBe(true);
+    expect(
+      isEmployeeOnlyView([
+        { ...baseOrg, id: 'org-a', role: 'employee' },
+        { ...baseOrg, id: 'org-b', role: 'employee' },
+      ]),
+    ).toBe(true);
+  });
+
+  it('devuelve false si no hay organizaciones o alguna tiene rol de gestión/gestoría', () => {
+    expect(isEmployeeOnlyView([])).toBe(false);
+    expect(isEmployeeOnlyView([{ ...baseOrg, role: 'owner' }])).toBe(false);
+    expect(isEmployeeOnlyView([{ ...baseOrg, role: 'manager' }])).toBe(false);
+    expect(isEmployeeOnlyView([{ ...baseOrg, role: 'advisor' }])).toBe(false);
+    expect(
+      isEmployeeOnlyView([
+        { ...baseOrg, id: 'org-a', role: 'employee' },
+        { ...baseOrg, id: 'org-b', role: 'manager' },
+      ]),
+    ).toBe(false);
   });
 });
 

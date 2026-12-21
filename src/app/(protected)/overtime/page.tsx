@@ -12,7 +12,10 @@ export const dynamic = 'force-dynamic';
 const OVERTIME_PAGE_SIZE = 30;
 
 interface OvertimePageProps {
-  searchParams: Promise<{ new?: string | string[] }>;
+  searchParams: Promise<{
+    new?: string | string[];
+    kind?: string | string[];
+  }>;
 }
 
 export default async function OvertimePage({ searchParams }: OvertimePageProps) {
@@ -28,6 +31,8 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const params = await searchParams;
   const openNewOnLoad =
     params.new === 'true' || (Array.isArray(params.new) && params.new[0] === 'true');
+  const rawKind = Array.isArray(params.kind) ? params.kind[0] : params.kind;
+  const openRequestOnLoad = openNewOnLoad && rawKind === 'request';
 
   const [settingsResult, entriesResult, totalsResult, workCalendarsResult, orgsResult] =
     await Promise.all([
@@ -120,6 +125,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       initialSummary={initialSummary}
       workEvents={workEvents}
       openNewOnLoad={openNewOnLoad}
+      openRequestOnLoad={openRequestOnLoad}
       organizations={organizations}
     />
   );

@@ -51,6 +51,7 @@ interface OvertimeLedgerProps {
   initialSummary?: OvertimeSummary;
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
+  openRequestOnLoad?: boolean;
   organizations?: OrganizationWithRole[];
 }
 
@@ -65,20 +66,27 @@ export function OvertimeLedger({
   initialSummary,
   workEvents,
   openNewOnLoad,
+  openRequestOnLoad = false,
   organizations = [],
 }: OvertimeLedgerProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
+  const defaultRequestOrgId = organizations[0]?.id ?? '';
 
   const [formOpen, setFormOpen] = useState(openNewOnLoad);
   const [importOpen, setImportOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<OvertimeRow | null>(null);
-  const [entryType, setEntryType] = useState<OvertimeEntryType>('earned');
+  const [entryType, setEntryType] = useState<OvertimeEntryType>(
+    openRequestOnLoad ? 'used' : 'earned',
+  );
+  const [requestKind, setRequestKind] = useState<'standard' | 'time_off' | 'shift_change'>(
+    openRequestOnLoad ? 'time_off' : 'standard',
+  );
   const [entryDate, setEntryDate] = useState(todayStr);
-  const [hoursInput, setHoursInput] = useState('0');
-  const [minutesInput, setMinutesInput] = useState('30');
+  const [hoursInput, setHoursInput] = useState(openRequestOnLoad ? '8' : '0');
+  const [minutesInput, setMinutesInput] = useState(openRequestOnLoad ? '0' : '30');
   const [eventId, setEventId] = useState('');
-  const [selectedOrgId, setSelectedOrgId] = useState('');
+  const [selectedOrgId, setSelectedOrgId] = useState(openRequestOnLoad ? defaultRequestOrgId : '');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -194,6 +202,7 @@ export function OvertimeLedger({
 
   function openNewForm(defaultType: OvertimeEntryType = 'earned') {
     setEditingEntry(null);
+    setRequestKind('standard');
     setEntryType(defaultType);
     setEntryDate(todayStr);
     setHoursInput('0');
@@ -205,8 +214,23 @@ export function OvertimeLedger({
     setFormOpen(true);
   }
 
+  function openRequestForm(kind: 'time_off' | 'shift_change' = 'time_off') {
+    setEditingEntry(null);
+    setRequestKind(kind);
+    setEntryType('used');
+    setEntryDate(todayStr);
+    setHoursInput(kind === 'time_off' ? '8' : '0');
+    setMinutesInput(kind === 'time_off' ? '0' : '30');
+    setEventId('');
+    setSelectedOrgId(defaultRequestOrgId);
+    setNotes('');
+    setFormError(null);
+    setFormOpen(true);
+  }
+
   function openEditForm(entry: OvertimeRow) {
     setEditingEntry(entry);
+    setRequestKind('standard');
     setEntryType(entry.entry_type);
     setEntryDate(entry.entry_date);
     setHoursInput(String(Math.floor(entry.minutes / 60)));
@@ -231,12 +255,20 @@ export function OvertimeLedger({
     const m = Number(minutesInput || '0');
     const totalMinutes = (Number.isFinite(h) ? Math.trunc(h) : 0) * 60 + (Number.isFinite(m) ? Math.trunc(m) : 0);
 
+    const trimmedNotes = notes.trim();
+    const finalNotes =
+      !editingEntry && requestKind === 'shift_change'
+        ? trimmedNotes.toLowerCase().includes('cambio de turno')
+          ? trimmedNotes
+          : `[Cambio de turno] ${trimmedNotes || 'Solicitud de cambio de turno'}`
+        : trimmedNotes;
+
     const parsed = overtimeEntrySchema.safeParse({
       entry_date: entryDate,
       entry_type: entryType,
       minutes: totalMinutes,
       event_id: eventId ? eventId : null,
-      notes: notes.trim() ? notes.trim() : null,
+      notes: finalNotes ? finalNotes : null,
     });
 
     if (!parsed.success) {
@@ -653,7 +685,7 @@ export function OvertimeLedger({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => openNewForm('earned')}
@@ -669,6 +701,15 @@ export function OvertimeLedger({
             >
               Usar horas libres
             </button>
+            {organizations.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => openRequestForm('time_off')}
+                className="inline-flex min-h-11 flex-1 select-none items-center justify-center whitespace-nowrap rounded-lg border border-[#1E3A8A]/25 bg-blue-50/70 px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] transition hover:bg-blue-100/70 active:scale-[0.98] sm:flex-initial sm:text-sm"
+              >
+                Solicitar día libre / cambio
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -717,6 +758,39 @@ export function OvertimeLedger({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
+            {!editingEntry && requestKind !== 'standard' ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestKind('time_off');
+                    setEntryType('used');
+                  }}
+                  className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
+                    requestKind === 'time_off'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]'
+                  }`}
+                >
+                  Día libre
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestKind('shift_change');
+                    setEntryType('used');
+                  }}
+                  className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
+                    requestKind === 'shift_change'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]'
+                  }`}
+                >
+                  Cambio de turno
+                </button>
+              </div>
+            ) : null}
+
             {organizations.length > 0 ? (
               <div>
                 <label

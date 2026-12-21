@@ -7,6 +7,7 @@ import {
   isMissingSchemaError,
   type MembershipRow,
   type OrganizationRow,
+  type OrganizationWithRole,
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
 import {
@@ -40,6 +41,14 @@ export interface MemberWithProfile extends MembershipRow {
   full_name: string;
   email: string | null;
   phone: string | null;
+}
+
+/**
+ * Devuelve true cuando el usuario pertenece al menos a una organización
+ * y en todas ellas tiene estrictamente rol 'employee'.
+ */
+export function isEmployeeOnlyView(organizations: OrganizationWithRole[]): boolean {
+  return organizations.length > 0 && organizations.every((org) => org.role === 'employee');
 }
 
 /**

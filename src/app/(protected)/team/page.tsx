@@ -14,6 +14,7 @@ import {
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
 import {
+  isEmployeeOnlyView,
   listOrgAuditLogs,
   listOrgInvitations,
   listOrgMembersWithProfiles,
@@ -21,12 +22,25 @@ import {
   type MemberWithProfile,
   type OrganizationInvitationRow,
 } from '@/lib/services/hrService';
+import {
+  listTimeClockEntries,
+  type TimeClockEntryRow,
+} from '@/lib/services/timeClockService';
+import type { PayrollEventInput } from '@/lib/services/payrollExportService';
 import { TeamManagerView } from '@/components/TeamManagerView';
 
 export const dynamic = 'force-dynamic';
 
 interface TeamPageProps {
   searchParams: Promise<{ org?: string | string[] }>;
+}
+
+function getPayrollEventWindowIso(): { startIso: string; endIso: string } {
+  const nowMs = new Date().getTime();
+  return {
+    startIso: new Date(nowMs - 120 * 86_400_000).toISOString(),
+    endIso: new Date(nowMs + 45 * 86_400_000).toISOString(),
+  };
 }
 
 export default async function TeamPage({ searchParams }: TeamPageProps) {
@@ -60,6 +74,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   }
 
   const organizations = orgsResult.data;
+  if (isEmployeeOnlyView(organizations)) {
+    redirect('/');
+  }
   const params = await searchParams;
   const requestedOrgId = Array.isArray(params.org) ? params.org[0] : params.org;
   const selectedOrg =
@@ -72,7 +89,19 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   let departments: DepartmentRow[] = [];
   let employees: EmployeeRow[] = [];
   let auditLogs: AuditLogRow[] = [];
+  let orgEvents: PayrollEventInput[] = [];
+  let orgClockEntries: TimeClockEntryRow[] = [];
+  let timeZone = 'Europe/Madrid';
   const mfaStatusByUserId: Record<string, boolean | null> = {};
+
+  const settingsRes = await supabase
+    .from('user_settings')
+    .select('timezone')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (settingsRes.data?.timezone) {
+    timeZone = settingsRes.data.timezone;
+  }
 
   if (selectedOrg) {
     const isOwner = selectedOrg.role === 'owner';
@@ -80,6 +109,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
     const isAdvisor = selectedOrg.role === 'advisor';
     const canViewInvitations = isManager || isAdvisor;
     const canViewAudit = isOwner || isAdvisor;
+    const canViewPayroll = isOwner || isAdvisor || isManager;
+
+    const { startIso: eventsStartIso, endIso: eventsEndIso } = getPayrollEventWindowIso();
 
     const [
       membersResult,
@@ -89,6 +121,8 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       deptsResult,
       empsResult,
       auditResult,
+      eventsResult,
+      clockResult,
     ] = await Promise.all([
       listOrgMembersWithProfiles(supabase, selectedOrg.id),
       listOrgOvertimeEntries(supabase, selectedOrg.id),
@@ -103,7 +137,27 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       canViewAudit
         ? listOrgAuditLogs(supabase, selectedOrg.id, 100)
         : Promise.resolve({ ok: true as const, data: [] as AuditLogRow[] }),
+      canViewPayroll
+        ? supabase
+            .from('events')
+            .select('employee_id, calendar_id, start_time, end_time, organization_id')
+            .eq('organization_id', selectedOrg.id)
+            .gte('end_time', eventsStartIso)
+            .lte('start_time', eventsEndIso)
+        : Promise.resolve({ data: [] as PayrollEventInput[], error: null }),
+      canViewPayroll
+        ? listTimeClockEntries(supabase, { organizationId: selectedOrg.id, limit: 1000 }).catch(
+            () => ({ ok: false as const, error: '' }),
+          )
+        : Promise.resolve({ ok: true as const, data: [] as TimeClockEntryRow[] }),
     ]);
+
+    if (eventsResult.data) {
+      orgEvents = eventsResult.data;
+    }
+    if (clockResult.ok) {
+      orgClockEntries = clockResult.data;
+    }
 
     if (membersResult.ok) {
       members = membersResult.data;
@@ -193,6 +247,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       employees={employees}
       auditLogs={auditLogs}
       mfaStatusByUserId={mfaStatusByUserId}
+      orgEvents={orgEvents}
+      orgClockEntries={orgClockEntries}
+      timeZone={timeZone}
     />
   );
 }

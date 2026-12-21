@@ -9,6 +9,7 @@ import {
   type EmployeeRow,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
+import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import { getLocalDateParts } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -68,6 +69,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
   const primaryOrg = organizations[0] ?? null;
   const activeOrgId = primaryOrg?.id ?? null;
+  const employeeOnly = isEmployeeOnlyView(organizations);
   const canManage = primaryOrg ? primaryOrg.role === 'owner' || primaryOrg.role === 'manager' : true;
 
   let departments: DepartmentRow[] = [];
@@ -83,23 +85,54 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   }
 
   const allCalendars = calendarsResult.data ?? [];
-  const calendars = allCalendars.filter((c) => !c.deleted_at);
+  const activeAllCalendars = allCalendars.filter((c) => !c.deleted_at);
   const trashedCalendars = allCalendars.filter((c) => Boolean(c.deleted_at));
   const trashedIds = new Set(trashedCalendars.map((c) => c.id));
-  const events = (eventsResult.data ?? []).filter((ev) => !trashedIds.has(ev.calendar_id));
+  const rawEvents = (eventsResult.data ?? []).filter((ev) => !trashedIds.has(ev.calendar_id));
+
+  let calendars = activeAllCalendars;
+  let visibleTrashedCalendars = trashedCalendars;
+  let events = rawEvents;
+  let visibleDepartments = departments;
+  let visibleEmployees = employees;
+
+  if (employeeOnly) {
+    const myEmployees = employees.filter((emp) => emp.user_id === user.id);
+    const myEmployeeIds = new Set(myEmployees.map((emp) => emp.id));
+    const myLegacyCalIds = new Set(
+      myEmployees
+        .map((emp) => emp.legacy_calendar_id)
+        .filter((id): id is string => Boolean(id)),
+    );
+
+    calendars = activeAllCalendars.filter(
+      (c) => (!c.organization_id && c.user_id === user.id) || myLegacyCalIds.has(c.id),
+    );
+    visibleTrashedCalendars = trashedCalendars.filter(
+      (c) => !c.organization_id && c.user_id === user.id,
+    );
+    events = rawEvents.filter((ev) => {
+      if (!ev.organization_id) return ev.user_id === user.id;
+      if (ev.employee_id && myEmployeeIds.has(ev.employee_id)) return true;
+      return myLegacyCalIds.has(ev.calendar_id);
+    });
+    visibleEmployees = myEmployees;
+    visibleDepartments = [];
+  }
 
   return (
     <CalendarView
       userId={user.id}
       timeZone={timeZone}
       calendars={calendars}
-      trashedCalendars={trashedCalendars}
+      trashedCalendars={visibleTrashedCalendars}
       events={events}
       organizations={organizations}
       activeOrgId={activeOrgId}
       canManage={canManage}
-      departments={departments}
-      employees={employees}
+      employeeOnly={employeeOnly}
+      departments={visibleDepartments}
+      employees={visibleEmployees}
       initialMonth={activeMonth}
       loadedRange={{
         start: rangeStartIso.slice(0, 10),

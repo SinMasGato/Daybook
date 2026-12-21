@@ -1,4 +1,5 @@
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
+import type { MonthlyPayrollRow, PayrollExportMeta } from '@/lib/services/payrollExportService';
 import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
 
 export interface OvertimePdfRow {
@@ -330,4 +331,72 @@ export async function exportFullBackupPdf(params: {
 
   addPdfFooters(doc);
   doc.save(params.fileName);
+}
+
+export async function exportPayrollMonthlyPdf(params: {
+  meta: PayrollExportMeta;
+  rows: MonthlyPayrollRow[];
+  fileName: string;
+}) {
+  const { meta, rows, fileName } = params;
+  const sealSubtitle = `Emitido el ${meta.issuedAtLabel} por ${meta.issuerName} (${meta.issuerRoleLabel}) · Excluye registros anulados`;
+  const { doc, autoTable } = await createEnterprisePdf(
+    `${meta.organizationName} · Informe para Gestoría (${meta.monthLabel})`,
+    sealSubtitle,
+  );
+
+  const totalPlanned = rows.reduce((sum, row) => sum + row.plannedMinutes, 0);
+  const totalClocked = rows.reduce((sum, row) => sum + row.clockedMinutes, 0);
+  const totalApprovedEarned = rows.reduce((sum, row) => sum + row.approvedEarnedMinutes, 0);
+  const totalNet = rows.reduce((sum, row) => sum + row.netApprovedMinutes, 0);
+  const netSign = totalNet > 0 ? '+' : totalNet < 0 ? '-' : '';
+
+  const nextY = drawSummaryBox(doc, 32, [
+    { label: 'PLANIFICADAS', value: formatMinutesToHoursMinutes(totalPlanned) },
+    { label: 'FICHADAS', value: formatMinutesToHoursMinutes(totalClocked) },
+    { label: 'EXTRAS APROBADAS', value: `+${formatMinutesToHoursMinutes(totalApprovedEarned)}` },
+    { label: 'SALDO NETO', value: `${netSign}${formatMinutesToHoursMinutes(Math.abs(totalNet))}` },
+  ]);
+
+  const tableBody =
+    rows.length > 0
+      ? rows.map((row) => {
+          const rowNetSign = row.netApprovedMinutes > 0 ? '+' : row.netApprovedMinutes < 0 ? '-' : '';
+          return [
+            sanitizePdfText(row.fullName),
+            sanitizePdfText(row.departmentName),
+            formatMinutesToHoursMinutes(row.plannedMinutes),
+            formatMinutesToHoursMinutes(row.clockedMinutes),
+            `+${formatMinutesToHoursMinutes(row.approvedEarnedMinutes)}`,
+            `-${formatMinutesToHoursMinutes(row.approvedUsedMinutes)}`,
+            `${rowNetSign}${formatMinutesToHoursMinutes(Math.abs(row.netApprovedMinutes))}`,
+          ];
+        })
+      : [['Sin datos para el periodo seleccionado', '-', '-', '-', '-', '-', '-']];
+
+  autoTable(doc, {
+    startY: nextY,
+    head: [['Empleado', 'Departamento', 'Planif.', 'Fichadas', 'Extras', 'Disfr.', 'Neto']],
+    body: tableBody,
+    theme: 'striped',
+    headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 8.5 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    styles: { cellPadding: 2.5, overflow: 'linebreak' },
+    margin: { left: 14, right: 14, bottom: 18 },
+  });
+
+  const totalPages = doc.getNumberOfPages();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= totalPages; i += 1) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED_TEXT);
+    doc.text(sanitizePdfText(sealSubtitle), 14, pageHeight - 8);
+    doc.text(`Página ${i} de ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
+  }
+
+  doc.save(fileName);
 }

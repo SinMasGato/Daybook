@@ -39,6 +39,7 @@ interface CalendarViewProps {
   organizations?: OrganizationWithRole[];
   activeOrgId?: string | null;
   canManage?: boolean;
+  employeeOnly?: boolean;
   departments?: DepartmentRow[];
   employees?: EmployeeRow[];
   initialMonth?: string;
@@ -103,6 +104,7 @@ export function CalendarView({
   organizations = [],
   activeOrgId = null,
   canManage = true,
+  employeeOnly = false,
   departments = [],
   employees = [],
   initialMonth,
@@ -115,7 +117,7 @@ export function CalendarView({
 
   const hasOrg = Boolean(activeOrgId);
   const [scope, setScope] = useState<'org' | 'personal'>(hasOrg ? 'org' : 'personal');
-  const [viewMode, setViewMode] = useState<ViewMode>(hasOrg ? 'matrix' : 'month');
+  const [viewMode, setViewMode] = useState<ViewMode>(hasOrg && !employeeOnly ? 'matrix' : 'month');
   const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [employeeSearch, setEmployeeSearch] = useState('');
@@ -515,7 +517,7 @@ export function CalendarView({
                 type="button"
                 onClick={() => {
                   setScope('org');
-                  setViewMode('matrix');
+                  setViewMode(employeeOnly ? 'month' : 'matrix');
                 }}
                 className={`min-h-9 rounded-md px-3 text-xs font-semibold transition ${
                   scope === 'org' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
@@ -587,7 +589,7 @@ export function CalendarView({
       {/* Barra de vistas y navegación de rango */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xs">
         <div className="flex flex-wrap rounded-lg bg-[#F8FAFC] p-1">
-          {scope === 'org' ? (
+          {scope === 'org' && !employeeOnly ? (
             <button
               type="button"
               onClick={() => setViewMode('matrix')}
@@ -662,6 +664,11 @@ export function CalendarView({
 
       {/* Filtros: Empresa (compactos) vs Personal (privado) */}
       {scope === 'org' ? (
+        employeeOnly ? (
+          <p className="text-xs font-medium text-[#64748B]">
+            Mostrando únicamente tus turnos asignados.
+          </p>
+        ) : (
         <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs sm:grid-cols-2">
           <div>
             <label htmlFor="filter-dept" className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase">
@@ -714,6 +721,7 @@ export function CalendarView({
             </div>
           </div>
         </div>
+        )
       ) : (
         <div className="space-y-2">
           <p className="text-xs font-medium text-[#64748B]">
