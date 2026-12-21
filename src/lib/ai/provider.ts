@@ -17,11 +17,15 @@ export interface AiProviderErrorInfo {
 
 function getErrorStatus(error: unknown): number | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
-  if ('status' in error && typeof (error as { status?: unknown }).status === 'number') {
-    return (error as { status: number }).status;
+  const candidate = error as { status?: unknown; statusCode?: unknown; code?: unknown };
+  if (typeof candidate.status === 'number') {
+    return candidate.status;
   }
-  if ('code' in error && typeof (error as { code?: unknown }).code === 'number') {
-    return (error as { code: number }).code;
+  if (typeof candidate.statusCode === 'number') {
+    return candidate.statusCode;
+  }
+  if (typeof candidate.code === 'number') {
+    return candidate.code;
   }
   return undefined;
 }
@@ -29,6 +33,11 @@ function getErrorStatus(error: unknown): number | undefined {
 function getSafeErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
+}
+
+function isInvalidApiKeyMessage(message: string): boolean {
+  const lower = message.toLowerCase();
+  return lower.includes('api_key_invalid') || lower.includes('api key not valid');
 }
 
 /**
@@ -41,33 +50,37 @@ export async function extractStructuredJsonFromImage(
   | { ok: true; rawText: string }
   | { ok: false; error: AiProviderErrorInfo }
 > {
-  const ai = new GoogleGenAI({ apiKey: params.apiKey });
+  const apiKey = params.apiKey.trim();
+  const ai = new GoogleGenAI({ apiKey });
   const configuredModels = getConfiguredGeminiModels(
     process.env.GEMINI_MODELS,
     process.env.GEMINI_MODEL,
   );
 
   let lastError: unknown = null;
+  let lastStatus: number | undefined;
+
+  const contents = [
+    {
+      role: 'user',
+      parts: [
+        { text: params.prompt },
+        {
+          inlineData: {
+            mimeType: params.mimeType,
+            data: params.base64Data,
+          },
+        },
+      ],
+    },
+  ];
 
   for (let i = 0; i < configuredModels.length; i += 1) {
     const model = configuredModels[i];
     try {
       const response = await ai.models.generateContent({
         model,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: params.prompt },
-              {
-                inlineData: {
-                  mimeType: params.mimeType,
-                  data: params.base64Data,
-                },
-              },
-            ],
-          },
-        ],
+        contents,
         config: {
           systemInstruction: params.systemInstruction,
           responseMimeType: 'application/json',
@@ -80,14 +93,60 @@ export async function extractStructuredJsonFromImage(
     } catch (error) {
       lastError = error;
       const status = getErrorStatus(error);
-      console.error('[ai-provider] error:', getSafeErrorMessage(error));
+      const message = getSafeErrorMessage(error);
+      lastStatus = status;
+      console.error('[ai-provider] error:', {
+        model,
+        status,
+        message: message.slice(0, 200),
+      });
+
+      if (isInvalidApiKeyMessage(message)) {
+        lastStatus = 401;
+        break;
+      }
+
       if (status === 401 || status === 403) {
         break;
       }
+
+      if (status === 400) {
+        try {
+          const fallbackResponse = await ai.models.generateContent({
+            model,
+            contents,
+            config: {
+              systemInstruction: params.systemInstruction,
+              responseMimeType: 'application/json',
+              temperature: 0.1,
+            },
+          });
+
+          return { ok: true, rawText: fallbackResponse.text ?? '' };
+        } catch (fallbackError) {
+          lastError = fallbackError;
+          const fallbackStatus = getErrorStatus(fallbackError);
+          const fallbackMessage = getSafeErrorMessage(fallbackError);
+          lastStatus = fallbackStatus;
+          console.error('[ai-provider] error:', {
+            model,
+            status: fallbackStatus,
+            message: fallbackMessage.slice(0, 200),
+          });
+          if (isInvalidApiKeyMessage(fallbackMessage)) {
+            lastStatus = 401;
+            break;
+          }
+          if (fallbackStatus === 401 || fallbackStatus === 403) {
+            break;
+          }
+        }
+      }
+
       const hasNextModel = i < configuredModels.length - 1;
-      if (hasNextModel && (status === 429 || status === 503)) {
+      if (hasNextModel && (lastStatus === 429 || lastStatus === 503)) {
         await new Promise((resolve) => setTimeout(resolve, 400));
-      } else if (status === 429) {
+      } else if (lastStatus === 429) {
         break;
       }
     }
@@ -96,7 +155,7 @@ export async function extractStructuredJsonFromImage(
   return {
     ok: false,
     error: {
-      status: getErrorStatus(lastError),
+      status: lastStatus ?? getErrorStatus(lastError),
       message: getSafeErrorMessage(lastError),
     },
   };

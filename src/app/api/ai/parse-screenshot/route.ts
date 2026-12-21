@@ -67,7 +67,7 @@ function buildResponseSchema(mode: ParseMode): Schema {
   const warningsProperty: Schema = {
     type: Type.ARRAY,
     maxItems: '20',
-    items: { type: Type.STRING, maxLength: '300' },
+    items: { type: Type.STRING },
   };
 
   if (mode === 'schedule') {
@@ -82,8 +82,8 @@ function buildResponseSchema(mode: ParseMode): Schema {
             type: Type.OBJECT,
             required: ['title', 'suggestedCategory', 'date', 'startTime', 'endTime', 'confidence'],
             properties: {
-              title: { type: Type.STRING, maxLength: '160' },
-              personName: { type: Type.STRING, nullable: true, maxLength: '60' },
+              title: { type: Type.STRING },
+              personName: { type: Type.STRING, nullable: true },
               suggestedCategory: { type: Type.STRING, enum: ['work', 'boxing'] },
               date: { type: Type.STRING, description: 'Formato YYYY-MM-DD' },
               startTime: { type: Type.STRING, description: 'Formato 24h HH:MM' },
@@ -112,7 +112,7 @@ function buildResponseSchema(mode: ParseMode): Schema {
               entryDate: { type: Type.STRING, description: 'Formato YYYY-MM-DD' },
               entryType: { type: Type.STRING, enum: ['earned', 'used'] },
               minutes: { type: Type.INTEGER, minimum: 1, maximum: 960 },
-              notes: { type: Type.STRING, nullable: true, maxLength: '500' },
+              notes: { type: Type.STRING, nullable: true },
               confidence: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
             },
           },
@@ -133,15 +133,15 @@ function buildResponseSchema(mode: ParseMode): Schema {
           type: Type.OBJECT,
           required: ['name', 'scheduleTimes', 'confidence'],
           properties: {
-            name: { type: Type.STRING, maxLength: '100' },
-            dosage: { type: Type.STRING, nullable: true, maxLength: '100' },
+            name: { type: Type.STRING },
+            dosage: { type: Type.STRING, nullable: true },
             scheduleTimes: {
               type: Type.ARRAY,
               minItems: '1',
               maxItems: '12',
               items: { type: Type.STRING, description: 'Formato 24h HH:MM' },
             },
-            notes: { type: Type.STRING, nullable: true, maxLength: '500' },
+            notes: { type: Type.STRING, nullable: true },
             confidence: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
           },
         },
@@ -298,6 +298,10 @@ export async function POST(request: Request) {
 
   if (!aiResult.ok) {
     const status = aiResult.error.status;
+    console.error('[parse-screenshot] ai error:', {
+      status,
+      mode: parsedMode.data,
+    });
     if (status === 429) {
       return NextResponse.json(
         { error: 'Límite temporal de Gemini alcanzado, inténtalo en un minuto.' },
@@ -306,12 +310,23 @@ export async function POST(request: Request) {
     }
     if (status === 401 || status === 403) {
       return NextResponse.json(
-        { error: 'Clave GEMINI_API_KEY inválida o sin permisos.' },
-        { status: status },
+        { error: 'Clave GEMINI_API_KEY inválida, caducada o restringida en Vercel.' },
+        { status },
+      );
+    }
+    if (status === 404) {
+      return NextResponse.json(
+        {
+          error:
+            'El modelo de IA configurado no está disponible; revisa GEMINI_MODELS en Vercel.',
+        },
+        { status: 502 },
       );
     }
     return NextResponse.json(
-      { error: 'No se pudo analizar la captura en este momento.' },
+      {
+        error: `No se pudo analizar la captura en este momento${status ? ` (IA ${status})` : ''}.`,
+      },
       { status: 502 },
     );
   }
