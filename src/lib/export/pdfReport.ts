@@ -1,6 +1,11 @@
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import type { MonthlyPayrollRow, PayrollExportMeta } from '@/lib/services/payrollExportService';
-import { formatMinutesToHoursMinutes, formatTimeInZone, getLocalDateParts } from '@/lib/time';
+import {
+  formatMinutesToHoursMinutes,
+  formatShortDateEs,
+  formatTimeInZone,
+  getLocalDateParts,
+} from '@/lib/time';
 
 export interface OvertimePdfRow {
   entry_date: string;
@@ -8,6 +13,9 @@ export interface OvertimePdfRow {
   minutes: number;
   status?: string;
   notes?: string | null;
+  created_at?: string | null;
+  planned_vs_actual?: string | null;
+  voided_at?: string | null;
 }
 
 export interface CalendarPdfInfo {
@@ -45,16 +53,41 @@ export function formatOvertimeStatusLabel(status: string | undefined): string {
   return 'Aprobada';
 }
 
-export function buildOvertimePdfRows(entries: OvertimePdfRow[]): string[][] {
+/**
+ * Formatea la marca de tiempo de registro en español: "Apuntado el 12 dic a las 23:20".
+ */
+export function formatLoggedTimestampEs(
+  iso: string | null | undefined,
+  timeZone = 'Europe/Madrid',
+): string {
+  if (!iso) return '';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  const local = getLocalDateParts(parsed, timeZone);
+  const shortDate = formatShortDateEs(local.dateStr);
+  const timeStr = formatTimeInZone(iso, timeZone);
+  return `Apuntado el ${shortDate} a las ${timeStr}`;
+}
+
+export function buildOvertimePdfRows(
+  entries: OvertimePdfRow[],
+  timeZone = 'Europe/Madrid',
+): string[][] {
   return entries.map((entry) => {
     const isEarned = entry.entry_type === 'earned';
     const sign = isEarned ? '+' : '-';
+    const detailParts: string[] = [];
+    if (entry.notes?.trim()) detailParts.push(entry.notes.trim());
+    if (entry.planned_vs_actual?.trim()) detailParts.push(entry.planned_vs_actual.trim());
+    const loggedLabel = formatLoggedTimestampEs(entry.created_at, timeZone);
+    if (loggedLabel) detailParts.push(loggedLabel);
+    const notesText = detailParts.length > 0 ? detailParts.join(' · ') : undefined;
     return [
       entry.entry_date,
       isEarned ? 'Ganadas' : 'Disfrutadas',
       `${sign}${formatMinutesToHoursMinutes(entry.minutes)}`,
       formatOvertimeStatusLabel(entry.status),
-      sanitizePdfText(entry.notes),
+      sanitizePdfText(notesText),
     ];
   });
 }
@@ -160,22 +193,24 @@ export async function exportOvertimePdf(params: {
   subtitle: string;
   fileName: string;
   entries: OvertimePdfRow[];
+  timeZone?: string;
 }) {
   const { doc, autoTable } = await createEnterprisePdf(params.title, params.subtitle);
-  const summary = computeOvertimeSummary(params.entries);
+  const activeEntries = params.entries.filter((entry) => !entry.voided_at);
+  const summary = computeOvertimeSummary(activeEntries);
   const netSign = summary.netMinutes > 0 ? '+' : '';
 
   const nextY = drawSummaryBox(doc, 32, [
     { label: 'SALDO NETO', value: `${netSign}${formatMinutesToHoursMinutes(summary.netMinutes)}` },
     { label: 'HORAS GANADAS', value: `+${formatMinutesToHoursMinutes(summary.earnedMinutes)}` },
     { label: 'DISFRUTADAS', value: `-${formatMinutesToHoursMinutes(summary.usedMinutes)}` },
-    { label: 'REGISTROS', value: String(params.entries.length) },
+    { label: 'REGISTROS', value: String(activeEntries.length) },
   ]);
 
   autoTable(doc, {
     startY: nextY,
-    head: [['Fecha', 'Tipo', 'Duración', 'Estado', 'Notas']],
-    body: buildOvertimePdfRows(params.entries),
+    head: [['Fecha', 'Tipo', 'Duración', 'Estado', 'Notas y registro']],
+    body: buildOvertimePdfRows(activeEntries, params.timeZone ?? 'Europe/Madrid'),
     theme: 'striped',
     headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
     bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },

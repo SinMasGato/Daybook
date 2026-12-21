@@ -6,6 +6,7 @@ import {
   listUserOrganizations,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
+import { listTimeClockEntries, type TimeClockEntryRow } from '@/lib/services/timeClockService';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const rawKind = Array.isArray(params.kind) ? params.kind[0] : params.kind;
   const openRequestOnLoad = openNewOnLoad && rawKind === 'request';
 
-  const [settingsResult, entriesResult, totalsResult, workCalendarsResult, orgsResult] =
+  const [settingsResult, entriesResult, totalsResult, workCalendarsResult, orgsResult, clockResult] =
     await Promise.all([
       supabase.from('user_settings').select('timezone').eq('user_id', user.id).maybeSingle(),
       supabase
@@ -57,6 +58,10 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
         .eq('user_id', user.id)
         .eq('category', 'work'),
       listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+      listTimeClockEntries(supabase, { userId: user.id, limit: 200 }).catch(() => ({
+        ok: false as const,
+        error: '',
+      })),
     ]);
 
   let entriesData = entriesResult.data ?? [];
@@ -91,6 +96,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   }
 
   const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
+  const clockEntries: TimeClockEntryRow[] = clockResult.ok ? clockResult.data : [];
   const initialSummary = computeOvertimeSummary(totalsData);
   const initialTotalCount = entriesCount ?? entriesData.length;
 
@@ -127,6 +133,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       openNewOnLoad={openNewOnLoad}
       openRequestOnLoad={openRequestOnLoad}
       organizations={organizations}
+      clockEntries={clockEntries}
     />
   );
 }

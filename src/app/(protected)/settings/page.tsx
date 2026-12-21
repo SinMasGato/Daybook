@@ -28,6 +28,8 @@ export default async function SettingsPage() {
 
   const organizations = orgsResult.ok ? orgsResult.data : [];
   const isEmployeeOnly = isEmployeeOnlyView(organizations);
+  const isCoworkerGroupOnly =
+    organizations.length > 0 && organizations.every((org) => org.mode === 'coworker_group');
 
   return (
     <SettingsView
@@ -36,8 +38,10 @@ export default async function SettingsPage() {
       initialOvertimeEnabled={settings?.overtime_reminder_enabled ?? true}
       initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}
       initialShowMedications={settings?.show_medications ?? true}
+      initialRosterName={settings?.roster_name ?? ''}
       initialIcalToken={settings?.ical_token ?? null}
       isEmployeeOnly={isEmployeeOnly}
+      isCoworkerGroupOnly={isCoworkerGroupOnly}
     />
   );
 }

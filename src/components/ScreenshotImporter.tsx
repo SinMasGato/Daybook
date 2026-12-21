@@ -13,6 +13,7 @@ import type {
 } from '@/lib/ai/schemas';
 import type { Database } from '@/types/database';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
+import { matchRosterEmployee } from '@/lib/services/scheduleService';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
@@ -23,6 +24,7 @@ interface ScreenshotImporterProps {
   timezone: string;
   initialMode?: ParseMode;
   managedOrganizations?: OrganizationWithRole[];
+  rosterName?: string | null;
 }
 
 interface EditableScheduleRow extends ScheduleParsedItem {
@@ -133,6 +135,7 @@ export function ScreenshotImporter({
   timezone,
   initialMode = 'schedule',
   managedOrganizations = [],
+  rosterName = null,
 }: ScreenshotImporterProps) {
   const router = useRouter();
   const [mode, setMode] = useState<ParseMode>(initialMode);
@@ -474,11 +477,10 @@ export function ScreenshotImporter({
               for (const personName of distinctPersons) {
                 const lower = personName.toLowerCase();
                 const matchedCalId = resolvedCalendarByPerson.get(lower) ?? null;
-                const empMatch = existingEmps.find(
-                  (e) =>
-                    e.full_name.trim().toLowerCase() === lower ||
-                    (matchedCalId && e.legacy_calendar_id === matchedCalId),
-                );
+                const empMatch =
+                  matchRosterEmployee(personName, existingEmps, rosterName) ??
+                  existingEmps.find((e) => matchedCalId && e.legacy_calendar_id === matchedCalId) ??
+                  null;
                 if (empMatch) {
                   resolvedEmployeeByPerson.set(lower, {
                     id: empMatch.id,
@@ -767,6 +769,14 @@ export function ScreenshotImporter({
 
         {step === 'upload' ? (
           <form onSubmit={handleAnalyze} className="space-y-4">
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <p>
+                <strong>Privacidad IA:</strong> sube solo recortes del cuadrante o tus horas. Con
+                la capa gratuita de Google no subas DNI, nóminas ni recetas médicas.
+              </p>
+            </div>
+
             {mode === 'schedule' && managedOrganizations.length > 0 ? (
               <div>
                 <label

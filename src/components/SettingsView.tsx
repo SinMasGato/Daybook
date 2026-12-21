@@ -15,8 +15,10 @@ interface SettingsViewProps {
   initialOvertimeEnabled: boolean;
   initialOvertimeDelay: number;
   initialShowMedications?: boolean;
+  initialRosterName?: string;
   initialIcalToken?: string | null;
   isEmployeeOnly?: boolean;
+  isCoworkerGroupOnly?: boolean;
 }
 
 function generateSecureIcalToken(): string {
@@ -31,11 +33,15 @@ export function SettingsView({
   initialOvertimeEnabled,
   initialOvertimeDelay,
   initialShowMedications = true,
+  initialRosterName = '',
   initialIcalToken = null,
   isEmployeeOnly = false,
+  isCoworkerGroupOnly = false,
 }: SettingsViewProps) {
   const router = useRouter();
   const [timezone, setTimezone] = useState(initialTimezone);
+  const [rosterName, setRosterName] = useState(initialRosterName);
+  const [showMedications, setShowMedications] = useState(initialShowMedications);
   const [overtimeEnabled, setOvertimeEnabled] = useState(initialOvertimeEnabled);
   const [overtimeDelay, setOvertimeDelay] = useState(initialOvertimeDelay);
   const [saving, setSaving] = useState(false);
@@ -114,12 +120,14 @@ export function SettingsView({
         return;
       }
 
+      const trimmedRosterName = rosterName.trim();
       const { error: upsertError } = await supabase.from('user_settings').upsert({
         user_id: user.id,
         timezone: timezone.trim() || 'Europe/Madrid',
         overtime_reminder_enabled: overtimeEnabled,
         overtime_reminder_delay_minutes: Math.max(0, Math.min(240, Number(overtimeDelay) || 0)),
-        show_medications: initialShowMedications,
+        show_medications: showMedications,
+        roster_name: trimmedRosterName ? trimmedRosterName.slice(0, 80) : null,
       });
 
       if (upsertError) {
@@ -451,7 +459,7 @@ export function SettingsView({
           >
             <span className="flex items-center gap-2.5">
               <Users className="h-4 w-4 text-[#2D6A4F]" />
-              Panel de Encargado y Empresa
+              {isCoworkerGroupOnly ? 'Compañeros y Grupo' : 'Panel de Encargado y Empresa'}
             </span>
             <ChevronRight className="h-4 w-4 text-stone-400" />
           </Link>
@@ -477,6 +485,42 @@ export function SettingsView({
               className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
             />
           </div>
+
+          <div className="p-4">
+            <label htmlFor="roster-name" className="mb-1.5 block text-xs font-semibold text-stone-600">
+              Nombre en el cuadrante
+            </label>
+            <input
+              id="roster-name"
+              type="text"
+              maxLength={80}
+              value={rosterName}
+              onChange={(e) => setRosterName(e.target.value)}
+              placeholder="Ej. Naye o Soto"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
+            />
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Como apareces en la foto del horario, p. ej. Naye o Soto. Ayuda a destacar tus turnos
+              y calcular tus horas semanales.
+            </p>
+          </div>
+
+          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
+            <div>
+              <span className="block text-sm font-medium text-[#1C1917]">
+                Mostrar control de medicación
+              </span>
+              <span className="block text-xs text-[#6B7280]">
+                Muestra el acceso privado a tus tomas en el panel principal.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={showMedications}
+              onChange={(e) => setShowMedications(e.target.checked)}
+              className="h-5 w-5 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
+            />
+          </label>
 
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
             <div>

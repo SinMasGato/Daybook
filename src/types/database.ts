@@ -12,6 +12,7 @@ export type OvertimeEntryType = 'earned' | 'used';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
 export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voided';
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
+export type OrganizationMode = 'company' | 'coworker_group';
 export type MembershipStatus = 'active' | 'inactive';
 export type NotificationType = 'medication' | 'overtime_check' | 'shift_upcoming' | 'personal_event';
 
@@ -72,6 +73,7 @@ export interface Database {
           name: string;
           slug: string;
           created_by: string;
+          mode?: OrganizationMode;
           min_rest_hours?: number;
           clock_grace_minutes?: number;
           overtime_alert_threshold_minutes?: number;
@@ -83,6 +85,7 @@ export interface Database {
           name: string;
           slug: string;
           created_by: string;
+          mode?: OrganizationMode;
           min_rest_hours?: number;
           clock_grace_minutes?: number;
           overtime_alert_threshold_minutes?: number;
@@ -94,6 +97,7 @@ export interface Database {
           name?: string;
           slug?: string;
           created_by?: string;
+          mode?: OrganizationMode;
           min_rest_hours?: number;
           clock_grace_minutes?: number;
           overtime_alert_threshold_minutes?: number;
@@ -384,6 +388,7 @@ export interface Database {
           overtime_reminder_enabled: boolean;
           overtime_reminder_delay_minutes: number;
           show_medications?: boolean;
+          roster_name?: string | null;
           ical_token?: string | null;
           created_at: string;
         };
@@ -393,6 +398,7 @@ export interface Database {
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
           show_medications?: boolean;
+          roster_name?: string | null;
           ical_token?: string | null;
           created_at?: string;
         };
@@ -402,6 +408,7 @@ export interface Database {
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
           show_medications?: boolean;
+          roster_name?: string | null;
           ical_token?: string | null;
           created_at?: string;
         };
@@ -965,8 +972,12 @@ export interface Database {
         Args: { org_id: string; target_user_id: string };
         Returns: boolean;
       };
+      is_coworker_group: {
+        Args: { org_id: string };
+        Returns: boolean;
+      };
       create_organization: {
-        Args: { org_name: string; org_slug: string };
+        Args: { org_name: string; org_slug: string; org_mode?: OrganizationMode };
         Returns: Database['public']['Tables']['organizations']['Row'];
       };
       join_organization_by_code: {

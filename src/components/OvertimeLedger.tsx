@@ -20,8 +20,8 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
-import { exportOvertimePdf } from '@/lib/export/pdfReport';
-import { voidOvertimeEntry } from '@/lib/services/timeClockService';
+import { exportOvertimePdf, formatLoggedTimestampEs } from '@/lib/export/pdfReport';
+import { voidOvertimeEntry, type TimeClockEntryRow } from '@/lib/services/timeClockService';
 import type { Database, OvertimeEntryType } from '@/types/database';
 import {
   formatMinutesToHoursMinutes,
@@ -53,6 +53,7 @@ interface OvertimeLedgerProps {
   openNewOnLoad: boolean;
   openRequestOnLoad?: boolean;
   organizations?: OrganizationWithRole[];
+  clockEntries?: TimeClockEntryRow[];
 }
 
 const UNDO_TIMEOUT_MS = 6000;
@@ -68,6 +69,7 @@ export function OvertimeLedger({
   openNewOnLoad,
   openRequestOnLoad = false,
   organizations = [],
+  clockEntries = [],
 }: OvertimeLedgerProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
@@ -486,13 +488,33 @@ export function OvertimeLedger({
     );
   }
 
+  const clockSummaryByDate = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const clock of clockEntries) {
+      if (clock.voided_at || clock.status === 'voided') continue;
+      const dateStr = getLocalDateParts(new Date(clock.clock_in), timeZone).dateStr;
+      if (map.has(dateStr)) continue;
+      const realStart = formatTimeInZone(clock.clock_in, timeZone);
+      const realEnd = clock.clock_out ? formatTimeInZone(clock.clock_out, timeZone) : 'en curso';
+      if (clock.planned_start && clock.planned_end) {
+        const planStart = formatTimeInZone(clock.planned_start, timeZone);
+        const planEnd = formatTimeInZone(clock.planned_end, timeZone);
+        map.set(dateStr, `Previsto ${planStart}-${planEnd} / Real ${realStart}-${realEnd}`);
+      } else {
+        map.set(dateStr, `Fichaje real ${realStart}-${realEnd}`);
+      }
+    }
+    return map;
+  }, [clockEntries, timeZone]);
+
   async function handleCopyMonthSummary() {
-    if (entries.length === 0) return;
+    const activeEntries = entries.filter((e) => !e.voided_at);
+    if (activeEntries.length === 0) return;
 
     const currentMonth = todayStr.slice(0, 7);
-    const hasCurrentMonth = entries.some((e) => e.entry_date.startsWith(currentMonth));
-    const targetMonth = hasCurrentMonth ? currentMonth : entries[0].entry_date.slice(0, 7);
-    const monthEntries = entries
+    const hasCurrentMonth = activeEntries.some((e) => e.entry_date.startsWith(currentMonth));
+    const targetMonth = hasCurrentMonth ? currentMonth : activeEntries[0].entry_date.slice(0, 7);
+    const monthEntries = activeEntries
       .filter((e) => e.entry_date.startsWith(targetMonth))
       .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
 
@@ -504,7 +526,11 @@ export function OvertimeLedger({
       const sign = entry.entry_type === 'earned' ? '+' : '-';
       monthNet += entry.entry_type === 'earned' ? entry.minutes : -entry.minutes;
       const note = entry.notes ? ` · ${entry.notes}` : '';
-      return `${formatShortDateEs(entry.entry_date)} · ${sign}${formatMinutesToHoursMinutes(entry.minutes)}${note}`;
+      const clockInfo = clockSummaryByDate.get(entry.entry_date);
+      const clockLabel = clockInfo ? ` · ${clockInfo}` : '';
+      const loggedLabel = formatLoggedTimestampEs(entry.created_at, timeZone);
+      const stamp = loggedLabel ? ` (${loggedLabel})` : '';
+      return `${formatShortDateEs(entry.entry_date)} · ${sign}${formatMinutesToHoursMinutes(entry.minutes)}${note}${clockLabel}${stamp}`;
     });
 
     const netSign = totals.net > 0 ? '+' : '';
@@ -529,9 +555,10 @@ export function OvertimeLedger({
   }
 
   function handleExportCsv() {
-    if (entries.length === 0) return;
+    const activeEntries = entries.filter((e) => !e.voided_at);
+    if (activeEntries.length === 0) return;
     setExportMenuOpen(false);
-    const csv = buildOvertimeCsv(entries);
+    const csv = buildOvertimeCsv(activeEntries);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -544,15 +571,26 @@ export function OvertimeLedger({
   }
 
   async function handleExportPdf() {
-    if (entries.length === 0) return;
+    const activeEntries = entries.filter((e) => !e.voided_at);
+    if (activeEntries.length === 0) return;
     setExportMenuOpen(false);
     setExportingPdf(true);
     try {
       await exportOvertimePdf({
         title: 'Daybook · Informe de Horas Extras',
-        subtitle: `Zona horaria: ${timeZone}`,
+        subtitle: `Solo registros laborales · Zona horaria: ${timeZone}`,
         fileName: `horas-extras-${todayStr}.pdf`,
-        entries,
+        timeZone,
+        entries: activeEntries.map((entry) => ({
+          entry_date: entry.entry_date,
+          entry_type: entry.entry_type,
+          minutes: entry.minutes,
+          status: entry.status,
+          notes: entry.notes,
+          created_at: entry.created_at,
+          planned_vs_actual: clockSummaryByDate.get(entry.entry_date) ?? null,
+          voided_at: entry.voided_at,
+        })),
       });
     } finally {
       setExportingPdf(false);

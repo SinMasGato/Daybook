@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, OrganizationRole } from '@/types/database';
+import type { Database, OrganizationMode, OrganizationRole } from '@/types/database';
 import type { Result } from '@/lib/types/result';
 
 export type OrganizationRow = Database['public']['Tables']['organizations']['Row'];
@@ -33,6 +33,22 @@ export function generateInviteCode(): string {
 
 export interface OrganizationWithRole extends OrganizationRow {
   role: OrganizationRole;
+}
+
+/**
+ * Indica si una organización funciona en modo "Grupo de compañeras" (cuadrante compartido, horas privadas).
+ */
+export function isCoworkerGroupOrg(
+  org: Pick<OrganizationRow, 'mode'> | null | undefined,
+): boolean {
+  return org?.mode === 'coworker_group';
+}
+
+/**
+ * Indica si el usuario pertenece al menos a una organización y todas son "Grupo de compañeras".
+ */
+export function isCoworkerGroupOnlyView(organizations: OrganizationWithRole[]): boolean {
+  return organizations.length > 0 && organizations.every((org) => org.mode === 'coworker_group');
 }
 
 /**
@@ -138,6 +154,7 @@ export async function listUserOrganizations(
 export async function createOrganization(
   supabase: SupabaseClient<Database>,
   name: string,
+  mode: OrganizationMode = 'company',
 ): Promise<Result<OrganizationRow>> {
   const trimmedName = name.trim();
   if (trimmedName.length < 2 || trimmedName.length > 80) {
@@ -149,13 +166,28 @@ export async function createOrganization(
     return { ok: false, error: 'El nombre no genera un identificador válido.' };
   }
 
-  const { data, error } = await supabase.rpc('create_organization', {
-    org_name: trimmedName,
-    org_slug: slug,
-  });
+  // En modo 'company' conservamos la llamada de 2 argumentos para compatibilidad total con migraciones y tests.
+  const { data, error } =
+    mode === 'coworker_group'
+      ? await supabase.rpc('create_organization', {
+          org_name: trimmedName,
+          org_slug: slug,
+          org_mode: 'coworker_group',
+        })
+      : await supabase.rpc('create_organization', {
+          org_name: trimmedName,
+          org_slug: slug,
+        });
 
   if (error || !data) {
-    return { ok: false, error: error?.message ?? 'No se pudo crear la organización.' };
+    return {
+      ok: false,
+      error:
+        mode === 'coworker_group' && isMissingSchemaError(error)
+          ? 'Falta aplicar la migración 014 para crear un Grupo de compañeras.'
+          : (error?.message ?? 'No se pudo crear la organización.'),
+      code: isMissingSchemaError(error) ? 'MISSING_SCHEMA' : (error?.code ?? 'RPC_ERROR'),
+    };
   }
 
   return { ok: true, data };

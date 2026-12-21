@@ -144,6 +144,7 @@ export function TeamManagerView({
   const isAdvisor = actorRole === 'advisor';
   const isEmployee = actorRole === 'employee';
   const isOwner = actorRole === 'owner';
+  const isCoworkerGroup = selectedOrg?.mode === 'coworker_group';
 
   const [activeTab, setActiveTab] = useState<TeamTab>('roster');
   const [centerSheetOpen, setCenterSheetOpen] = useState(() => Boolean(initialJoinCode?.trim()));
@@ -565,22 +566,24 @@ export function TeamManagerView({
           {selectedOrg ? (
             <span
               className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                ROLE_BADGE_CLASSES[selectedOrg.role]
+                isCoworkerGroup
+                  ? 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200'
+                  : ROLE_BADGE_CLASSES[selectedOrg.role]
               }`}
             >
-              {ROLE_LABELS[selectedOrg.role]}
+              {isCoworkerGroup ? 'Grupo de compañeras' : ROLE_LABELS[selectedOrg.role]}
             </span>
           ) : null}
         </div>
 
-        {selectedOrg && permissions.canInviteRoles ? (
+        {selectedOrg && (permissions.canInviteRoles || isCoworkerGroup) ? (
           <button
             type="button"
             onClick={() => setInviteSheetOpen(true)}
             className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98]"
           >
             <UserPlus className="h-4 w-4" />
-            Invitar
+            {isCoworkerGroup ? 'Invitar compañera' : 'Invitar'}
           </button>
         ) : null}
       </div>
@@ -667,8 +670,79 @@ export function TeamManagerView({
         </div>
       ) : null}
 
+      {/* Vista simplificada para Grupo de compañeras (coworker_group) */}
+      {!schemaPending && selectedOrg && isCoworkerGroup ? (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="text-lg font-bold text-[#0F172A]">Compañeros y Turnos</h1>
+                <p className="mt-0.5 text-xs text-[#64748B]">
+                  Todos comparten el cuadrante de turnos. Las horas extras y los temas personales de
+                  cada una son 100% privados.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/settings"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:bg-white"
+                >
+                  Mi nombre en el cuadrante
+                </Link>
+                <Link
+                  href="/calendar"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white hover:bg-[#1E3A8A]"
+                >
+                  Ver cuadrante compartido
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
+            <div className="border-b border-[#E2E8F0] px-5 py-3">
+              <h2 className="text-sm font-bold text-[#0F172A]">
+                Integrantes del grupo ({activeMembers.length})
+              </h2>
+            </div>
+            {activeMembers.length === 0 ? (
+              <p className="px-5 py-8 text-center text-sm text-[#64748B]">
+                Aún no hay más compañeras. Pulsa &ldquo;Invitar compañera&rdquo; para compartir el
+                enlace.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {activeMembers.map((member) => (
+                  <li
+                    key={member.id}
+                    className="flex items-center justify-between gap-3 px-5 py-3.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#0F172A]">
+                        {getInitials(member.full_name)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#0F172A]">
+                          {member.full_name}
+                        </p>
+                        {member.email ? (
+                          <p className="truncate text-xs text-[#64748B]">{member.email}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155] ring-1 ring-[#E2E8F0]">
+                      Miembro
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : null}
+
       {/* Control de rol para employee */}
-      {!schemaPending && selectedOrg && isEmployee ? (
+      {!schemaPending && selectedOrg && !isCoworkerGroup && isEmployee ? (
         <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-10 text-center shadow-xs">
           <ShieldCheck className="mx-auto h-8 w-8 text-[#1E3A8A]" />
           <div className="space-y-1">
@@ -690,7 +764,7 @@ export function TeamManagerView({
       ) : null}
 
       {/* Vista principal para owner / manager / advisor */}
-      {!schemaPending && selectedOrg && !isEmployee ? (
+      {!schemaPending && selectedOrg && !isCoworkerGroup && !isEmployee ? (
         <>
           {/* 3 KPIs compactos */}
           <div className="grid grid-cols-3 gap-2.5">

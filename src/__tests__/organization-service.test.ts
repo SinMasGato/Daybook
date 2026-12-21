@@ -52,6 +52,27 @@ describe('createOrganization', () => {
     });
     expect(result).toEqual({ ok: true, data: fakeOrg });
   });
+
+  it('envía org_mode cuando se crea un Grupo de compañeras', async () => {
+    const fakeGroup = {
+      id: 'org-group-1',
+      name: 'Equipo Tarde',
+      slug: 'equipo-tarde',
+      mode: 'coworker_group',
+      created_by: 'user-1',
+      created_at: '2026-12-21T09:00:00Z',
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: fakeGroup, error: null });
+    const mockSupabase = { rpc } as unknown as SupabaseClient<Database>;
+
+    const result = await createOrganization(mockSupabase, 'Equipo Tarde', 'coworker_group');
+    expect(rpc).toHaveBeenCalledWith('create_organization', {
+      org_name: 'Equipo Tarde',
+      org_slug: 'equipo-tarde',
+      org_mode: 'coworker_group',
+    });
+    expect(result).toEqual({ ok: true, data: fakeGroup });
+  });
 });
 
 describe('listUserOrganizations', () => {
