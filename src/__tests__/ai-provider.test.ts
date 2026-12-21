@@ -177,4 +177,23 @@ describe('extractStructuredJsonFromImage', () => {
     expect(mockListModels).toHaveBeenCalledTimes(1);
     expect(mockGenerateContent.mock.calls.at(-1)?.[0].model).toBe('gemini-latest-flash');
   });
+
+  it('reintenta una vez tras espera breve cuando los modelos sufren saturación temporal 503', async () => {
+    process.env.GEMINI_MODELS = 'gemini-busy-flash';
+    mockGenerateContent
+      .mockRejectedValueOnce(Object.assign(new Error('503'), { status: 503 }))
+      .mockRejectedValueOnce(Object.assign(new Error('404'), { status: 404 }))
+      .mockRejectedValueOnce(Object.assign(new Error('404'), { status: 404 }))
+      .mockRejectedValueOnce(Object.assign(new Error('404'), { status: 404 }))
+      .mockRejectedValueOnce(Object.assign(new Error('404'), { status: 404 }))
+      .mockRejectedValueOnce(Object.assign(new Error('404'), { status: 404 }))
+      .mockRejectedValueOnce(Object.assign(new Error('404'), { status: 404 }))
+      .mockRejectedValueOnce(Object.assign(new Error('503'), { status: 503 }))
+      .mockResolvedValueOnce({ text: '{"items":[],"warnings":[]}' });
+
+    const result = await extractStructuredJsonFromImage(baseParams);
+
+    expect(result).toEqual({ ok: true, rawText: '{"items":[],"warnings":[]}' });
+    expect(mockGenerateContent.mock.calls.at(-1)?.[0].model).toBe('gemini-busy-flash');
+  });
 });

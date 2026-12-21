@@ -323,6 +323,15 @@ export async function POST(request: Request) {
         { status: 502 },
       );
     }
+    if (status === 503) {
+      return NextResponse.json(
+        {
+          error:
+            'Los servidores gratuitos de Gemini están saturados en este momento (503). Vuelve a intentarlo en unos segundos.',
+        },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
       {
         error: `No se pudo analizar la captura en este momento${status ? ` (IA ${status})` : ''}.`,
