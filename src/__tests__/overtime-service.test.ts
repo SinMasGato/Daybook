@@ -45,11 +45,12 @@ describe('computeOvertimeSummary', () => {
     });
   });
 
-  it('excluye entradas rechazadas del saldo neto', () => {
+  it('excluye entradas rechazadas y anuladas (voided_at) del saldo neto', () => {
     expect(
       computeOvertimeSummary([
         { entry_type: 'earned', minutes: 60, status: 'approved' },
         { entry_type: 'earned', minutes: 120, status: 'rejected' },
+        { entry_type: 'earned', minutes: 90, status: 'approved', voided_at: '2026-12-21T10:00:00Z' },
         { entry_type: 'used', minutes: 30, status: 'rejected' },
         { entry_type: 'used', minutes: 15, status: 'pending' },
       ]),
@@ -87,6 +88,14 @@ describe('buildOvertimeCsv', () => {
         minutes: 30,
         status: 'rejected',
         notes: null,
+      },
+      {
+        entry_date: '2026-12-18',
+        entry_type: 'earned',
+        minutes: 120,
+        status: 'approved',
+        voided_at: '2026-12-20T09:00:00Z',
+        notes: 'Anulada',
       },
     ]);
 

@@ -35,7 +35,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       supabase
         .from('overtime_entries')
         .select(
-          'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at',
+          'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
           { count: 'exact' },
         )
         .eq('user_id', user.id)
@@ -44,7 +44,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
         .range(0, OVERTIME_PAGE_SIZE - 1),
       supabase
         .from('overtime_entries')
-        .select('entry_type, minutes')
+        .select('entry_type, minutes, status, voided_at')
         .eq('user_id', user.id),
       supabase
         .from('calendars')
@@ -54,9 +54,40 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
     ]);
 
+  let entriesData = entriesResult.data ?? [];
+  let entriesCount = entriesResult.count;
+  if (entriesResult.error) {
+    const legacyEntries = await supabase
+      .from('overtime_entries')
+      .select(
+        'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at',
+        { count: 'exact' },
+      )
+      .eq('user_id', user.id)
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(0, OVERTIME_PAGE_SIZE - 1);
+    entriesData = (legacyEntries.data ?? []) as typeof entriesData;
+    entriesCount = legacyEntries.count;
+  }
+
+  let totalsData: Array<{
+    entry_type: 'earned' | 'used';
+    minutes: number;
+    status?: string;
+    voided_at?: string | null;
+  }> = totalsResult.data ?? [];
+  if (totalsResult.error) {
+    const legacyTotals = await supabase
+      .from('overtime_entries')
+      .select('entry_type, minutes, status')
+      .eq('user_id', user.id);
+    totalsData = legacyTotals.data ?? [];
+  }
+
   const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
-  const initialSummary = computeOvertimeSummary(totalsResult.data ?? []);
-  const initialTotalCount = entriesResult.count ?? (entriesResult.data?.length ?? 0);
+  const initialSummary = computeOvertimeSummary(totalsData);
+  const initialTotalCount = entriesCount ?? entriesData.length;
 
   const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
   const workCalendarIds = (workCalendarsResult.data ?? []).map((c) => c.id);
@@ -84,7 +115,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
     <OvertimeLedger
       userId={user.id}
       timeZone={timeZone}
-      entries={entriesResult.data ?? []}
+      entries={entriesData}
       initialTotalCount={initialTotalCount}
       initialSummary={initialSummary}
       workEvents={workEvents}

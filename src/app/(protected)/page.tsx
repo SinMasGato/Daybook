@@ -27,7 +27,13 @@ import {
   getInitials,
 } from '@/lib/services/dashboardService';
 import { DashboardPdfButton } from '@/components/DashboardPdfButton';
+import { TimeClockWidget, type ClockShiftOption } from '@/components/TimeClockWidget';
 import { TodayOfflineBanner } from '@/components/TodayOfflineBanner';
+import {
+  getActiveClockEntry,
+  listTimeClockEntries,
+  type TimeClockEntryRow,
+} from '@/lib/services/timeClockService';
 import {
   formatDurationMinutesCompact,
   formatMinutesToHoursMinutes,
@@ -74,20 +80,57 @@ export default async function TodayPage() {
   const windowStart = new Date(Date.UTC(y, m - 1, d - 1, 0, 0, 0)).toISOString();
   const windowEnd = new Date(Date.UTC(y, m - 1, d + 2, 0, 0, 0)).toISOString();
 
-  const [calendarsResult, eventsResult, overtimeResult, orgsResult] = await Promise.all([
-    supabase.from('calendars').select('*'),
-    supabase
-      .from('events')
-      .select('*')
-      .gte('end_time', windowStart)
-      .lt('start_time', windowEnd)
-      .order('start_time', { ascending: true }),
-    supabase
+  const [calendarsResult, eventsResult, overtimeResult, orgsResult, activeClockRes, recentClockRes] =
+    await Promise.all([
+      supabase.from('calendars').select('*'),
+      supabase
+        .from('events')
+        .select('*')
+        .gte('end_time', windowStart)
+        .lt('start_time', windowEnd)
+        .order('start_time', { ascending: true }),
+      supabase
+        .from('overtime_entries')
+        .select('entry_type, minutes, status, voided_at')
+        .eq('user_id', user.id),
+      listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+      getActiveClockEntry(supabase, user.id).catch(() => ({
+        ok: false as const,
+        error: '',
+        code: 'MISSING_SCHEMA',
+      })),
+      listTimeClockEntries(supabase, {
+        userId: user.id,
+        sinceIso: windowStart,
+        limit: 10,
+      }).catch(() => ({
+        ok: false as const,
+        error: '',
+        code: 'MISSING_SCHEMA',
+      })),
+    ]);
+
+  let overtimeRows: Array<{
+    entry_type: 'earned' | 'used';
+    minutes: number;
+    status?: string;
+    voided_at?: string | null;
+  }> = [];
+  if (overtimeResult.error) {
+    const legacyOvertime = await supabase
       .from('overtime_entries')
       .select('entry_type, minutes, status')
-      .eq('user_id', user.id),
-    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
-  ]);
+      .eq('user_id', user.id);
+    overtimeRows = legacyOvertime.data ?? [];
+  } else {
+    overtimeRows = overtimeResult.data ?? [];
+  }
+
+  const timeClockSchemaPending =
+    (!activeClockRes.ok && activeClockRes.code === 'MISSING_SCHEMA') ||
+    (!recentClockRes.ok && recentClockRes.code === 'MISSING_SCHEMA');
+  const activeClockEntry: TimeClockEntryRow | null = activeClockRes.ok ? activeClockRes.data : null;
+  const recentClockEntries: TimeClockEntryRow[] = recentClockRes.ok ? recentClockRes.data : [];
 
   const organizations = orgsResult.ok ? orgsResult.data : [];
   const primaryOrg = organizations[0] ?? null;
@@ -138,9 +181,26 @@ export default async function TodayPage() {
   }, 0);
   const peopleCountToday = new Set(todayEvents.map((ev) => ev.calendar_id)).size;
 
-  const overtimeRows = overtimeResult.data ?? [];
-  const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(overtimeRows);
-  const pendingCount = overtimeRows.filter((row) => row.status === 'pending').length;
+  const myEmployeeIds = new Set(
+    employees.filter((emp) => emp.user_id === user.id && emp.is_active).map((emp) => emp.id),
+  );
+  const myTodayShifts: ClockShiftOption[] = todayEvents
+    .filter((ev) => {
+      if (!ev.organization_id) return ev.user_id === user.id;
+      if (ev.employee_id) return myEmployeeIds.has(ev.employee_id);
+      return ev.user_id === user.id;
+    })
+    .map((ev) => ({
+      id: ev.id,
+      organizationId: ev.organization_id ?? null,
+      title: ev.title,
+      startTime: ev.start_time,
+      endTime: ev.end_time,
+    }));
+
+  const activeOvertimeRows = overtimeRows.filter((row) => !row.voided_at);
+  const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(activeOvertimeRows);
+  const pendingCount = activeOvertimeRows.filter((row) => row.status === 'pending').length;
 
   const earnedRatio =
     earnedMinutes + usedMinutes > 0
@@ -205,6 +265,16 @@ export default async function TodayPage() {
           </div>
         </div>
       </div>
+
+      {/* Widget de fichaje planificado vs. real */}
+      <TimeClockWidget
+        timeZone={timeZone}
+        primaryOrgId={primaryOrg?.id ?? null}
+        activeEntry={activeClockEntry}
+        recentEntries={recentClockEntries}
+        todayShifts={myTodayShifts}
+        schemaPending={timeClockSchemaPending}
+      />
 
       {/* Bloque en tiempo real: En servicio ahora */}
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">

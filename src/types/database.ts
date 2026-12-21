@@ -10,6 +10,7 @@ export type CalendarCategory = 'work' | 'boxing' | 'other';
 export type ShiftType = 'regular' | 'split' | 'night';
 export type OvertimeEntryType = 'earned' | 'used';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
+export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted';
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
 export type MembershipStatus = 'active' | 'inactive';
 export type NotificationType = 'medication' | 'overtime_check';
@@ -545,6 +546,7 @@ export interface Database {
           id: string;
           user_id: string;
           organization_id?: string | null;
+          employee_id?: string | null;
           event_id: string | null;
           entry_date: string;
           entry_type: OvertimeEntryType;
@@ -554,12 +556,16 @@ export interface Database {
           status?: OvertimeStatus;
           reviewed_by?: string | null;
           reviewed_at?: string | null;
+          voided_at?: string | null;
+          voided_by?: string | null;
+          void_reason?: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           user_id: string;
           organization_id?: string | null;
+          employee_id?: string | null;
           event_id?: string | null;
           entry_date: string;
           entry_type: OvertimeEntryType;
@@ -569,12 +575,16 @@ export interface Database {
           status?: OvertimeStatus;
           reviewed_by?: string | null;
           reviewed_at?: string | null;
+          voided_at?: string | null;
+          voided_by?: string | null;
+          void_reason?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           user_id?: string;
           organization_id?: string | null;
+          employee_id?: string | null;
           event_id?: string | null;
           entry_date?: string;
           entry_type?: OvertimeEntryType;
@@ -584,6 +594,9 @@ export interface Database {
           status?: OvertimeStatus;
           reviewed_by?: string | null;
           reviewed_at?: string | null;
+          voided_at?: string | null;
+          voided_by?: string | null;
+          void_reason?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -592,6 +605,89 @@ export interface Database {
             columns: ['event_id'];
             isOneToOne: false;
             referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      time_clock_entries: {
+        Row: {
+          id: string;
+          organization_id: string | null;
+          user_id: string;
+          employee_id: string | null;
+          shift_id: string | null;
+          clock_in: string;
+          clock_out: string | null;
+          planned_start: string | null;
+          planned_end: string | null;
+          worked_minutes: number | null;
+          overtime_generated_minutes: number;
+          generated_overtime_id: string | null;
+          status: TimeClockStatus;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id?: string | null;
+          user_id: string;
+          employee_id?: string | null;
+          shift_id?: string | null;
+          clock_in?: string;
+          clock_out?: string | null;
+          planned_start?: string | null;
+          planned_end?: string | null;
+          worked_minutes?: number | null;
+          overtime_generated_minutes?: number;
+          generated_overtime_id?: string | null;
+          status?: TimeClockStatus;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string | null;
+          user_id?: string;
+          employee_id?: string | null;
+          shift_id?: string | null;
+          clock_in?: string;
+          clock_out?: string | null;
+          planned_start?: string | null;
+          planned_end?: string | null;
+          worked_minutes?: number | null;
+          overtime_generated_minutes?: number;
+          generated_overtime_id?: string | null;
+          status?: TimeClockStatus;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'time_clock_entries_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'time_clock_entries_employee_id_fkey';
+            columns: ['employee_id'];
+            isOneToOne: false;
+            referencedRelation: 'employees';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'time_clock_entries_shift_id_fkey';
+            columns: ['shift_id'];
+            isOneToOne: false;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'time_clock_entries_generated_overtime_id_fkey';
+            columns: ['generated_overtime_id'];
+            isOneToOne: false;
+            referencedRelation: 'overtime_entries';
             referencedColumns: ['id'];
           },
         ];
@@ -777,6 +873,25 @@ export interface Database {
       deactivate_organization_member: {
         Args: { p_membership_id: string; p_reason?: string | null };
         Returns: Database['public']['Tables']['memberships']['Row'];
+      };
+      void_overtime_entry: {
+        Args: { p_entry_id: string; p_reason: string };
+        Returns: Database['public']['Tables']['overtime_entries']['Row'];
+      };
+      clock_in_shift: {
+        Args: {
+          p_organization_id?: string | null;
+          p_shift_id?: string | null;
+          p_notes?: string | null;
+        };
+        Returns: Database['public']['Tables']['time_clock_entries']['Row'];
+      };
+      clock_out_shift: {
+        Args: {
+          p_entry_id?: string | null;
+          p_notes?: string | null;
+        };
+        Returns: Database['public']['Tables']['time_clock_entries']['Row'];
       };
       check_rate_limit: {
         Args: {

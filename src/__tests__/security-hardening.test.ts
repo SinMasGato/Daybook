@@ -128,4 +128,30 @@ describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () =
       /CREATE POLICY "require_mfa_aal2"\s+ON public\.organization_invitations\s+AS RESTRICTIVE/i,
     );
   });
+
+  it('mantiene invariantes de fichaje único, MFA, FOR UPDATE y borrado lógico auditable en 011', () => {
+    const migration011 = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/011_time_clock_and_overtime_voiding.sql'),
+      'utf8',
+    );
+
+    expect(migration011).toContain('uq_time_clock_one_open_per_user');
+    expect(migration011).toContain('CREATE OR REPLACE FUNCTION public.void_overtime_entry');
+    expect(migration011).toContain('CREATE OR REPLACE FUNCTION public.clock_in_shift');
+    expect(migration011).toContain('CREATE OR REPLACE FUNCTION public.clock_out_shift');
+    expect(migration011).toMatch(
+      /overtime_update_personal_or_org[\s\S]*?USING\s*\([\s\S]*?voided_at IS NULL/i,
+    );
+    expect(migration011).toContain('FOR UPDATE;');
+
+    const mfaChecks = migration011.match(/public\.check_mfa_aal\(\)/g) ?? [];
+    expect(mfaChecks.length).toBeGreaterThanOrEqual(5);
+
+    const grants = migration011.match(/GRANT EXECUTE ON FUNCTION .*? TO authenticated;/g) ?? [];
+    expect(grants.length).toBe(3);
+
+    expect(migration011).toMatch(
+      /CREATE POLICY "require_mfa_aal2"\s+ON public\.time_clock_entries\s+AS RESTRICTIVE/i,
+    );
+  });
 });
