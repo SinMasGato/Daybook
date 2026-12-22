@@ -108,7 +108,7 @@ export function MemberDetailSheet({
     !isInactive && permissions.canOffboardMembers && member.user_id !== actorId;
 
   const deptName =
-    departments.find((d) => d.id === member.department_id)?.name ?? 'Sin departamento';
+    departments.find((d) => d.id === member.department_id)?.name ?? 'Cocina';
 
   async function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -313,7 +313,7 @@ export function MemberDetailSheet({
                     onChange={(e) => setDepartmentId(e.target.value)}
                     className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
                   >
-                    <option value="">Sin departamento</option>
+                    <option value="">Cocina</option>
                     {departments.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}

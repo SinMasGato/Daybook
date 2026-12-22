@@ -354,8 +354,8 @@ export function ApprovalsTab({
             const member = memberByUserId.get(entry.user_id);
             const memberName = member?.full_name ?? 'Empleado';
             const deptName = member?.department_id
-              ? (deptNameById.get(member.department_id) ?? 'Sin departamento')
-              : 'Sin departamento';
+              ? (deptNameById.get(member.department_id) ?? 'Cocina')
+              : 'Cocina';
             const isEarned = entry.entry_type === 'earned';
             const isBusy = busyId === entry.id;
             const actionMode =
