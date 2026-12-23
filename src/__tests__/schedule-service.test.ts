@@ -7,6 +7,7 @@ import {
   computeWeeklyWorkCardSummary,
   evaluateRestCompliance,
   evaluateWeeklyHoursCompliance,
+  getShiftPeriodInfo,
   groupEmployeeDayShifts,
   matchRosterEmployee,
   type ScheduleEventItem,
@@ -339,6 +340,76 @@ describe('classifyCalendarScopes y buildBulkMovePayload', () => {
     ).toEqual({
       calendar_id: 'cal-org',
       organization_id: 'org-99',
+    });
+  });
+});
+
+describe('getShiftPeriodInfo', () => {
+  it('clasifica bloques de turno en Mañana, Tarde, Noche y Partido con sus horas', () => {
+    const events: ScheduleEventItem[] = [
+      {
+        id: 'm1',
+        calendar_id: 'cal-1',
+        employee_id: 'emp-1',
+        title: 'Mañana',
+        start_time: '2026-05-04T09:00:00+02:00',
+        end_time: '2026-05-04T15:00:00+02:00',
+      },
+      {
+        id: 't1',
+        calendar_id: 'cal-1',
+        employee_id: 'emp-1',
+        title: 'Tarde',
+        start_time: '2026-05-05T15:00:00+02:00',
+        end_time: '2026-05-05T21:00:00+02:00',
+      },
+      {
+        id: 'n1',
+        calendar_id: 'cal-1',
+        employee_id: 'emp-1',
+        title: 'Noche',
+        start_time: '2026-05-06T22:00:00+02:00',
+        end_time: '2026-05-07T06:00:00+02:00',
+      },
+      {
+        id: 'p1',
+        calendar_id: 'cal-1',
+        employee_id: 'emp-1',
+        title: 'Partido mañana',
+        start_time: '2026-05-07T12:00:00+02:00',
+        end_time: '2026-05-07T16:00:00+02:00',
+        shift_type: 'split',
+        split_group_id: 'grp-p',
+      },
+      {
+        id: 'p2',
+        calendar_id: 'cal-1',
+        employee_id: 'emp-1',
+        title: 'Partido noche',
+        start_time: '2026-05-07T19:30:00+02:00',
+        end_time: '2026-05-07T23:30:00+02:00',
+        shift_type: 'split',
+        split_group_id: 'grp-p',
+      },
+    ];
+
+    const blocks = groupEmployeeDayShifts(events, 'Europe/Madrid');
+    expect(blocks).toHaveLength(4);
+    expect(getShiftPeriodInfo(blocks[0], 'Europe/Madrid')).toEqual({
+      label: 'Mañana',
+      hoursText: '09:00-15:00',
+    });
+    expect(getShiftPeriodInfo(blocks[1], 'Europe/Madrid')).toEqual({
+      label: 'Tarde',
+      hoursText: '15:00-21:00',
+    });
+    expect(getShiftPeriodInfo(blocks[2], 'Europe/Madrid')).toEqual({
+      label: 'Noche',
+      hoursText: '22:00-06:00',
+    });
+    expect(getShiftPeriodInfo(blocks[3], 'Europe/Madrid')).toEqual({
+      label: 'Partido',
+      hoursText: '12:00-16:00 / 19:30-23:30',
     });
   });
 });

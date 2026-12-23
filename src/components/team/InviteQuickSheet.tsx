@@ -265,7 +265,7 @@ export function InviteQuickSheet({
                     onChange={(e) => setDepartmentId(e.target.value)}
                     className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
                   >
-                    <option value="">Sin departamento</option>
+                    <option value="">Cocina</option>
                     {departments.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}

@@ -141,7 +141,7 @@ export function CenterSelectorSheet({
           <div className="flex items-center gap-2">
             <Building2 className="h-4 w-4 text-[#1E3A8A]" />
             <h2 id="center-selector-title" className="text-base font-bold text-[#0F172A]">
-              Centros y sedes
+              Grupos y centros
             </h2>
           </div>
           <button

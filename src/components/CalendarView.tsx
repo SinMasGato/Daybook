@@ -974,29 +974,35 @@ export function CalendarView({
               Mostrando únicamente tus turnos asignados y calendarios propios.
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs sm:grid-cols-2">
-              <div>
-                <label htmlFor="filter-dept" className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase">
-                  Departamento
-                </label>
-                <select
-                  id="filter-dept"
-                  value={selectedDeptId}
-                  onChange={(e) => {
-                    setSelectedDeptId(e.target.value);
-                    setSelectedEmployeeId('all');
-                  }}
-                  className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
-                >
-                  <option value="all">Todos</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                  <option value="none">Sin departamento</option>
-                </select>
-              </div>
+            <div
+              className={`grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs ${
+                departments.length > 1 ? 'sm:grid-cols-2' : ''
+              }`}
+            >
+              {departments.length > 1 ? (
+                <div>
+                  <label htmlFor="filter-dept" className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase">
+                    Departamento
+                  </label>
+                  <select
+                    id="filter-dept"
+                    value={selectedDeptId}
+                    onChange={(e) => {
+                      setSelectedDeptId(e.target.value);
+                      setSelectedEmployeeId('all');
+                    }}
+                    className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+                  >
+                    <option value="all">Todos</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                    <option value="none">Cocina</option>
+                  </select>
+                </div>
+              ) : null}
               <div>
                 <label htmlFor="filter-emp-search" className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase">
                   Empleado

@@ -579,3 +579,42 @@ export function buildBulkMovePayload(targetCalendar: {
     organization_id: targetCalendar.organization_id,
   };
 }
+
+export interface ShiftPeriodInfo {
+  label: 'Mañana' | 'Tarde' | 'Noche' | 'Partido';
+  hoursText: string;
+}
+
+/**
+ * Clasifica un bloque de turno diario en una etiqueta legible en español
+ * (`Mañana`, `Tarde`, `Noche` o `Partido`) junto con su rango horario exacto.
+ */
+export function getShiftPeriodInfo(
+  block: DayShiftBlock,
+  timeZone = 'Europe/Madrid',
+): ShiftPeriodInfo {
+  const hoursText = block.segments
+    .map(
+      (seg) =>
+        `${formatTimeInZone(seg.start_time, timeZone)}-${formatTimeInZone(seg.end_time, timeZone)}`,
+    )
+    .join(' / ');
+
+  if (block.isSplit) {
+    return { label: 'Partido', hoursText };
+  }
+  if (block.isNight) {
+    return { label: 'Noche', hoursText };
+  }
+
+  const startTimeStr = getLocalDateParts(new Date(block.workdayStartMs), timeZone).timeStr;
+  const startHour = Number(startTimeStr.split(':')[0] ?? 0);
+
+  if (startHour < 14) {
+    return { label: 'Mañana', hoursText };
+  }
+  if (startHour < 20) {
+    return { label: 'Tarde', hoursText };
+  }
+  return { label: 'Noche', hoursText };
+}

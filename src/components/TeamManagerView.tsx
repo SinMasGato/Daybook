@@ -576,16 +576,27 @@ export function TeamManagerView({
           ) : null}
         </div>
 
-        {selectedOrg && (permissions.canInviteRoles || isCoworkerGroup) ? (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setInviteSheetOpen(true)}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98]"
+            onClick={() => setCenterSheetOpen(true)}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
           >
-            <UserPlus className="h-4 w-4" />
-            {isCoworkerGroup ? 'Invitar compañera' : 'Invitar'}
+            <Plus className="h-4 w-4 text-[#1E3A8A]" />
+            Nuevo grupo
           </button>
-        ) : null}
+
+          {selectedOrg && (permissions.canInviteRoles || isCoworkerGroup) ? (
+            <button
+              type="button"
+              onClick={() => setInviteSheetOpen(true)}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98]"
+            >
+              <UserPlus className="h-4 w-4" />
+              {isCoworkerGroup ? 'Invitar compañera' : 'Invitar'}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* Mensajes de estado */}
@@ -856,20 +867,22 @@ export function TeamManagerView({
                       className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-9 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
                     />
                   </div>
-                  <select
-                    aria-label="Filtrar por departamento"
-                    value={departmentFilter}
-                    onChange={(e) => setDepartmentFilter(e.target.value)}
-                    className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:w-52"
-                  >
-                    <option value="all">Todos los dptos.</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                    <option value="none">Sin departamento</option>
-                  </select>
+                  {departments.length > 1 ? (
+                    <select
+                      aria-label="Filtrar por departamento"
+                      value={departmentFilter}
+                      onChange={(e) => setDepartmentFilter(e.target.value)}
+                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:w-52"
+                    >
+                      <option value="all">Todos los dptos.</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                      <option value="none">Cocina</option>
+                    </select>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -884,7 +897,7 @@ export function TeamManagerView({
                       Mostrar bajas históricas
                     </label>
 
-                    {unassignedActiveCount > 0 ? (
+                    {departments.length > 1 && unassignedActiveCount > 0 ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -896,7 +909,7 @@ export function TeamManagerView({
                             : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
                         }`}
                       >
-                        Sin departamento ({unassignedActiveCount})
+                        Cocina ({unassignedActiveCount})
                       </button>
                     ) : null}
                   </div>
@@ -1040,7 +1053,7 @@ export function TeamManagerView({
 
                               <p className="truncate text-xs text-[#64748B]">
                                 {member.job_title ? `${member.job_title} · ` : ''}
-                                {dept ? dept.name : 'Sin departamento'} ·{' '}
+                                {dept ? dept.name : 'Cocina'} ·{' '}
                                 <span className="tabular-nums">
                                   {member.weekly_contract_hours ?? 40}h/sem
                                 </span>

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { AlertTriangle, Moon } from 'lucide-react';
 import {
   buildWeeklyScheduleMatrix,
+  getShiftPeriodInfo,
   type DayShiftBlock,
   type ScheduleEventItem,
   type WeeklyMatrixRow,
@@ -74,8 +75,8 @@ export function WeeklyScheduleMatrix({
         existing.rows.push(row);
       } else {
         buckets.set(key, {
-          label: row.department?.name ?? 'Sin departamento',
-          color: row.department?.color ?? '#64748B',
+          label: row.department?.name ?? 'Cocina',
+          color: row.department?.color ?? '#DC2626',
           order: row.department ? (deptOrder.get(row.department.id) ?? 999) : 1000,
           rows: [row],
         });
@@ -143,6 +144,7 @@ export function WeeklyScheduleMatrix({
                 color={section.color}
                 rows={section.rows}
                 weekDates={weekDates}
+                timeZone={timeZone}
                 canManage={canManage}
                 onCellClick={onCellClick}
               />
@@ -180,6 +182,7 @@ function SectionRows({
   color,
   rows,
   weekDates,
+  timeZone,
   canManage,
   onCellClick,
 }: {
@@ -187,6 +190,7 @@ function SectionRows({
   color: string;
   rows: WeeklyMatrixRow[];
   weekDates: string[];
+  timeZone: string;
   canManage: boolean;
   onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
 }) {
@@ -215,6 +219,17 @@ function SectionRows({
             </td>
             {weekDates.map((dateStr) => {
               const block = row.days[dateStr] ?? null;
+              const period = block ? getShiftPeriodInfo(block, timeZone) : null;
+              const cellStyle = !period
+                ? 'border-transparent bg-transparent text-slate-400 hover:bg-[#F8FAFC]'
+                : period.label === 'Mañana'
+                  ? 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  : period.label === 'Tarde'
+                    ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                    : period.label === 'Noche'
+                      ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
+                      : 'border-blue-200 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100';
+
               return (
                 <td key={dateStr} className="px-1 py-1.5 text-center align-middle">
                   <button
@@ -222,25 +237,24 @@ function SectionRows({
                     disabled={!canManage}
                     onClick={() => onCellClick({ employee: row.employee, dateStr, block })}
                     title={block ? block.displayLabel : 'Libre'}
-                    className={`inline-flex min-h-9 w-full min-w-[54px] items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-semibold tabular-nums transition ${
-                      !block
-                        ? 'border-transparent bg-transparent text-slate-400 hover:bg-[#F8FAFC]'
-                        : block.isSplit
-                          ? 'border-blue-200 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100'
-                          : block.isNight
-                            ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
-                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100'
-                    } ${canManage ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'}`}
+                    className={`inline-flex min-h-11 w-full min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition ${cellStyle} ${
+                      canManage ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'
+                    }`}
                   >
-                    {!block ? (
-                      'L'
-                    ) : block.isNight && !block.isSplit ? (
-                      <>
-                        <Moon className="h-3 w-3 shrink-0" />
-                        <span>N</span>
-                      </>
+                    {!period ? (
+                      <span className="font-medium">Libre</span>
                     ) : (
-                      block.matrixCode
+                      <>
+                        <span className="inline-flex items-center gap-1 leading-tight">
+                          {period.label === 'Noche' ? (
+                            <Moon className="h-3 w-3 shrink-0" />
+                          ) : null}
+                          <span>{period.label}</span>
+                        </span>
+                        <span className="text-[10px] leading-tight font-medium tabular-nums opacity-85">
+                          {period.hoursText}
+                        </span>
+                      </>
                     )}
                   </button>
                 </td>
