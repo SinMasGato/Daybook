@@ -30,18 +30,17 @@ import {
   formatTimeInZone,
   getLocalDateParts,
 } from '@/lib/time';
-import { overtimeEntrySchema } from '@/lib/validation/overtime';
-import { buildOvertimeCsv, computeOvertimeSummary, type OvertimeSummary } from '@/lib/services/overtimeService';
+import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overtime';
+import {
+  buildOvertimeCsv,
+  computeOvertimeSummary,
+  partitionWorkEventsForDate,
+  type OvertimeSummary,
+  type WorkEventOption,
+} from '@/lib/services/overtimeService';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
 
 type OvertimeRow = Database['public']['Tables']['overtime_entries']['Row'];
-
-interface WorkEventOption {
-  id: string;
-  title: string;
-  start_time: string;
-  end_time: string;
-}
 
 interface OvertimeLedgerProps {
   userId: string;
@@ -202,6 +201,44 @@ export function OvertimeLedger({
     return map;
   }, [workEvents]);
 
+  const orgIdSet = useMemo(
+    () => new Set(organizations.map((org) => org.id)),
+    [organizations],
+  );
+
+  const partitionedWorkEvents = useMemo(
+    () =>
+      partitionWorkEventsForDate({
+        workEvents,
+        entryDate,
+        timeZone,
+        selectedEventId: eventId,
+      }),
+    [workEvents, entryDate, timeZone, eventId],
+  );
+
+  function handleSelectWorkEvent(nextEventId: string) {
+    setEventId(nextEventId);
+    if (!nextEventId) return;
+    const chosen = workEventMap.get(nextEventId);
+    if (!chosen) return;
+    const nextOrgId = chosen.organization_id ?? null;
+    if (nextOrgId === null) {
+      setSelectedOrgId('');
+    } else if (orgIdSet.has(nextOrgId)) {
+      setSelectedOrgId(nextOrgId);
+    }
+  }
+
+  function handleSelectOrgScope(nextOrgId: string) {
+    setSelectedOrgId(nextOrgId);
+    if (!eventId) return;
+    const currentEvent = workEventMap.get(eventId);
+    if (!currentEvent || (currentEvent.organization_id ?? '') !== nextOrgId) {
+      setEventId('');
+    }
+  }
+
   function openNewForm(defaultType: OvertimeEntryType = 'earned') {
     setEditingEntry(null);
     setRequestKind('standard');
@@ -278,10 +315,16 @@ export function OvertimeLedger({
       return;
     }
 
+    const parsedOrgId = overtimeOrgIdSchema.safeParse(selectedOrgId ? selectedOrgId : null);
+    if (!parsedOrgId.success) {
+      setFormError(parsedOrgId.error.issues[0]?.message ?? 'La organización seleccionada no es válida.');
+      return;
+    }
+
     setSaving(true);
     try {
       const supabase = createClient();
-      const orgIdToSave = selectedOrgId || null;
+      const orgIdToSave = parsedOrgId.data;
       const payload = {
         entry_date: parsed.data.entry_date,
         entry_type: parsed.data.entry_type,
@@ -840,7 +883,7 @@ export function OvertimeLedger({
                 <select
                   id="overtime-org-scope"
                   value={selectedOrgId}
-                  onChange={(e) => setSelectedOrgId(e.target.value)}
+                  onChange={(e) => handleSelectOrgScope(e.target.value)}
                   className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 >
                   <option value="">Personal</option>
@@ -939,25 +982,68 @@ export function OvertimeLedger({
               </div>
             </div>
 
-            {workEvents.length > 0 ? (
+            {partitionedWorkEvents.sameDayEvents.length > 0 ||
+            partitionedWorkEvents.otherRecentEvents.length > 0 ? (
               <div>
                 <label htmlFor="ot-event" className="mb-1 block text-xs font-semibold text-stone-700">
                   Turno asociado (opcional)
                 </label>
+                {partitionedWorkEvents.sameDayEvents.length > 0 ? (
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {partitionedWorkEvents.sameDayEvents.map((ev) => {
+                      const isSelected = eventId === ev.id;
+                      return (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          onClick={() => handleSelectWorkEvent(ev.id)}
+                          className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-[0.98] ${
+                            isSelected
+                              ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                              : 'border-[#E2E8F0] bg-[#FAF8F5] text-[#0F172A] hover:bg-stone-100'
+                          }`}
+                        >
+                          <span className="max-w-[180px] truncate">{ev.title}</span>
+                          <span className="tabular-nums opacity-85">· {ev.timeRangeLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 <select
                   id="ot-event"
                   value={eventId}
-                  onChange={(e) => setEventId(e.target.value)}
+                  onChange={(e) => handleSelectWorkEvent(e.target.value)}
                   className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 >
                   <option value="">Sin turno asociado</option>
-                  {workEvents.map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {getLocalDateParts(new Date(ev.start_time), timeZone).dateStr} · {ev.title} (
-                      {formatTimeInZone(ev.start_time, timeZone)})
-                    </option>
-                  ))}
+                  {partitionedWorkEvents.sameDayEvents.length > 0 ? (
+                    <optgroup label="Turnos del día">
+                      {partitionedWorkEvents.sameDayEvents.map((ev) => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.optionLabel}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
+                  {partitionedWorkEvents.otherRecentEvents.length > 0 ? (
+                    <optgroup label="Otros turnos recientes">
+                      {partitionedWorkEvents.otherRecentEvents.map((ev) => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.optionLabel}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
                 </select>
+                {partitionedWorkEvents.selectedEvent ? (
+                  <p className="mt-1.5 text-xs font-medium tabular-nums text-[#475569]">
+                    {partitionedWorkEvents.selectedEvent.shortDateLabel} ·{' '}
+                    {partitionedWorkEvents.selectedEvent.title} (
+                    {partitionedWorkEvents.selectedEvent.startTimeLabel} -{' '}
+                    {partitionedWorkEvents.selectedEvent.endTimeLabel})
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
@@ -1162,7 +1248,10 @@ export function OvertimeLedger({
                           )}
                         </div>
                         {linkedEvent ? (
-                          <p className="mt-0.5 text-xs text-[#64748B]">{linkedEvent.title}</p>
+                          <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
+                            {linkedEvent.title} · {formatTimeInZone(linkedEvent.start_time, timeZone)} -{' '}
+                            {formatTimeInZone(linkedEvent.end_time, timeZone)}
+                          </p>
                         ) : null}
                         {entry.void_reason ? (
                           <p className="mt-1 text-xs text-slate-600">

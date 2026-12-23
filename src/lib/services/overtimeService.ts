@@ -1,7 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 import type { Result } from '@/lib/types/result';
-import { formatMinutesToHoursMinutes } from '@/lib/time';
+import {
+  formatMinutesToHoursMinutes,
+  formatShortDateEs,
+  formatTimeInZone,
+  getLocalDateParts,
+} from '@/lib/time';
 import { recordAuditEvent } from '@/lib/services/auditService';
 import { rejectApprovalSchema } from '@/lib/validation/hr';
 
@@ -91,6 +96,94 @@ export function computeOvertimeSummary(
     earnedMinutes,
     usedMinutes,
     netMinutes: earnedMinutes - usedMinutes,
+  };
+}
+
+export interface WorkEventOption {
+  id: string;
+  title: string;
+  start_time: string;
+  end_time: string;
+  organization_id?: string | null;
+}
+
+export interface FormattedWorkEventOption extends WorkEventOption {
+  localDate: string;
+  shortDateLabel: string;
+  startTimeLabel: string;
+  endTimeLabel: string;
+  timeRangeLabel: string;
+  optionLabel: string;
+}
+
+export interface PartitionedWorkEvents {
+  sameDayEvents: FormattedWorkEventOption[];
+  otherRecentEvents: FormattedWorkEventOption[];
+  selectedEvent: FormattedWorkEventOption | null;
+}
+
+/**
+ * Formatea y separa los turnos laborales entre los que coinciden con `entryDate`
+ * (orden ascendente) y otros turnos recientes (orden descendente), descartando fechas inválidas.
+ */
+export function partitionWorkEventsForDate(params: {
+  workEvents: WorkEventOption[];
+  entryDate: string;
+  timeZone: string;
+  selectedEventId?: string | null;
+}): PartitionedWorkEvents {
+  const { workEvents, entryDate, timeZone, selectedEventId } = params;
+  const byId = new Map<string, { item: FormattedWorkEventOption; startMs: number }>();
+
+  for (const ev of workEvents) {
+    if (byId.has(ev.id)) continue;
+    const startMs = Date.parse(ev.start_time);
+    const endMs = Date.parse(ev.end_time);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+      continue;
+    }
+
+    const localDate = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+    const shortDateLabel = formatShortDateEs(localDate);
+    const startTimeLabel = formatTimeInZone(ev.start_time, timeZone);
+    const endTimeLabel = formatTimeInZone(ev.end_time, timeZone);
+    const timeRangeLabel = `${startTimeLabel} - ${endTimeLabel}`;
+    const optionLabel = `${shortDateLabel} · ${ev.title} (${timeRangeLabel})`;
+
+    byId.set(ev.id, {
+      startMs,
+      item: {
+        ...ev,
+        localDate,
+        shortDateLabel,
+        startTimeLabel,
+        endTimeLabel,
+        timeRangeLabel,
+        optionLabel,
+      },
+    });
+  }
+
+  const sameDayBuckets: Array<{ item: FormattedWorkEventOption; startMs: number }> = [];
+  const otherBuckets: Array<{ item: FormattedWorkEventOption; startMs: number }> = [];
+
+  for (const entry of byId.values()) {
+    if (entry.item.localDate === entryDate) {
+      sameDayBuckets.push(entry);
+    } else {
+      otherBuckets.push(entry);
+    }
+  }
+
+  sameDayBuckets.sort((a, b) => a.startMs - b.startMs);
+  otherBuckets.sort((a, b) => b.startMs - a.startMs);
+
+  const selectedEntry = selectedEventId ? byId.get(selectedEventId) : undefined;
+
+  return {
+    sameDayEvents: sameDayBuckets.map((entry) => entry.item),
+    otherRecentEvents: otherBuckets.map((entry) => entry.item),
+    selectedEvent: selectedEntry?.item ?? null,
   };
 }
 

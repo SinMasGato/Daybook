@@ -10,6 +10,10 @@ import {
   getShiftPeriodInfo,
   groupEmployeeDayShifts,
   matchRosterEmployee,
+  resolveEventEmployee,
+  resolveEventEmployeeId,
+  type RosterCalendarCandidate,
+  type RosterEmployeeCandidate,
   type ScheduleEventItem,
 } from '@/lib/services/scheduleService';
 import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationService';
@@ -411,5 +415,352 @@ describe('getShiftPeriodInfo', () => {
       label: 'Partido',
       hoursText: '12:00-16:00 / 19:30-23:30',
     });
+  });
+});
+
+describe('resolveEventEmployee, resolveEventEmployeeId y regresión cuadrante', () => {
+  const employees: RosterEmployeeCandidate[] = [
+    {
+      id: 'emp-soto',
+      full_name: 'Soto',
+      organization_id: 'org-1',
+      legacy_calendar_id: 'cal-legacy-soto',
+    },
+    {
+      id: 'emp-naye',
+      full_name: 'Naye',
+      organization_id: 'org-1',
+      legacy_calendar_id: null,
+    },
+    {
+      id: 'emp-juan',
+      full_name: 'Juan',
+      organization_id: 'org-1',
+      legacy_calendar_id: null,
+    },
+    {
+      id: 'emp-tonin',
+      full_name: 'Toñín',
+      organization_id: 'org-1',
+      legacy_calendar_id: null,
+    },
+    {
+      id: 'emp-ana',
+      full_name: 'Ana',
+      organization_id: 'org-1',
+      legacy_calendar_id: null,
+    },
+    {
+      id: 'emp-other-org',
+      full_name: 'Soto',
+      organization_id: 'org-2',
+      legacy_calendar_id: 'cal-legacy-org2',
+    },
+  ];
+
+  const calendars: RosterCalendarCandidate[] = [
+    { id: 'cal-legacy-soto', name: 'Personalizado', organization_id: 'org-1' },
+    { id: 'cal-tonin', name: '  Toñin  ', organization_id: 'org-1' },
+    { id: 'cal-shared', name: 'Cuadrante', organization_id: 'org-1' },
+    { id: 'cal-personal', name: 'Naye', organization_id: null },
+    { id: 'cal-org2', name: 'Naye', organization_id: 'org-2' },
+  ];
+
+  it('aplica prioridad estricta 1 -> 2 -> 3 -> 4', () => {
+    // 1) employee_id explícito prevalece sobre legacy_calendar_id, cal.name y título
+    expect(
+      resolveEventEmployee({
+        event: {
+          calendar_id: 'cal-legacy-soto',
+          employee_id: 'emp-juan',
+          title: 'Turno Naye',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      })?.id,
+    ).toBe('emp-juan');
+
+    // 2) legacy_calendar_id prevalece sobre cal.name y título
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-legacy-soto',
+          employee_id: null,
+          title: 'Turno Naye',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      }),
+    ).toBe('emp-soto');
+
+    // 3) nombre normalizado de calendario prevalece sobre título
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-tonin',
+          employee_id: null,
+          title: 'Turno Juan',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      }),
+    ).toBe('emp-tonin');
+
+    // 4) palabra exacta en título cuando el calendario compartido no coincide con un empleado
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-shared',
+          employee_id: null,
+          title: 'Turno Naye',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      }),
+    ).toBe('emp-naye');
+
+    // Evita falso positivo por subcadena ("Ana" en "mañana")
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-shared',
+          employee_id: null,
+          title: 'Turno de mañana',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      }),
+    ).toBeNull();
+  });
+
+  it('falla cerrado (fail-closed) ante ambigüedades en legacy_calendar_id, calendario o título', () => {
+    const dupLegacy: RosterEmployeeCandidate[] = [
+      { id: 'e1', full_name: 'Uno', organization_id: 'org-1', legacy_calendar_id: 'cal-dup' },
+      { id: 'e2', full_name: 'Dos', organization_id: 'org-1', legacy_calendar_id: 'cal-dup' },
+    ];
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-dup',
+          employee_id: null,
+          title: 'Turno Uno',
+          organization_id: 'org-1',
+        },
+        employees: dupLegacy,
+        calendars: [{ id: 'cal-dup', name: 'Uno', organization_id: 'org-1' }],
+      }),
+    ).toBeNull();
+
+    const dupName: RosterEmployeeCandidate[] = [
+      { id: 'e1', full_name: 'Ána', organization_id: 'org-1', legacy_calendar_id: null },
+      { id: 'e2', full_name: 'Ana', organization_id: 'org-1', legacy_calendar_id: null },
+    ];
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-ana',
+          employee_id: null,
+          title: 'Turno Ana',
+          organization_id: 'org-1',
+        },
+        employees: dupName,
+        calendars: [{ id: 'cal-ana', name: 'Ana', organization_id: 'org-1' }],
+      }),
+    ).toBeNull();
+
+    // Título con dos empleados distintos ("Turno Soto / Naye") -> null
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-shared',
+          employee_id: null,
+          title: 'Turno Soto / Naye',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      }),
+    ).toBeNull();
+  });
+
+  it('garantiza aislamiento multi-tenant y exclusión de eventos/calendarios personales', () => {
+    // Evento personal (organization_id: null) siempre devuelve null
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-personal',
+          employee_id: 'emp-naye',
+          title: 'Turno Naye',
+          organization_id: null,
+        },
+        employees,
+        calendars,
+      }),
+    ).toBeNull();
+
+    // Evento de org-1 no puede resolver un employee_id de org-2 ni calendario de org-2
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-org2',
+          employee_id: 'emp-other-org',
+          title: 'Turno Soto',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-org2',
+          employee_id: null,
+          title: 'Cocina',
+          organization_id: 'org-1',
+        },
+        employees,
+        calendars,
+      }),
+    ).toBeNull();
+
+    // Cuando organization_id es undefined, excluye calendarios personales (organization_id: null)
+    expect(
+      resolveEventEmployeeId({
+        event: {
+          calendar_id: 'cal-personal',
+          employee_id: null,
+          title: 'Cocina',
+        },
+        employees: employees.filter((e) => e.organization_id === 'org-1'),
+        calendars,
+      }),
+    ).toBeNull();
+  });
+
+  it('regresión: resuelve Turno Soto, Turno Naye, Turno Juan y Turno Toñin sin falsos Libre en buildWeeklyScheduleMatrix', () => {
+    const orgEmployees: EmployeeRow[] = [
+      {
+        id: 'emp-soto',
+        organization_id: 'org-1',
+        department_id: null,
+        user_id: null,
+        legacy_calendar_id: null,
+        full_name: 'Soto',
+        color: '#1E3A8A',
+        is_active: true,
+        external_provider: null,
+        external_id: null,
+        external_synced_at: null,
+        created_at: '2026-05-01T00:00:00Z',
+      },
+      {
+        id: 'emp-naye',
+        organization_id: 'org-1',
+        department_id: null,
+        user_id: null,
+        legacy_calendar_id: null,
+        full_name: 'Naye',
+        color: '#059669',
+        is_active: true,
+        external_provider: null,
+        external_id: null,
+        external_synced_at: null,
+        created_at: '2026-05-01T00:00:00Z',
+      },
+      {
+        id: 'emp-juan',
+        organization_id: 'org-1',
+        department_id: null,
+        user_id: null,
+        legacy_calendar_id: null,
+        full_name: 'Juan',
+        color: '#D97706',
+        is_active: true,
+        external_provider: null,
+        external_id: null,
+        external_synced_at: null,
+        created_at: '2026-05-01T00:00:00Z',
+      },
+      {
+        id: 'emp-tonin',
+        organization_id: 'org-1',
+        department_id: null,
+        user_id: null,
+        legacy_calendar_id: null,
+        full_name: 'Toñín',
+        color: '#DC2626',
+        is_active: true,
+        external_provider: null,
+        external_id: null,
+        external_synced_at: null,
+        created_at: '2026-05-01T00:00:00Z',
+      },
+    ];
+
+    const orgCals: RosterCalendarCandidate[] = [
+      { id: 'cal-cuadrante', name: 'Cuadrante', organization_id: 'org-1' },
+      { id: 'cal-tonin-nombre', name: 'Tonin', organization_id: 'org-1' },
+    ];
+
+    const events: ScheduleEventItem[] = [
+      {
+        id: 'ev-1',
+        calendar_id: 'cal-cuadrante',
+        organization_id: 'org-1',
+        employee_id: null,
+        title: 'Turno Soto',
+        start_time: '2026-05-04T09:00:00+02:00',
+        end_time: '2026-05-04T15:00:00+02:00',
+      },
+      {
+        id: 'ev-2',
+        calendar_id: 'cal-cuadrante',
+        organization_id: 'org-1',
+        employee_id: null,
+        title: 'Turno Naye',
+        start_time: '2026-05-04T15:00:00+02:00',
+        end_time: '2026-05-04T21:00:00+02:00',
+      },
+      {
+        id: 'ev-3',
+        calendar_id: 'cal-cuadrante',
+        organization_id: 'org-1',
+        employee_id: null,
+        title: 'Turno Juan',
+        start_time: '2026-05-04T22:00:00+02:00',
+        end_time: '2026-05-05T06:00:00+02:00',
+      },
+      {
+        id: 'ev-4',
+        calendar_id: 'cal-tonin-nombre',
+        organization_id: 'org-1',
+        employee_id: null,
+        title: 'Turno Toñin',
+        start_time: '2026-05-04T10:00:00+02:00',
+        end_time: '2026-05-04T18:00:00+02:00',
+      },
+    ];
+
+    const rows = buildWeeklyScheduleMatrix({
+      employees: orgEmployees,
+      departments: [],
+      events,
+      calendars: orgCals,
+      weekStartDate: '2026-05-04',
+      timeZone: 'Europe/Madrid',
+    });
+
+    expect(rows.map((r) => r.days['2026-05-04']?.totalMinutes)).toEqual([360, 360, 480, 480]);
+    expect(rows[0].days['2026-05-04']?.matrixCode).toBe('9-15');
+    expect(rows[1].days['2026-05-04']?.matrixCode).toBe('15-21');
+    expect(rows[2].days['2026-05-04']?.matrixCode).toBe('N');
+    expect(rows[3].days['2026-05-04']?.matrixCode).toBe('10-18');
   });
 });

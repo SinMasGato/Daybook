@@ -3,6 +3,11 @@ import { createClient } from '@/lib/supabase/server';
 import { OvertimeLedger } from '@/components/OvertimeLedger';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import {
+  fetchWorkEventsForUser,
+  isMissingColumnError,
+  resolveUserWorkContext,
+} from '@/lib/cron/reminders';
+import {
   listUserOrganizations,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
@@ -11,6 +16,46 @@ import { listTimeClockEntries, type TimeClockEntryRow } from '@/lib/services/tim
 export const dynamic = 'force-dynamic';
 
 const OVERTIME_PAGE_SIZE = 30;
+const WORK_EVENTS_LOOKBACK_DAYS = 90;
+const WORK_EVENTS_LOOKAHEAD_DAYS = 30;
+
+async function loadRecentWorkEvents(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  rosterName: string | null,
+) {
+  const nowMs = Date.now();
+  const rangeStart = new Date(
+    nowMs - WORK_EVENTS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const rangeEnd = new Date(
+    nowMs + WORK_EVENTS_LOOKAHEAD_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  const workContext = await resolveUserWorkContext(supabase, {
+    userId,
+    rosterName,
+  });
+  const rawWorkEvents = await fetchWorkEventsForUser(supabase, {
+    userId,
+    context: workContext,
+    column: 'start_time',
+    rangeStart,
+    rangeEnd,
+    limitPerQuery: 100,
+  });
+
+  return [...rawWorkEvents]
+    .sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time))
+    .slice(0, 100)
+    .map((ev) => ({
+      id: ev.id,
+      title: ev.title,
+      start_time: ev.start_time,
+      end_time: ev.end_time,
+      organization_id: ev.organization_id ?? null,
+    }));
+}
 
 interface OvertimePageProps {
   searchParams: Promise<{
@@ -35,9 +80,13 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const rawKind = Array.isArray(params.kind) ? params.kind[0] : params.kind;
   const openRequestOnLoad = openNewOnLoad && rawKind === 'request';
 
-  const [settingsResult, entriesResult, totalsResult, workCalendarsResult, orgsResult, clockResult] =
+  const [settingsResult, entriesResult, totalsResult, orgsResult, clockResult] =
     await Promise.all([
-      supabase.from('user_settings').select('timezone').eq('user_id', user.id).maybeSingle(),
+      supabase
+        .from('user_settings')
+        .select('timezone, roster_name')
+        .eq('user_id', user.id)
+        .maybeSingle(),
       supabase
         .from('overtime_entries')
         .select(
@@ -52,17 +101,24 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
         .from('overtime_entries')
         .select('entry_type, minutes, status, voided_at')
         .eq('user_id', user.id),
-      supabase
-        .from('calendars')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('category', 'work'),
       listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
       listTimeClockEntries(supabase, { userId: user.id, limit: 200 }).catch(() => ({
         ok: false as const,
         error: '',
       })),
     ]);
+
+  let timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
+  let rosterName = settingsResult.data?.roster_name ?? null;
+  if (settingsResult.error && isMissingColumnError(settingsResult.error)) {
+    const legacySettings = await supabase
+      .from('user_settings')
+      .select('timezone')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    timeZone = legacySettings.data?.timezone ?? 'Europe/Madrid';
+    rosterName = null;
+  }
 
   let entriesData = entriesResult.data ?? [];
   let entriesCount = entriesResult.count;
@@ -100,27 +156,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const initialSummary = computeOvertimeSummary(totalsData);
   const initialTotalCount = entriesCount ?? entriesData.length;
 
-  const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
-  const workCalendarIds = (workCalendarsResult.data ?? []).map((c) => c.id);
-
-  let workEvents: Array<{
-    id: string;
-    title: string;
-    start_time: string;
-    end_time: string;
-  }> = [];
-
-  if (workCalendarIds.length > 0) {
-    const eventsResult = await supabase
-      .from('events')
-      .select('id, title, start_time, end_time')
-      .eq('user_id', user.id)
-      .in('calendar_id', workCalendarIds)
-      .order('start_time', { ascending: false })
-      .limit(30);
-
-    workEvents = eventsResult.data ?? [];
-  }
+  const workEvents = await loadRecentWorkEvents(supabase, user.id, rosterName);
 
   return (
     <OvertimeLedger

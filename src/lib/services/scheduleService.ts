@@ -1,5 +1,6 @@
 import type { ShiftType } from '@/types/database';
 import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationService';
+import { matchesRosterWord, normalizeRosterKey } from '@/lib/rosterMatching';
 import {
   addDaysToIsoDate,
   formatDurationMinutesCompact,
@@ -10,6 +11,7 @@ import {
 export interface ScheduleEventItem {
   id: string;
   calendar_id: string | null;
+  organization_id?: string | null;
   employee_id?: string | null;
   department_id?: string | null;
   title: string;
@@ -17,6 +19,108 @@ export interface ScheduleEventItem {
   end_time: string;
   shift_type?: ShiftType | null;
   split_group_id?: string | null;
+}
+
+export interface RosterEmployeeCandidate {
+  id: string;
+  full_name: string;
+  organization_id?: string | null;
+  department_id?: string | null;
+  legacy_calendar_id?: string | null;
+}
+
+export interface RosterCalendarCandidate {
+  id: string;
+  name: string;
+  organization_id?: string | null;
+}
+
+/**
+ * Resuelve el empleado correspondiente a un evento del cuadrante aplicando
+ * aislamiento multi-tenant estricto y fail-closed ante ambigüedad:
+ * 1) `event.employee_id` en `scopedEmployees`
+ * 2) `emp.legacy_calendar_id === event.calendar_id` (único)
+ * 3) `normalizeRosterKey(cal.name) === normalizeRosterKey(emp.full_name)` (único)
+ * 4) `matchesRosterWord(event.title, emp.full_name)` (único)
+ */
+export function resolveEventEmployee<T extends RosterEmployeeCandidate>(params: {
+  event: Pick<ScheduleEventItem, 'calendar_id' | 'employee_id' | 'title' | 'organization_id'>;
+  employees: T[];
+  calendars?: RosterCalendarCandidate[];
+}): T | null {
+  const { event, employees, calendars = [] } = params;
+
+  if (event.organization_id === null) {
+    return null;
+  }
+
+  const scopedEmployees =
+    typeof event.organization_id === 'string'
+      ? employees.filter((emp) => !emp.organization_id || emp.organization_id === event.organization_id)
+      : employees;
+
+  const scopedCalendars =
+    typeof event.organization_id === 'string'
+      ? calendars.filter((cal) => cal.organization_id === event.organization_id)
+      : calendars.filter((cal) => cal.organization_id !== null);
+
+  // 1) Asignación explícita por employee_id
+  if (event.employee_id) {
+    return scopedEmployees.find((emp) => emp.id === event.employee_id) ?? null;
+  }
+
+  // 2) Calendario legado vinculado al empleado (fail-closed si hay >1 coincidencia)
+  if (event.calendar_id) {
+    const legacyMatches = scopedEmployees.filter(
+      (emp) => emp.legacy_calendar_id === event.calendar_id,
+    );
+    if (legacyMatches.length === 1) {
+      return legacyMatches[0];
+    }
+    if (legacyMatches.length > 1) {
+      return null;
+    }
+
+    // 3) Coincidencia por nombre del calendario de la organización (fail-closed si hay >1)
+    const cal = scopedCalendars.find((c) => c.id === event.calendar_id);
+    if (cal) {
+      const calKey = normalizeRosterKey(cal.name);
+      if (calKey) {
+        const nameMatches = scopedEmployees.filter(
+          (emp) => normalizeRosterKey(emp.full_name) === calKey,
+        );
+        if (nameMatches.length === 1) {
+          return nameMatches[0];
+        }
+        if (nameMatches.length > 1) {
+          return null;
+        }
+      }
+    }
+  }
+
+  // 4) Coincidencia por palabra completa en el título del evento (fail-closed si hay >1)
+  if (event.title) {
+    const titleMatches = scopedEmployees.filter((emp) =>
+      matchesRosterWord(event.title, emp.full_name),
+    );
+    if (titleMatches.length === 1) {
+      return titleMatches[0];
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Devuelve únicamente el identificador del empleado resuelto para el evento.
+ */
+export function resolveEventEmployeeId<T extends RosterEmployeeCandidate>(params: {
+  event: Pick<ScheduleEventItem, 'calendar_id' | 'employee_id' | 'title' | 'organization_id'>;
+  employees: T[];
+  calendars?: RosterCalendarCandidate[];
+}): string | null {
+  return resolveEventEmployee(params)?.id ?? null;
 }
 
 export interface DayShiftBlock {
@@ -313,6 +417,7 @@ export function buildWeeklyScheduleMatrix(params: {
   employees: EmployeeRow[];
   departments: DepartmentRow[];
   events: ScheduleEventItem[];
+  calendars?: RosterCalendarCandidate[];
   weekStartDate: string;
   timeZone?: string;
 }): WeeklyMatrixRow[] {
@@ -326,22 +431,17 @@ export function buildWeeklyScheduleMatrix(params: {
     deptById.set(dept.id, dept);
   }
 
-  const legacyCalToEmpId = new Map<string, string>();
-  for (const employee of params.employees) {
-    if (employee.legacy_calendar_id) {
-      legacyCalToEmpId.set(employee.legacy_calendar_id, employee.id);
+  const normalizedEvents: ScheduleEventItem[] = [];
+  for (const ev of params.events) {
+    const resolvedEmpId = resolveEventEmployeeId({
+      event: ev,
+      employees: params.employees,
+      calendars: params.calendars,
+    });
+    if (resolvedEmpId) {
+      normalizedEvents.push({ ...ev, employee_id: resolvedEmpId });
     }
   }
-
-  const normalizedEvents: ScheduleEventItem[] = params.events.map((ev) => {
-    if (!ev.employee_id && ev.calendar_id) {
-      const mappedId = legacyCalToEmpId.get(ev.calendar_id);
-      if (mappedId) {
-        return { ...ev, employee_id: mappedId };
-      }
-    }
-    return ev;
-  });
 
   const blocks = groupEmployeeDayShifts(normalizedEvents, timeZone);
   const restAlertsAll = evaluateRestCompliance(blocks);
@@ -391,15 +491,6 @@ export function buildWeeklyScheduleMatrix(params: {
   });
 }
 
-function normalizePersonKey(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, ' ');
-}
-
 /**
  * Empareja el nombre detectado en una captura del cuadrante con el empleado correspondiente,
  * ignorando tildes, mayúsculas y espacios repetidos. Prioriza coincidencia exacta y luego por palabra/subcadena.
@@ -407,24 +498,24 @@ function normalizePersonKey(value: string): string {
 export function matchRosterEmployee<
   T extends Pick<EmployeeRow, 'id' | 'full_name' | 'legacy_calendar_id' | 'department_id'>,
 >(personName: string, employees: T[], myRosterName?: string | null): T | null {
-  const needle = normalizePersonKey(personName);
+  const needle = normalizeRosterKey(personName);
   if (!needle) return null;
 
-  const exact = employees.find((emp) => normalizePersonKey(emp.full_name) === needle);
+  const exact = employees.find((emp) => normalizeRosterKey(emp.full_name) === needle);
   if (exact) return exact;
 
   // Si coincide con el alias configurado en user_settings.roster_name, busca al empleado con ese alias o nombre.
-  const myKey = myRosterName ? normalizePersonKey(myRosterName) : '';
+  const myKey = myRosterName ? normalizeRosterKey(myRosterName) : '';
   if (myKey && (needle === myKey || needle.includes(myKey) || myKey.includes(needle))) {
     const aliasMatch = employees.find((emp) => {
-      const empKey = normalizePersonKey(emp.full_name);
+      const empKey = normalizeRosterKey(emp.full_name);
       return empKey === myKey || empKey.includes(myKey) || myKey.includes(empKey);
     });
     if (aliasMatch) return aliasMatch;
   }
 
   const tokenMatch = employees.find((emp) => {
-    const empKey = normalizePersonKey(emp.full_name);
+    const empKey = normalizeRosterKey(emp.full_name);
     return empKey.includes(needle) || needle.includes(empKey);
   });
   return tokenMatch ?? null;
@@ -465,7 +556,7 @@ export function computeWeeklyWorkCardSummary(params: {
   const weekStartStr = addDaysToIsoDate(todayStr, offsetToMonday);
   const weekEndStr = addDaysToIsoDate(weekStartStr, 6);
 
-  const normalizedAlias = params.myRosterName ? normalizePersonKey(params.myRosterName) : '';
+  const normalizedAlias = params.myRosterName ? normalizeRosterKey(params.myRosterName) : '';
   const workDaysSet = new Set<string>();
   let plannedMinutesThisWeek = 0;
 
@@ -474,7 +565,7 @@ export function computeWeeklyWorkCardSummary(params: {
     const isMyAlias =
       !isMyEmployee &&
       Boolean(normalizedAlias) &&
-      normalizePersonKey(ev.title).includes(normalizedAlias);
+      normalizeRosterKey(ev.title).includes(normalizedAlias);
 
     if (!isMyEmployee && !isMyAlias) continue;
 
