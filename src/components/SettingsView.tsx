@@ -3,10 +3,15 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, CalendarPlus, Check, ChevronRight, Copy, Download, FileText, Loader2, LogOut, RefreshCw, Send, ShieldCheck, Smartphone, Trash2, Users } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, CalendarPlus, Check, CheckCircle2, ChevronRight, Copy, Download, FileText, Loader2, LogOut, RefreshCw, Send, ShieldCheck, Smartphone, Stethoscope, Trash2, Users, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
 import { exportFullBackupPdf } from '@/lib/export/pdfReport';
+import {
+  evaluateDiagnosticChecks,
+  type DiagnosticCheckItem,
+  type PushDiagnosticResponse,
+} from '@/lib/push/diagnostic';
 import { urlBase64ToUint8Array, vapidKeysMatch } from '@/lib/push/vapid';
 
 interface SettingsViewProps {
@@ -63,6 +68,9 @@ export function SettingsView({
   const [pushActive, setPushActive] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+  const [runningDiagnostic, setRunningDiagnostic] = useState(false);
+  const [diagnosticChecks, setDiagnosticChecks] = useState<DiagnosticCheckItem[] | null>(null);
+  const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [backingUpPdf, setBackingUpPdf] = useState(false);
   const [icalToken, setIcalToken] = useState<string | null>(initialIcalToken);
@@ -269,6 +277,77 @@ export function SettingsView({
       setError('Error de conexión al enviar el aviso de prueba.');
     } finally {
       setTestingPush(false);
+    }
+  }
+
+  async function handleRunDiagnostic() {
+    setRunningDiagnostic(true);
+    setDiagnosticError(null);
+    setError(null);
+
+    try {
+      const standalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+      setIsStandalone(standalone);
+
+      const supported =
+        'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+      setPushSupported(supported);
+
+      const permission: NotificationPermission | 'unsupported' =
+        'Notification' in window ? Notification.permission : 'unsupported';
+      setNotificationPermission(permission);
+
+      let currentEndpoint: string | undefined;
+      let localSwActive = false;
+      let localPushActive = false;
+      let vapidMatches = true;
+
+      if (supported) {
+        const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+        localSwActive = Boolean(reg);
+        setSwActive(localSwActive);
+
+        const sub = await reg?.pushManager.getSubscription();
+        localPushActive = Boolean(sub);
+        setPushActive(localPushActive);
+
+        if (sub) {
+          currentEndpoint = sub.endpoint;
+          const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
+          vapidMatches = vapidKeysMatch(sub.options?.applicationServerKey, vapidPublicKey);
+        }
+      }
+
+      const res = await fetch('/api/push/diagnostic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(currentEndpoint ? { currentEndpoint } : {}),
+      });
+
+      const data = (await res.json()) as PushDiagnosticResponse & { error?: string };
+      if (!res.ok) {
+        setDiagnosticError(data.error ?? 'No se pudo completar el diagnóstico.');
+        return;
+      }
+
+      const checks = evaluateDiagnosticChecks(
+        {
+          isStandalone: standalone,
+          pushSupported: supported,
+          swActive: localSwActive,
+          notificationPermission: permission,
+          pushActive: localPushActive,
+          vapidKeyMatches: vapidMatches,
+        },
+        data,
+      );
+      setDiagnosticChecks(checks);
+    } catch {
+      setDiagnosticError('Error de conexión al ejecutar el diagnóstico.');
+    } finally {
+      setRunningDiagnostic(false);
     }
   }
 
@@ -682,21 +761,23 @@ export function SettingsView({
               Este navegador no admite notificaciones Push web.
             </p>
           ) : (
-            <>
-              <div className="flex items-center justify-between p-4 text-sm">
-                <span className="font-medium text-[#1C1917]">Estado en este dispositivo</span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    pushActive
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-stone-100 text-stone-600'
-                  }`}
-                >
-                  {pushActive ? 'Activados' : 'Desactivados'}
-                </span>
-              </div>
+            <div className="flex items-center justify-between p-4 text-sm">
+              <span className="font-medium text-[#1C1917]">Estado en este dispositivo</span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  pushActive
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-stone-100 text-stone-600'
+                }`}
+              >
+                {pushActive ? 'Activados' : 'Desactivados'}
+              </span>
+            </div>
+          )}
 
-              <div className="flex flex-wrap gap-2 p-4">
+          <div className="flex flex-wrap gap-2 p-4">
+            {pushSupported ? (
+              <>
                 {!pushActive ? (
                   <button
                     type="button"
@@ -740,13 +821,78 @@ export function SettingsView({
                   )}
                   Enviar aviso de prueba
                 </button>
-              </div>
+              </>
+            ) : null}
 
-              {pushMessage ? (
-                <p className="px-4 py-3 text-sm font-medium text-emerald-700">{pushMessage}</p>
-              ) : null}
-            </>
-          )}
+            <button
+              type="button"
+              onClick={handleRunDiagnostic}
+              disabled={runningDiagnostic || pushBusy}
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-4 py-2 text-sm font-semibold text-[#0F172A] transition-all duration-150 hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-50"
+            >
+              {runningDiagnostic ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#1E3A8A]" />
+              ) : (
+                <Stethoscope className="h-4 w-4 text-[#1E3A8A]" />
+              )}
+              Comprobar avisos y cuadrante
+            </button>
+          </div>
+
+          {pushMessage ? (
+            <p className="px-4 py-3 text-sm font-medium text-emerald-700">{pushMessage}</p>
+          ) : null}
+
+          {diagnosticError ? (
+            <p className="bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+              {diagnosticError}
+            </p>
+          ) : null}
+
+          {diagnosticChecks ? (
+            <div className="space-y-2.5 bg-[#FAF8F5]/60 p-4">
+              <p className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+                Resultado del diagnóstico
+              </p>
+              <ul className="space-y-2">
+                {diagnosticChecks.map((check) => {
+                  const badgeClass =
+                    check.status === 'ok'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : check.status === 'warning'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-red-50 text-red-700 border-red-200';
+                  return (
+                    <li
+                      key={check.id}
+                      className="rounded-xl border border-stone-200/80 bg-white p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+                          {check.status === 'ok' ? (
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                          ) : check.status === 'warning' ? (
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                          ) : (
+                            <XCircle className="h-4 w-4 shrink-0 text-red-600" />
+                          )}
+                          {check.label}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeClass}`}
+                        >
+                          {check.statusLabel}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
+                        {check.detail}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
         </div>
       </section>
 

@@ -346,7 +346,7 @@ describe('GET /api/cron/reminders fallback 23514 e idempotencia', () => {
         };
 
         const chain: Record<string, unknown> = {};
-        for (const method of ['select', 'in', 'eq', 'is', 'gte', 'lte']) {
+        for (const method of ['select', 'in', 'eq', 'is', 'gte', 'lte', 'order', 'limit']) {
           chain[method] = () => chain;
         }
         chain.then = (resolve: (val: { data: unknown[]; error: null }) => void) =>
