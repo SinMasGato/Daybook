@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  classifyShiftReminderWindow,
+  filterWorkEventsForUser,
   getMinutesOfDay,
   isAuthorizedCronHeader,
   isTimeInWindow,
   isUpcomingInWindow,
+  matchesRosterWord,
+  normalizeRosterKey,
 } from '../lib/cron/reminders';
 
 describe('isAuthorizedCronHeader', () => {
@@ -56,5 +60,321 @@ describe('isUpcomingInWindow', () => {
     expect(isUpcomingInWindow(plus46, nowMs)).toBe(false);
     expect(isUpcomingInWindow(minus5, nowMs)).toBe(false);
     expect(isUpcomingInWindow('fecha-invalida', nowMs)).toBe(false);
+  });
+});
+
+describe('classifyShiftReminderWindow', () => {
+  const baseMs = Date.parse('2026-12-23T10:00:00.000Z');
+  const atMinutes = (minutesAhead: number) =>
+    new Date(baseMs + minutesAhead * 60_000).toISOString();
+
+  it('clasifica límites exactos de las ventanas 1h (46..75) y 30m (15..45)', () => {
+    expect(classifyShiftReminderWindow(atMinutes(14), baseMs)).toBeNull();
+    expect(classifyShiftReminderWindow(atMinutes(15), baseMs)).toBe('30m');
+    expect(classifyShiftReminderWindow(atMinutes(45), baseMs)).toBe('30m');
+    expect(classifyShiftReminderWindow(atMinutes(45.5), baseMs)).toBeNull();
+    expect(classifyShiftReminderWindow(atMinutes(46), baseMs)).toBe('1h');
+    expect(classifyShiftReminderWindow(atMinutes(75), baseMs)).toBe('1h');
+    expect(classifyShiftReminderWindow(atMinutes(76), baseMs)).toBeNull();
+  });
+
+  it('dispara exactamente una vez cada fase con ejecuciones cada 5 y 15 minutos', () => {
+    const shiftStartIso = new Date(baseMs + 90 * 60_000).toISOString();
+
+    for (const step of [5, 15]) {
+      const sent = new Set<string>();
+      const triggers: string[] = [];
+
+      for (let elapsed = 0; elapsed <= 90; elapsed += step) {
+        const nowMs = baseMs + elapsed * 60_000;
+        const win = classifyShiftReminderWindow(shiftStartIso, nowMs);
+        if (win && !sent.has(win)) {
+          sent.add(win);
+          triggers.push(win);
+        }
+      }
+
+      expect(triggers).toEqual(['1h', '30m']);
+    }
+  });
+});
+
+describe('normalizeRosterKey y matchesRosterWord', () => {
+  it('normaliza acentos, mayúsculas y espacios repetidos', () => {
+    expect(normalizeRosterKey('  Toñín   Soto  ')).toBe('tonin soto');
+    expect(normalizeRosterKey('NÁYÉ')).toBe('naye');
+  });
+
+  it('coincide por palabra completa sin falsos positivos por subcadena', () => {
+    expect(matchesRosterWord('Turno de mañana', 'Ana')).toBe(false);
+    expect(matchesRosterWord('Toñín · 10:00-18:00', 'tonin')).toBe(true);
+    expect(matchesRosterWord('Turno Naye', 'naye')).toBe(true);
+    expect(matchesRosterWord('Turno Ana Soto', 'ana soto')).toBe(true);
+    expect(matchesRosterWord('Turno Soto Ana', 'ana soto')).toBe(false);
+    expect(matchesRosterWord('Turno Naye', '')).toBe(false);
+    expect(matchesRosterWord('', 'Naye')).toBe(false);
+  });
+});
+
+describe('filterWorkEventsForUser (anti-IDOR)', () => {
+  const baseEvent = {
+    start_time: '2026-12-23T12:00:00.000Z',
+    end_time: '2026-12-23T18:00:00.000Z',
+  };
+
+  it('acepta únicamente eventos propios, vinculados activos o del cuadrante activo', () => {
+    const filtered = filterWorkEventsForUser({
+      userId: 'user-1',
+      ownWorkCalendarIds: new Set(['cal-work-1']),
+      activeOrgIds: new Set(['org-activa']),
+      linkedEmployeeIds: new Set(['emp-user-1']),
+      linkedLegacyCalendarIds: new Set(['cal-legado-1']),
+      rosterEmployeeIds: new Set(['emp-sin-cuenta-naye']),
+      rosterName: 'Naye',
+      events: [
+        {
+          id: 'ok-propio',
+          title: 'Mi turno',
+          user_id: 'user-1',
+          organization_id: null,
+          calendar_id: 'cal-work-1',
+          employee_id: null,
+          ...baseEvent,
+        },
+        {
+          id: 'ok-vinculado',
+          title: 'Turno vinculado',
+          user_id: 'manager-1',
+          organization_id: 'org-activa',
+          calendar_id: 'cal-org',
+          employee_id: 'emp-user-1',
+          ...baseEvent,
+        },
+        {
+          id: 'ok-legado',
+          title: 'Turno legado',
+          user_id: 'manager-1',
+          organization_id: 'org-activa',
+          calendar_id: 'cal-legado-1',
+          employee_id: null,
+          ...baseEvent,
+        },
+        {
+          id: 'ok-roster-emp',
+          title: 'Cocina',
+          user_id: 'manager-1',
+          organization_id: 'org-activa',
+          calendar_id: 'cal-org',
+          employee_id: 'emp-sin-cuenta-naye',
+          ...baseEvent,
+        },
+        {
+          id: 'ok-roster-titulo',
+          title: 'Turno Naye · 13:00',
+          user_id: 'manager-1',
+          organization_id: 'org-activa',
+          calendar_id: 'cal-org',
+          employee_id: null,
+          ...baseEvent,
+        },
+        // Rechazados (anti-IDOR)
+        {
+          id: 'rej-personal-otro-usuario',
+          title: 'Turno Naye',
+          user_id: 'user-2',
+          organization_id: null,
+          calendar_id: 'cal-work-1',
+          employee_id: null,
+          ...baseEvent,
+        },
+        {
+          id: 'rej-org-inactiva',
+          title: 'Turno Naye',
+          user_id: 'manager-2',
+          organization_id: 'org-inactiva',
+          calendar_id: 'cal-org-2',
+          employee_id: 'emp-user-1',
+          ...baseEvent,
+        },
+        {
+          id: 'rej-empleado-ajeno',
+          title: 'Turno Naye',
+          user_id: 'manager-1',
+          organization_id: 'org-activa',
+          calendar_id: 'cal-org',
+          employee_id: 'emp-otro-usuario',
+          ...baseEvent,
+        },
+        {
+          id: 'rej-subcadena',
+          title: 'Turno de mañana',
+          user_id: 'manager-1',
+          organization_id: 'org-activa',
+          calendar_id: 'cal-org',
+          employee_id: null,
+          ...baseEvent,
+        },
+      ],
+    });
+
+    expect(filtered.map((ev) => ev.id)).toEqual([
+      'ok-propio',
+      'ok-vinculado',
+      'ok-legado',
+      'ok-roster-emp',
+      'ok-roster-titulo',
+    ]);
+  });
+});
+
+describe('GET /api/cron/reminders fallback 23514 e idempotencia', () => {
+  const sendNotificationMock = vi.fn();
+  const createAdminClientMock = vi.fn();
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-23T10:00:00.000Z'));
+    process.env.CRON_SECRET = 'cron-test-secret';
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = 'vapid-public-test';
+    process.env.VAPID_PRIVATE_KEY = 'vapid-private-test';
+    sendNotificationMock.mockReset().mockResolvedValue(undefined);
+    createAdminClientMock.mockReset();
+
+    vi.doMock('web-push', () => ({
+      setVapidDetails: vi.fn(),
+      sendNotification: sendNotificationMock,
+    }));
+    vi.doMock('@/lib/supabase/admin', () => ({
+      createAdminClient: createAdminClientMock,
+    }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.doUnmock('web-push');
+    vi.doUnmock('@/lib/supabase/admin');
+  });
+
+  it('usa target_time#1h ante 23514 y evita duplicados en una segunda pasada', async () => {
+    const logs: Array<{
+      id: string;
+      user_id: string;
+      notification_type: string;
+      reference_id: string;
+      target_date: string;
+      target_time: string;
+    }> = [];
+
+    const shiftEvent = {
+      id: 'ev-shift-1',
+      title: 'Cocina',
+      start_time: '2026-12-23T11:00:00.000Z',
+      end_time: '2026-12-23T17:00:00.000Z',
+      user_id: 'user-1',
+      organization_id: null,
+      calendar_id: 'cal-work-1',
+      employee_id: null,
+    };
+
+    const makeMockSupabase = () => ({
+      from(table: string) {
+        if (table === 'notification_logs') {
+          return {
+            select() {
+              const filters: Record<string, string> = {};
+              const builder = {
+                eq(col: string, val: string) {
+                  filters[col] = val;
+                  return builder;
+                },
+                async maybeSingle() {
+                  const found = logs.find((l) =>
+                    Object.entries(filters).every(([k, v]) => l[k as keyof typeof l] === v),
+                  );
+                  return { data: found ? { id: found.id } : null, error: null };
+                },
+              };
+              return builder;
+            },
+            insert(row: Omit<(typeof logs)[number], 'id'>) {
+              return {
+                select() {
+                  return {
+                    async single() {
+                      if (row.notification_type === 'shift_upcoming_1h') {
+                        return { data: null, error: { code: '23514' } };
+                      }
+                      const inserted = { id: `log-${logs.length + 1}`, ...row };
+                      logs.push(inserted);
+                      return { data: { id: inserted.id }, error: null };
+                    },
+                  };
+                },
+              };
+            },
+            delete() {
+              return {
+                async eq() {
+                  return { error: null };
+                },
+              };
+            },
+          };
+        }
+
+        const resultByTable: Record<string, unknown[]> = {
+          push_subscriptions: [
+            { id: 'sub-1', user_id: 'user-1', endpoint: 'https://fcm.googleapis.com/fcm/1', p256dh: 'p', auth: 'a' },
+          ],
+          user_settings: [
+            {
+              user_id: 'user-1',
+              timezone: 'Europe/Madrid',
+              roster_name: 'Naye',
+              overtime_reminder_enabled: false,
+              overtime_reminder_delay_minutes: 15,
+              shift_reminder_1h_enabled: true,
+              shift_reminder_30m_enabled: true,
+            },
+          ],
+          calendars: [{ id: 'cal-work-1', category: 'work' }],
+          memberships: [],
+          employees: [],
+          medications: [],
+          events: [shiftEvent],
+        };
+
+        const chain: Record<string, unknown> = {};
+        for (const method of ['select', 'in', 'eq', 'is', 'gte', 'lte']) {
+          chain[method] = () => chain;
+        }
+        chain.then = (resolve: (val: { data: unknown[]; error: null }) => void) =>
+          Promise.resolve({ data: resultByTable[table] ?? [], error: null }).then(resolve);
+        return chain;
+      },
+    });
+
+    createAdminClientMock.mockReturnValue(makeMockSupabase());
+    const { GET } = await import('../app/api/cron/reminders/route');
+
+    const req = () =>
+      new Request('http://localhost/api/cron/reminders', {
+        headers: { Authorization: 'Bearer cron-test-secret' },
+      });
+
+    const firstRes = await GET(req());
+    const firstJson = (await firstRes.json()) as { sent: number };
+    expect(firstRes.status).toBe(200);
+    expect(firstJson.sent).toBe(1);
+    expect(logs).toHaveLength(1);
+    expect(logs[0].notification_type).toBe('shift_upcoming');
+    expect(logs[0].target_time).toBe('12:00#1h');
+
+    const secondRes = await GET(req());
+    const secondJson = (await secondRes.json()) as { sent: number };
+    expect(secondRes.status).toBe(200);
+    expect(secondJson.sent).toBe(0);
+    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
   });
 });
