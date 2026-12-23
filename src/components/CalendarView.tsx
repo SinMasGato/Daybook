@@ -20,13 +20,17 @@ import {
   getLocalDateParts,
 } from '@/lib/time';
 import {
+  calendarIdSchema,
   eventFormSchema,
   personalCalendarInputSchema,
 } from '@/lib/validation/calendar';
 import { recordAuditEvent } from '@/lib/services/auditService';
+import { normalizeRosterKey } from '@/lib/rosterMatching';
 import {
   buildBulkMovePayload,
   classifyCalendarScopes,
+  resolveEventEmployee,
+  resolveEventEmployeeId,
 } from '@/lib/services/scheduleService';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
@@ -38,7 +42,6 @@ interface CalendarViewProps {
   userId: string;
   timeZone: string;
   calendars: CalendarRow[];
-  trashedCalendars?: CalendarRow[];
   events: EventRow[];
   organizations?: OrganizationWithRole[];
   activeOrgId?: string | null;
@@ -106,7 +109,6 @@ export function CalendarView({
   userId,
   timeZone,
   calendars,
-  trashedCalendars = [],
   events,
   organizations = [],
   activeOrgId = null,
@@ -179,6 +181,7 @@ export function CalendarView({
     () => openNewOnLoad && initialScopeCalendars.length > 0,
   );
   const [editingEvent, setEditingEvent] = useState<EventRow | null>(null);
+  const [modalEmployeeId, setModalEmployeeId] = useState<string | null>(null);
   const [calendarId, setCalendarId] = useState(initialScopeCalendars[0]?.id ?? '');
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
@@ -195,6 +198,8 @@ export function CalendarView({
   const [savingCalendar, setSavingCalendar] = useState(false);
   const [confirmEmptyCal, setConfirmEmptyCal] = useState(false);
   const [emptyingCal, setEmptyingCal] = useState(false);
+  const [confirmDeleteCal, setConfirmDeleteCal] = useState(false);
+  const [deletingCalendar, setDeletingCalendar] = useState(false);
   const [calFeedback, setCalFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [selectionMode, setSelectionMode] = useState(false);
@@ -217,6 +222,8 @@ export function CalendarView({
     setCalColor(cal.color);
     setCalCategory(cal.category === 'work' ? 'work' : 'other');
     setConfirmEmptyCal(false);
+    setConfirmDeleteCal(false);
+    setDeletingCalendar(false);
     setCalFeedback(null);
   }
 
@@ -284,47 +291,91 @@ export function CalendarView({
     }
   }
 
-  async function handleTrashCalendar(cal: CalendarRow) {
-    setSavingCalendar(true);
+  async function handleDeleteCalendar(cal: CalendarRow) {
+    const parsedId = calendarIdSchema.safeParse(cal.id);
+    if (!parsedId.success) {
+      setCalFeedback({
+        type: 'error',
+        text: parsedId.error.issues[0]?.message ?? 'Calendario no válido.',
+      });
+      return;
+    }
+
+    setDeletingCalendar(true);
+    setCalFeedback(null);
     try {
       const supabase = createClient();
-      const { error } = await supabase
-        .from('calendars')
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', cal.id);
-      if (!error) {
+      let query = supabase.from('calendars').delete().eq('id', parsedId.data);
+      if (!cal.organization_id) {
+        query = query.eq('user_id', userId);
+      }
+      const { data, error } = await query.select('id');
+
+      if (!error && data && data.length > 0) {
         await recordAuditEvent(supabase, {
           organizationId: cal.organization_id ?? null,
           actorId: userId,
-          action: 'calendar_trashed',
+          action: 'calendar_deleted',
           entityType: 'calendar',
-          entityId: cal.id,
+          entityId: parsedId.data,
           metadata: { name: cal.name },
         });
+        setConfirmDeleteCal(false);
         setEditingCalendar(null);
         router.refresh();
+        return;
       }
-    } finally {
-      setSavingCalendar(false);
-    }
-  }
 
-  async function handleRestoreCalendar(cal: CalendarRow) {
-    const supabase = createClient();
-    const { error } = await supabase
-      .from('calendars')
-      .update({ deleted_at: null })
-      .eq('id', cal.id);
-    if (!error) {
-      await recordAuditEvent(supabase, {
-        organizationId: cal.organization_id ?? null,
-        actorId: userId,
-        action: 'calendar_restored',
-        entityType: 'calendar',
-        entityId: cal.id,
-        metadata: { name: cal.name },
+      const isCoworkerGroup = Boolean(
+        cal.organization_id &&
+          organizations.some(
+            (org) => org.id === cal.organization_id && org.mode === 'coworker_group',
+          ),
+      );
+
+      if (!error && (!data || data.length === 0) && isCoworkerGroup) {
+        const { error: evError } = await supabase
+          .from('events')
+          .delete()
+          .eq('calendar_id', parsedId.data);
+        if (evError) {
+          setCalFeedback({
+            type: 'error',
+            text: 'No se pudieron eliminar los eventos del calendario.',
+          });
+          return;
+        }
+
+        const { data: softData, error: softError } = await supabase
+          .from('calendars')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('id', parsedId.data)
+          .select('id');
+
+        if (!softError && softData && softData.length > 0) {
+          await recordAuditEvent(supabase, {
+            organizationId: cal.organization_id ?? null,
+            actorId: userId,
+            action: 'calendar_deleted',
+            entityType: 'calendar',
+            entityId: parsedId.data,
+            metadata: { name: cal.name, fallback: 'soft_delete' },
+          });
+          setConfirmDeleteCal(false);
+          setEditingCalendar(null);
+          router.refresh();
+          return;
+        }
+      }
+
+      setCalFeedback({
+        type: 'error',
+        text: 'No se pudo eliminar el calendario. Comprueba tus permisos o inténtalo de nuevo.',
       });
-      router.refresh();
+    } catch {
+      setCalFeedback({ type: 'error', text: 'Error de conexión al eliminar el calendario.' });
+    } finally {
+      setDeletingCalendar(false);
     }
   }
 
@@ -402,9 +453,6 @@ export function CalendarView({
       );
     }
     const allowedEmpIds = new Set(scopedEmployeesForMatrix.map((e) => e.id));
-    const allowedLegacyCalIds = new Set(
-      scopedEmployeesForMatrix.map((e) => e.legacy_calendar_id).filter(Boolean),
-    );
     return events.filter((ev) => {
       if (!ev.organization_id) {
         if (scope === 'org') {
@@ -419,9 +467,12 @@ export function CalendarView({
       if (selectedDeptId === 'all' && selectedEmployeeId === 'all' && !employeeSearch.trim()) {
         return true;
       }
-      if (ev.employee_id && allowedEmpIds.has(ev.employee_id)) return true;
-      if (allowedLegacyCalIds.has(ev.calendar_id)) return true;
-      return false;
+      const resolvedEmpId = resolveEventEmployeeId({
+        event: ev,
+        employees,
+        calendars: orgCalendars,
+      });
+      return Boolean(resolvedEmpId && allowedEmpIds.has(resolvedEmpId));
     });
   }, [
     events,
@@ -431,6 +482,8 @@ export function CalendarView({
     ownWorkCalIds,
     ownPersonalCalIds,
     scopedEmployeesForMatrix,
+    employees,
+    orgCalendars,
     selectedDeptId,
     selectedEmployeeId,
     employeeSearch,
@@ -531,6 +584,7 @@ export function CalendarView({
 
   function openNewEventModal(defaultDate = selectedDate) {
     setEditingEvent(null);
+    setModalEmployeeId(null);
     const defaultCalId =
       scope === 'personal'
         ? (ownPersonalCalendars[0]?.id ?? '')
@@ -621,6 +675,7 @@ export function CalendarView({
 
   function openEditEventModal(event: EventRow) {
     setEditingEvent(event);
+    setModalEmployeeId(event.employee_id ?? null);
     setCalendarId(event.calendar_id);
     setTitle(event.title);
     setNotes(event.notes ?? '');
@@ -641,8 +696,39 @@ export function CalendarView({
       normalizedEndInput = `${addDaysToIsoDate(endDatePart, 1)}T${endTimePart}`;
     }
 
+    const selectedCal = calendars.find((c) => c.id === calendarId);
+    const isOwnTarget = !selectedCal?.organization_id;
+    const calendarChanged = Boolean(editingEvent && editingEvent.calendar_id !== calendarId);
+    const candidateEmployeeId = isOwnTarget
+      ? null
+      : calendarChanged
+        ? modalEmployeeId
+        : (modalEmployeeId ?? editingEvent?.employee_id ?? null);
+    const resolvedEmployee =
+      !isOwnTarget && selectedCal?.organization_id
+        ? resolveEventEmployee({
+            event: {
+              calendar_id: calendarId,
+              employee_id: candidateEmployeeId,
+              title,
+              organization_id: selectedCal.organization_id,
+            },
+            employees,
+            calendars: orgCalendars,
+          })
+        : null;
+    const resolvedDepartmentId = isOwnTarget
+      ? null
+      : resolvedEmployee
+        ? (resolvedEmployee.department_id ?? null)
+        : calendarChanged
+          ? null
+          : (editingEvent?.department_id ?? null);
+
     const parsed = eventFormSchema.safeParse({
       calendar_id: calendarId,
+      employee_id: isOwnTarget ? null : (resolvedEmployee?.id ?? null),
+      department_id: resolvedDepartmentId,
       title,
       notes: notes || undefined,
       start_time: localInputToIso(startInput),
@@ -657,8 +743,6 @@ export function CalendarView({
     setSaving(true);
     try {
       const supabase = createClient();
-      const selectedCal = calendars.find((c) => c.id === parsed.data.calendar_id);
-      const isOwnTarget = !selectedCal?.organization_id;
       const payload = isOwnTarget
         ? {
             calendar_id: parsed.data.calendar_id,
@@ -674,6 +758,8 @@ export function CalendarView({
         : {
             calendar_id: parsed.data.calendar_id,
             organization_id: selectedCal.organization_id,
+            employee_id: parsed.data.employee_id ?? null,
+            department_id: parsed.data.department_id ?? null,
             title: parsed.data.title,
             notes: parsed.data.notes ?? null,
             start_time: parsed.data.start_time,
@@ -1141,6 +1227,7 @@ export function CalendarView({
           employees={scopedEmployeesForMatrix}
           departments={departments}
           events={filteredEvents}
+          calendars={orgCalendars}
           weekStartDate={getMondayOfWeek(anchorDate)}
           timeZone={timeZone}
           canManage={canManage}
@@ -1155,9 +1242,17 @@ export function CalendarView({
               }
             }
             openNewEventModal(dateStr);
-            if (employee.legacy_calendar_id) {
-              setCalendarId(employee.legacy_calendar_id);
+            const matchedOrgCal =
+              (employee.legacy_calendar_id
+                ? orgCalendars.find((c) => c.id === employee.legacy_calendar_id)
+                : undefined) ??
+              orgCalendars.find(
+                (c) => normalizeRosterKey(c.name) === normalizeRosterKey(employee.full_name),
+              );
+            if (matchedOrgCal) {
+              setCalendarId(matchedOrgCal.id);
             }
+            setModalEmployeeId(employee.id);
             setTitle(`Turno ${employee.full_name}`);
           }}
         />
@@ -1616,7 +1711,10 @@ export function CalendarView({
                 <select
                   id="ev-calendar"
                   value={calendarId}
-                  onChange={(e) => setCalendarId(e.target.value)}
+                  onChange={(e) => {
+                    setCalendarId(e.target.value);
+                    setModalEmployeeId(null);
+                  }}
                   required
                   className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
                 >
@@ -1802,8 +1900,11 @@ export function CalendarView({
                 {!confirmEmptyCal ? (
                   <button
                     type="button"
-                    disabled={emptyingCal || savingCalendar || editingCalendarEventCount === 0}
-                    onClick={() => setConfirmEmptyCal(true)}
+                    disabled={emptyingCal || savingCalendar || deletingCalendar || editingCalendarEventCount === 0}
+                    onClick={() => {
+                      setConfirmDeleteCal(false);
+                      setConfirmEmptyCal(true);
+                    }}
                     className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -1836,19 +1937,49 @@ export function CalendarView({
                   </div>
                 )}
               </div>
+              {confirmDeleteCal ? (
+                <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/70 p-3">
+                  <p className="text-xs font-medium text-rose-950">
+                    ¿Eliminar definitivamente «{editingCalendar.name}» y sus{' '}
+                    {editingCalendarEventCount} eventos?
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={deletingCalendar}
+                      onClick={() => handleDeleteCalendar(editingCalendar)}
+                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                    >
+                      {deletingCalendar ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                      Confirmar eliminación
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingCalendar}
+                      onClick={() => setConfirmDeleteCal(false)}
+                      className="min-h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B]"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  disabled={savingCalendar || emptyingCal}
-                  onClick={() => handleTrashCalendar(editingCalendar)}
+                  disabled={savingCalendar || emptyingCal || deletingCalendar || confirmDeleteCal}
+                  onClick={() => {
+                    setConfirmEmptyCal(false);
+                    setConfirmDeleteCal(true);
+                  }}
                   className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                 >
                   <Trash2 className="h-4 w-4" />
-                  Papelera
+                  Eliminar
                 </button>
                 <button
                   type="submit"
-                  disabled={savingCalendar || emptyingCal || !calName.trim()}
+                  disabled={savingCalendar || emptyingCal || deletingCalendar || !calName.trim()}
                   className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-sm font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
                 >
                   {savingCalendar ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -1857,35 +1988,6 @@ export function CalendarView({
               </div>
             </form>
           </div>
-        </div>
-      ) : null}
-
-      {/* Papelera de calendarios */}
-      {trashedCalendars.length > 0 ? (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-          <p className="mb-2.5 text-xs font-semibold tracking-wider text-[#64748B] uppercase">
-            Papelera ({trashedCalendars.length})
-          </p>
-          <ul className="divide-y divide-slate-100">
-            {trashedCalendars.map((cal) => (
-              <li key={cal.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="flex min-w-0 items-center gap-2 truncate text-slate-600">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full opacity-60"
-                    style={{ backgroundColor: cal.color }}
-                  />
-                  <span className="truncate">{cal.name}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleRestoreCalendar(cal)}
-                  className="min-h-9 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#1E3A8A] hover:bg-slate-100"
-                >
-                  Restaurar
-                </button>
-              </li>
-            ))}
-          </ul>
         </div>
       ) : null}
 

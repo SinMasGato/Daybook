@@ -1,11 +1,18 @@
 import { z } from 'zod';
 
 /**
+ * Esquema Zod para validar identificadores UUID de calendarios.
+ */
+export const calendarIdSchema = z.string().uuid('Selecciona un calendario válido.');
+
+/**
  * Esquema Zod para validar la creación y edición de eventos del calendario.
  */
 export const eventFormSchema = z
   .object({
     calendar_id: z.string().uuid('Selecciona un calendario válido.'),
+    employee_id: z.string().uuid('Selecciona un empleado válido.').nullable().optional(),
+    department_id: z.string().uuid('Selecciona un departamento válido.').nullable().optional(),
     title: z
       .string()
       .trim()
