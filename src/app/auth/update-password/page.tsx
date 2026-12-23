@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2, Lock } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { parseRecoveryParams } from '@/lib/security/recovery';
 
 export default function UpdatePasswordPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [hasSession, setHasSession] = useState(false);
+  const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
@@ -21,11 +23,44 @@ export default function UpdatePasswordPage() {
 
     async function initRecovery() {
       const supabase = createClient();
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get('code');
+      const parsed = parseRecoveryParams(window.location.search, window.location.hash);
 
-      if (code) {
-        await supabase.auth.exchangeCodeForSession(code).catch(() => null);
+      if (parsed.kind === 'error') {
+        if (!active) return;
+        setLinkProblem(
+          parsed.errorCode === 'otp_expired'
+            ? 'Este enlace de recuperación ya caducó o fue consumido al abrirse antes (por ejemplo, por una vista previa del correo). Solicita uno nuevo.'
+            : 'El enlace de recuperación no es válido o ha caducado. Solicita uno nuevo desde el acceso.',
+        );
+        setHasSession(false);
+        setReady(true);
+        return;
+      }
+
+      if (parsed.kind === 'token_hash') {
+        await supabase.auth
+          .verifyOtp({ token_hash: parsed.tokenHash, type: parsed.type })
+          .catch(() => null);
+      } else if (parsed.kind === 'implicit_tokens') {
+        await supabase.auth
+          .setSession({
+            access_token: parsed.accessToken,
+            refresh_token: parsed.refreshToken,
+          })
+          .catch(() => null);
+      } else if (parsed.kind === 'pkce_code') {
+        const exchangeRes = await supabase.auth
+          .exchangeCodeForSession(parsed.code)
+          .catch(() => null);
+        if (exchangeRes?.error && active) {
+          setLinkProblem(
+            'El enlace se abrió en un navegador o teléfono distinto al que lo pidió. Solicita uno nuevo desde el acceso para recibir un enlace compatible con cualquier dispositivo.',
+          );
+        }
+      }
+
+      if (parsed.kind !== 'none' && typeof window.history?.replaceState === 'function') {
+        window.history.replaceState(null, '', '/auth/update-password');
       }
 
       const { data } = await supabase.auth.getUser();
@@ -97,8 +132,8 @@ export default function UpdatePasswordPage() {
               role="alert"
               className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
             >
-              El enlace de recuperación ha caducado o no es válido. Solicita uno nuevo desde el
-              acceso.
+              {linkProblem ??
+                'El enlace de recuperación ha caducado o no es válido. Solicita uno nuevo desde el acceso.'}
             </div>
             <Link
               href="/login"

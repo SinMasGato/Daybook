@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Loader2, Lock, Mail } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, createRecoveryClient } from '@/lib/supabase/client';
 import { sanitizeNextPath } from '@/lib/security/redirect';
 
 interface LoginFormProps {
@@ -25,8 +25,6 @@ export function LoginForm({ nextPath }: LoginFormProps) {
     setLoading(true);
 
     try {
-      const supabase = createClient();
-
       if (mode === 'recover') {
         const trimmedEmail = email.trim();
         if (!trimmedEmail || !trimmedEmail.includes('@')) {
@@ -34,14 +32,32 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           setLoading(false);
           return;
         }
-        await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-          redirectTo: `${window.location.origin}/auth/update-password`,
-        });
+        const recoveryClient = createRecoveryClient();
+        const { error: resetError } = await recoveryClient.auth.resetPasswordForEmail(
+          trimmedEmail,
+          {
+            redirectTo: `${window.location.origin}/auth/update-password`,
+          },
+        );
+        const lowerMsg = resetError?.message?.toLowerCase() ?? '';
+        if (
+          resetError?.status === 429 ||
+          lowerMsg.includes('rate limit') ||
+          lowerMsg.includes('security purposes')
+        ) {
+          setError(
+            'Límite temporal de envíos de correo alcanzado. Espera unos minutos antes de volver a intentarlo.',
+          );
+          setLoading(false);
+          return;
+        }
         // Mensaje neutro anti-enumeración independientemente de si el correo existe o no.
         setRecoverySent(true);
         setLoading(false);
         return;
       }
+
+      const supabase = createClient();
 
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
