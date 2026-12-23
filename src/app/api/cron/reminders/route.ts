@@ -7,12 +7,12 @@ import {
   SHIFT_30M_MAX_MINUTES,
   SHIFT_30M_MIN_MINUTES,
   classifyShiftReminderWindow,
-  filterWorkEventsForUser,
+  fetchWorkEventsForUser,
   isAuthorizedCronHeader,
+  isMissingColumnError,
   isTimeInWindow,
   isUpcomingInWindow,
-  normalizeRosterKey,
-  type WorkEventCandidate,
+  resolveUserWorkContext,
 } from '@/lib/cron/reminders';
 import type { NotificationType } from '@/types/database';
 
@@ -28,10 +28,6 @@ interface UserReminderSettings {
   overtime_reminder_delay_minutes: number;
   shift_reminder_1h_enabled?: boolean;
   shift_reminder_30m_enabled?: boolean;
-}
-
-function isMissingColumnError(error: { code?: string } | null | undefined): boolean {
-  return error?.code === '42703' || error?.code === 'PGRST204';
 }
 
 export async function GET(request: Request) {
@@ -155,66 +151,10 @@ export async function GET(request: Request) {
     const timezone = settings?.timezone ?? 'Europe/Madrid';
     const localNow = getLocalDateParts(now, timezone);
 
-    const [{ data: userCalendars }, { data: memberships }, { data: rawLinkedEmployees }] =
-      await Promise.all([
-        supabase
-          .from('calendars')
-          .select('id, category')
-          .eq('user_id', userId)
-          .is('deleted_at', null),
-        supabase
-          .from('memberships')
-          .select('organization_id')
-          .eq('user_id', userId)
-          .eq('status', 'active'),
-        supabase
-          .from('employees')
-          .select('id, organization_id, legacy_calendar_id')
-          .eq('user_id', userId)
-          .eq('is_active', true),
-      ]);
-
-    const activeOrgIds = Array.from(
-      new Set((memberships ?? []).map((m) => m.organization_id).filter(Boolean)),
-    );
-    const activeOrgIdSet = new Set(activeOrgIds);
-
-    const linkedEmployees = (rawLinkedEmployees ?? []).filter(
-      (e) => !e.organization_id || activeOrgIdSet.has(e.organization_id),
-    );
-
-    const rosterName = settings?.roster_name?.trim() ?? '';
-    const normalizedRosterName = rosterName ? normalizeRosterKey(rosterName) : '';
-    const rosterEmployeeIds = new Set<string>();
-
-    if (activeOrgIds.length > 0 && normalizedRosterName) {
-      const { data: orgRosterEmployees } = await supabase
-        .from('employees')
-        .select('id, full_name')
-        .in('organization_id', activeOrgIds)
-        .is('user_id', null)
-        .eq('is_active', true);
-
-      for (const emp of orgRosterEmployees ?? []) {
-        if (normalizeRosterKey(emp.full_name) === normalizedRosterName) {
-          rosterEmployeeIds.add(emp.id);
-        }
-      }
-    }
-
-    const ownWorkCalIds = (userCalendars ?? [])
-      .filter((c) => c.category === 'work')
-      .map((c) => c.id);
-    const ownWorkCalIdSet = new Set(ownWorkCalIds);
-    const ownPersonalCalIds = (userCalendars ?? [])
-      .filter((c) => c.category !== 'work')
-      .map((c) => c.id);
-    const linkedEmployeeIds = linkedEmployees.map((e) => e.id);
-    const linkedEmployeeIdSet = new Set(linkedEmployeeIds);
-    const linkedLegacyCalIds = linkedEmployees
-      .map((e) => e.legacy_calendar_id)
-      .filter((id): id is string => Boolean(id));
-    const linkedLegacyCalIdSet = new Set(linkedLegacyCalIds);
+    const workContext = await resolveUserWorkContext(supabase, {
+      userId,
+      rosterName: settings?.roster_name,
+    });
 
     async function reserveAndSendWithType(params: {
       notificationType: NotificationType;
@@ -286,80 +226,6 @@ export async function GET(request: Request) {
       }
     }
 
-    async function fetchWorkEvents(
-      column: 'start_time' | 'end_time',
-      rangeStart: string,
-      rangeEnd: string,
-    ): Promise<WorkEventCandidate[]> {
-      const selectCols = 'id, title, start_time, end_time, user_id, organization_id, calendar_id, employee_id';
-      const queries: Array<PromiseLike<{ data: WorkEventCandidate[] | null }>> = [];
-
-      if (ownWorkCalIds.length > 0) {
-        queries.push(
-          supabase
-            .from('events')
-            .select(selectCols)
-            .eq('user_id', userId)
-            .in('calendar_id', ownWorkCalIds)
-            .gte(column, rangeStart)
-            .lte(column, rangeEnd),
-        );
-      }
-
-      if (linkedEmployeeIds.length > 0) {
-        queries.push(
-          supabase
-            .from('events')
-            .select(selectCols)
-            .in('employee_id', linkedEmployeeIds)
-            .gte(column, rangeStart)
-            .lte(column, rangeEnd),
-        );
-      }
-
-      if (linkedLegacyCalIds.length > 0) {
-        queries.push(
-          supabase
-            .from('events')
-            .select(selectCols)
-            .in('calendar_id', linkedLegacyCalIds)
-            .gte(column, rangeStart)
-            .lte(column, rangeEnd),
-        );
-      }
-
-      if (activeOrgIds.length > 0 && (rosterEmployeeIds.size > 0 || Boolean(rosterName))) {
-        queries.push(
-          supabase
-            .from('events')
-            .select(selectCols)
-            .in('organization_id', activeOrgIds)
-            .gte(column, rangeStart)
-            .lte(column, rangeEnd),
-        );
-      }
-
-      if (queries.length === 0) return [];
-      const results = await Promise.all(queries);
-      const combined: WorkEventCandidate[] = [];
-      for (const res of results) {
-        for (const ev of res.data ?? []) {
-          combined.push(ev);
-        }
-      }
-
-      return filterWorkEventsForUser({
-        events: combined,
-        userId,
-        ownWorkCalendarIds: ownWorkCalIdSet,
-        activeOrgIds: activeOrgIdSet,
-        linkedEmployeeIds: linkedEmployeeIdSet,
-        linkedLegacyCalendarIds: linkedLegacyCalIdSet,
-        rosterEmployeeIds,
-        rosterName: rosterName || null,
-      });
-    }
-
     // 1. Recordatorios de medicación
     const { data: meds } = await supabase
       .from('medications')
@@ -410,7 +276,13 @@ export async function GET(request: Request) {
     const shift30mEnabled = settings?.shift_reminder_30m_enabled ?? true;
 
     // 2. Turnos de trabajo próximos en dos fases: 1h antes (46-75m) y 30m salida (15-45m)
-    const upcomingShifts = await fetchWorkEvents('start_time', min15Iso, max75Iso);
+    const upcomingShifts = await fetchWorkEventsForUser(supabase, {
+      userId,
+      context: workContext,
+      column: 'start_time',
+      rangeStart: min15Iso,
+      rangeEnd: max75Iso,
+    });
     for (const ev of upcomingShifts) {
       const window = classifyShiftReminderWindow(ev.start_time, nowMs);
       if (!window) continue;
@@ -444,12 +316,12 @@ export async function GET(request: Request) {
     }
 
     // 3. Temas personales próximos (15-45 min antes)
-    if (ownPersonalCalIds.length > 0) {
+    if (workContext.ownPersonalCalIds.length > 0) {
       const { data: upcomingPersonal } = await supabase
         .from('events')
         .select('id, title, start_time')
         .eq('user_id', userId)
-        .in('calendar_id', ownPersonalCalIds)
+        .in('calendar_id', workContext.ownPersonalCalIds)
         .gte('start_time', min15Iso)
         .lte('start_time', personalEndIso);
 
@@ -486,7 +358,13 @@ export async function GET(request: Request) {
       const rangeStart = new Date(windowStart.getTime() - delayMs).toISOString();
       const rangeEnd = new Date(nowMs - delayMs).toISOString();
 
-      const finishedEvents = await fetchWorkEvents('end_time', rangeStart, rangeEnd);
+      const finishedEvents = await fetchWorkEventsForUser(supabase, {
+        userId,
+        context: workContext,
+        column: 'end_time',
+        rangeStart,
+        rangeEnd,
+      });
       for (const ev of finishedEvents) {
         const evLocal = getLocalDateParts(new Date(ev.end_time), timezone);
         await tryReserveAndSendNotification({
