@@ -9,6 +9,11 @@ import {
   matchesRosterWord,
   normalizeRosterKey,
 } from '../lib/cron/reminders';
+import {
+  matchesRosterWord as matchesRosterWordPure,
+  normalizeRosterKey as normalizeRosterKeyPure,
+  tokenizeNormalized,
+} from '../lib/rosterMatching';
 
 describe('isAuthorizedCronHeader', () => {
   it('acepta únicamente el token Bearer exacto', () => {
@@ -113,6 +118,9 @@ describe('normalizeRosterKey y matchesRosterWord', () => {
     expect(matchesRosterWord('Turno Soto Ana', 'ana soto')).toBe(false);
     expect(matchesRosterWord('Turno Naye', '')).toBe(false);
     expect(matchesRosterWord('', 'Naye')).toBe(false);
+    expect(normalizeRosterKey).toBe(normalizeRosterKeyPure);
+    expect(matchesRosterWord).toBe(matchesRosterWordPure);
+    expect(tokenizeNormalized('tonin soto 1')).toEqual(['tonin', 'soto', '1']);
   });
 });
 

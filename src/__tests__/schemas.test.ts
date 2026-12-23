@@ -5,6 +5,7 @@ import {
   scheduleParseResponseSchema,
 } from '../lib/ai/schemas';
 import {
+  calendarIdSchema,
   departmentInputSchema,
   employeeInputSchema,
   eventFormSchema,
@@ -12,7 +13,7 @@ import {
   splitShiftInputSchema,
 } from '../lib/validation/calendar';
 import { medicationSchema } from '../lib/validation/medications';
-import { overtimeEntrySchema } from '../lib/validation/overtime';
+import { overtimeEntrySchema, overtimeOrgIdSchema } from '../lib/validation/overtime';
 
 const VALID_UUID = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -252,16 +253,33 @@ describe('medicationParseResponseSchema', () => {
   });
 });
 
-describe('eventFormSchema', () => {
-  it('acepta un evento válido', () => {
+describe('calendarIdSchema y eventFormSchema', () => {
+  it('valida calendarIdSchema como UUID estricto', () => {
+    expect(calendarIdSchema.safeParse(VALID_UUID).success).toBe(true);
+    expect(calendarIdSchema.safeParse('no-uuid').success).toBe(false);
+    expect(calendarIdSchema.safeParse('').success).toBe(false);
+  });
+
+  it('acepta un evento válido con y sin employee_id / department_id', () => {
     const result = eventFormSchema.safeParse({
       calendar_id: VALID_UUID,
+      employee_id: VALID_UUID,
+      department_id: null,
       title: 'Clase de boxeo',
       notes: 'Llevar vendas',
       start_time: '2026-12-20T18:00:00+01:00',
       end_time: '2026-12-20T19:30:00+01:00',
     });
     expect(result.success).toBe(true);
+
+    const invalidEmployee = eventFormSchema.safeParse({
+      calendar_id: VALID_UUID,
+      employee_id: 'no-uuid',
+      title: 'Turno',
+      start_time: '2026-12-20T18:00:00+01:00',
+      end_time: '2026-12-20T19:30:00+01:00',
+    });
+    expect(invalidEmployee.success).toBe(false);
   });
 
   it('rechaza end_time <= start_time', () => {
@@ -283,7 +301,14 @@ describe('eventFormSchema', () => {
   });
 });
 
-describe('overtimeEntrySchema', () => {
+describe('overtimeEntrySchema y overtimeOrgIdSchema', () => {
+  it('valida overtimeOrgIdSchema con UUID, null o inválido', () => {
+    expect(overtimeOrgIdSchema.safeParse(VALID_UUID).success).toBe(true);
+    expect(overtimeOrgIdSchema.safeParse(null).success).toBe(true);
+    expect(overtimeOrgIdSchema.safeParse('org-invalida').success).toBe(false);
+    expect(overtimeOrgIdSchema.safeParse('').success).toBe(false);
+  });
+
   it('acepta un apunte de horas extras válido', () => {
     const result = overtimeEntrySchema.safeParse({
       entry_date: '2026-12-20',

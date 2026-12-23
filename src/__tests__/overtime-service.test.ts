@@ -4,9 +4,11 @@ import type { Database } from '@/types/database';
 import {
   buildOvertimeCsv,
   computeOvertimeSummary,
+  partitionWorkEventsForDate,
   reviewOvertimeEntry,
   reviewOvertimeWithAudit,
   sanitizeCsvCell,
+  type WorkEventOption,
 } from '../lib/services/overtimeService';
 
 describe('computeOvertimeSummary', () => {
@@ -228,5 +230,115 @@ describe('reviewOvertimeWithAudit', () => {
         }),
       }),
     );
+  });
+});
+
+describe('partitionWorkEventsForDate', () => {
+  it('separa turnos del día (ascendente) y otros recientes (descendente) con formato completo y selección', () => {
+    const workEvents: WorkEventOption[] = [
+      {
+        id: 'ev-other-old',
+        title: 'Turno antiguo',
+        start_time: '2026-12-18T09:00:00+01:00',
+        end_time: '2026-12-18T17:00:00+01:00',
+        organization_id: null,
+      },
+      {
+        id: 'ev-day-afternoon',
+        title: 'Turno tarde',
+        start_time: '2026-12-20T16:00:00+01:00',
+        end_time: '2026-12-20T22:00:00+01:00',
+        organization_id: 'org-1',
+      },
+      {
+        id: 'ev-day-morning',
+        title: 'Turno mañana',
+        start_time: '2026-12-20T08:00:00+01:00',
+        end_time: '2026-12-20T14:00:00+01:00',
+        organization_id: 'org-1',
+      },
+      {
+        id: 'ev-other-new',
+        title: 'Turno reciente',
+        start_time: '2026-12-21T10:00:00+01:00',
+        end_time: '2026-12-21T18:00:00+01:00',
+        organization_id: null,
+      },
+    ];
+
+    const result = partitionWorkEventsForDate({
+      workEvents,
+      entryDate: '2026-12-20',
+      timeZone: 'Europe/Madrid',
+      selectedEventId: 'ev-day-afternoon',
+    });
+
+    expect(result.sameDayEvents.map((e) => e.id)).toEqual(['ev-day-morning', 'ev-day-afternoon']);
+    expect(result.otherRecentEvents.map((e) => e.id)).toEqual(['ev-other-new', 'ev-other-old']);
+    expect(result.sameDayEvents[0]).toMatchObject({
+      localDate: '2026-12-20',
+      startTimeLabel: '08:00',
+      endTimeLabel: '14:00',
+      timeRangeLabel: '08:00 - 14:00',
+      optionLabel: '20 dic 2026 · Turno mañana (08:00 - 14:00)',
+    });
+    expect(result.selectedEvent?.id).toBe('ev-day-afternoon');
+    expect(result.selectedEvent?.optionLabel).toBe('20 dic 2026 · Turno tarde (16:00 - 22:00)');
+  });
+
+  it('soporta turnos nocturnos, transiciones DST y descarta fechas inválidas sin romper', () => {
+    const workEvents: WorkEventOption[] = [
+      {
+        id: 'ev-night',
+        title: 'Turno noche',
+        start_time: '2026-03-28T22:00:00+01:00',
+        end_time: '2026-03-29T06:00:00+02:00',
+        organization_id: 'org-1',
+      },
+      {
+        id: 'ev-dst-spring',
+        title: 'Apertura DST',
+        start_time: '2026-03-29T01:00:00Z',
+        end_time: '2026-03-29T07:00:00Z',
+        organization_id: null,
+      },
+      {
+        id: 'ev-bad-start',
+        title: 'Fecha corrupta',
+        start_time: 'not-a-date',
+        end_time: '2026-03-29T10:00:00Z',
+      },
+      {
+        id: 'ev-bad-end',
+        title: 'Fin corrupto',
+        start_time: '2026-03-29T08:00:00Z',
+        end_time: 'invalid',
+      },
+    ];
+
+    const result = partitionWorkEventsForDate({
+      workEvents,
+      entryDate: '2026-03-28',
+      timeZone: 'Europe/Madrid',
+      selectedEventId: 'ev-bad-start',
+    });
+
+    expect(result.sameDayEvents).toHaveLength(1);
+    expect(result.sameDayEvents[0]).toMatchObject({
+      id: 'ev-night',
+      localDate: '2026-03-28',
+      startTimeLabel: '22:00',
+      endTimeLabel: '06:00',
+      timeRangeLabel: '22:00 - 06:00',
+    });
+    expect(result.otherRecentEvents).toHaveLength(1);
+    expect(result.otherRecentEvents[0]).toMatchObject({
+      id: 'ev-dst-spring',
+      localDate: '2026-03-29',
+      // 01:00Z -> 03:00 CEST (salto de 02:00 a 03:00), 07:00Z -> 09:00 CEST
+      startTimeLabel: '03:00',
+      endTimeLabel: '09:00',
+    });
+    expect(result.selectedEvent).toBeNull();
   });
 });
