@@ -23,3 +23,12 @@ export const overtimeEntrySchema = z.object({
 });
 
 export type OvertimeEntryInput = z.infer<typeof overtimeEntrySchema>;
+
+/**
+ * Esquema Zod para validar el ámbito organizativo opcional de un apunte de horas extras.
+ */
+export const overtimeOrgIdSchema = z
+  .string()
+  .uuid('La organización seleccionada no es válida.')
+  .nullable();
+
