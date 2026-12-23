@@ -14,7 +14,12 @@ export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voide
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
 export type OrganizationMode = 'company' | 'coworker_group';
 export type MembershipStatus = 'active' | 'inactive';
-export type NotificationType = 'medication' | 'overtime_check' | 'shift_upcoming' | 'personal_event';
+export type NotificationType =
+  | 'medication'
+  | 'overtime_check'
+  | 'shift_upcoming'
+  | 'shift_upcoming_1h'
+  | 'personal_event';
 
 export interface Database {
   public: {
@@ -387,6 +392,8 @@ export interface Database {
           timezone: string;
           overtime_reminder_enabled: boolean;
           overtime_reminder_delay_minutes: number;
+          shift_reminder_1h_enabled?: boolean;
+          shift_reminder_30m_enabled?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
           ical_token?: string | null;
@@ -397,6 +404,8 @@ export interface Database {
           timezone?: string;
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
+          shift_reminder_1h_enabled?: boolean;
+          shift_reminder_30m_enabled?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
           ical_token?: string | null;
@@ -407,6 +416,8 @@ export interface Database {
           timezone?: string;
           overtime_reminder_enabled?: boolean;
           overtime_reminder_delay_minutes?: number;
+          shift_reminder_1h_enabled?: boolean;
+          shift_reminder_30m_enabled?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
           ical_token?: string | null;

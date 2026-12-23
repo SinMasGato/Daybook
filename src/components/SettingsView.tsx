@@ -14,6 +14,8 @@ interface SettingsViewProps {
   initialTimezone: string;
   initialOvertimeEnabled: boolean;
   initialOvertimeDelay: number;
+  initialShift1hEnabled?: boolean;
+  initialShift30mEnabled?: boolean;
   initialShowMedications?: boolean;
   initialRosterName?: string;
   initialIcalToken?: string | null;
@@ -32,6 +34,8 @@ export function SettingsView({
   initialTimezone,
   initialOvertimeEnabled,
   initialOvertimeDelay,
+  initialShift1hEnabled = true,
+  initialShift30mEnabled = true,
   initialShowMedications = true,
   initialRosterName = '',
   initialIcalToken = null,
@@ -44,6 +48,8 @@ export function SettingsView({
   const [showMedications, setShowMedications] = useState(initialShowMedications);
   const [overtimeEnabled, setOvertimeEnabled] = useState(initialOvertimeEnabled);
   const [overtimeDelay, setOvertimeDelay] = useState(initialOvertimeDelay);
+  const [shift1hEnabled, setShift1hEnabled] = useState(initialShift1hEnabled);
+  const [shift30mEnabled, setShift30mEnabled] = useState(initialShift30mEnabled);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,14 +127,33 @@ export function SettingsView({
       }
 
       const trimmedRosterName = rosterName.trim();
-      const { error: upsertError } = await supabase.from('user_settings').upsert({
+      const basePayload = {
         user_id: user.id,
         timezone: timezone.trim() || 'Europe/Madrid',
         overtime_reminder_enabled: overtimeEnabled,
         overtime_reminder_delay_minutes: Math.max(0, Math.min(240, Number(overtimeDelay) || 0)),
         show_medications: showMedications,
         roster_name: trimmedRosterName ? trimmedRosterName.slice(0, 80) : null,
+      };
+
+      const { error: upsertError } = await supabase.from('user_settings').upsert({
+        ...basePayload,
+        shift_reminder_1h_enabled: shift1hEnabled,
+        shift_reminder_30m_enabled: shift30mEnabled,
       });
+
+      if (upsertError?.code === '42703' || upsertError?.code === 'PGRST204') {
+        const { error: fallbackError } = await supabase.from('user_settings').upsert(basePayload);
+        if (fallbackError) {
+          setError('No se pudieron guardar los ajustes.');
+          return;
+        }
+        setSaveMessage(
+          'Ajustes básicos guardados. Para personalizar los avisos previos de 1h y 30m, ejecuta la migración 015 en Supabase.',
+        );
+        router.refresh();
+        return;
+      }
 
       if (upsertError) {
         setError('No se pudieron guardar los ajustes.');
@@ -518,6 +543,40 @@ export function SettingsView({
               type="checkbox"
               checked={showMedications}
               onChange={(e) => setShowMedications(e.target.checked)}
+              className="h-5 w-5 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
+            />
+          </label>
+
+          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
+            <div>
+              <span className="block text-sm font-medium text-[#1C1917]">
+                Aviso 1 hora antes del turno
+              </span>
+              <span className="block text-xs text-[#6B7280]">
+                Recibe un aviso previo una hora antes de empezar.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={shift1hEnabled}
+              onChange={(e) => setShift1hEnabled(e.target.checked)}
+              className="h-5 w-5 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
+            />
+          </label>
+
+          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
+            <div>
+              <span className="block text-sm font-medium text-[#1C1917]">
+                Aviso 30 minutos antes (salir a trabajar)
+              </span>
+              <span className="block text-xs text-[#6B7280]">
+                Recibe el aviso de salida media hora antes del turno.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={shift30mEnabled}
+              onChange={(e) => setShift30mEnabled(e.target.checked)}
               className="h-5 w-5 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
             />
           </label>

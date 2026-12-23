@@ -201,4 +201,16 @@ describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () =
     expect(migration014).toMatch(/time_clock_select_personal_or_org[\s\S]*?is_coworker_group\(organization_id\)[\s\S]*?auth\.uid\(\)\)\s*=\s*user_id/i);
     expect(migration014).toMatch(/void_overtime_entry[\s\S]*?is_coworker_group\(v_entry\.organization_id\)[\s\S]*?v_entry\.user_id\s*<>\s*v_uid/i);
   });
+
+  it('amplía notification_logs y user_settings de forma idempotente en 015 para avisos en dos fases', () => {
+    const migration015 = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/015_shift_two_stage_reminders.sql'),
+      'utf8',
+    );
+
+    expect(migration015).toContain('DROP CONSTRAINT IF EXISTS notification_logs_notification_type_check;');
+    expect(migration015).toContain("'shift_upcoming_1h'");
+    expect(migration015).toContain('ADD COLUMN IF NOT EXISTS shift_reminder_1h_enabled boolean NOT NULL DEFAULT true');
+    expect(migration015).toContain('ADD COLUMN IF NOT EXISTS shift_reminder_30m_enabled boolean NOT NULL DEFAULT true');
+  });
 });

@@ -37,6 +37,8 @@ export default async function SettingsPage() {
       initialTimezone={settings?.timezone ?? 'Europe/Madrid'}
       initialOvertimeEnabled={settings?.overtime_reminder_enabled ?? true}
       initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}
+      initialShift1hEnabled={settings?.shift_reminder_1h_enabled ?? true}
+      initialShift30mEnabled={settings?.shift_reminder_30m_enabled ?? true}
       initialShowMedications={settings?.show_medications ?? true}
       initialRosterName={settings?.roster_name ?? ''}
       initialIcalToken={settings?.ical_token ?? null}
