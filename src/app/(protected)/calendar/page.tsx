@@ -100,12 +100,12 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
 
   const allCalendars = calendarsResult.data ?? [];
   const activeAllCalendars = allCalendars.filter((c) => !c.deleted_at);
-  const trashedCalendars = allCalendars.filter((c) => Boolean(c.deleted_at));
-  const trashedIds = new Set(trashedCalendars.map((c) => c.id));
+  const trashedIds = new Set(
+    allCalendars.filter((c) => Boolean(c.deleted_at)).map((c) => c.id),
+  );
   const rawEvents = (eventsResult.data ?? []).filter((ev) => !trashedIds.has(ev.calendar_id));
 
   let calendars = activeAllCalendars;
-  let visibleTrashedCalendars = trashedCalendars;
   let events = rawEvents;
   let visibleDepartments = departments;
   let visibleEmployees = employees;
@@ -122,9 +122,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     calendars = activeAllCalendars.filter(
       (c) => (!c.organization_id && c.user_id === user.id) || myLegacyCalIds.has(c.id),
     );
-    visibleTrashedCalendars = trashedCalendars.filter(
-      (c) => !c.organization_id && c.user_id === user.id,
-    );
     events = rawEvents.filter((ev) => {
       if (!ev.organization_id) return ev.user_id === user.id;
       if (ev.employee_id && myEmployeeIds.has(ev.employee_id)) return true;
@@ -139,7 +136,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       userId={user.id}
       timeZone={timeZone}
       calendars={calendars}
-      trashedCalendars={visibleTrashedCalendars}
       events={events}
       organizations={organizations}
       activeOrgId={activeOrgId}
