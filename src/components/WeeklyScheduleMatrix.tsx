@@ -6,6 +6,7 @@ import {
   buildWeeklyScheduleMatrix,
   getShiftPeriodInfo,
   type DayShiftBlock,
+  type RosterCalendarCandidate,
   type ScheduleEventItem,
   type WeeklyMatrixRow,
 } from '@/lib/services/scheduleService';
@@ -20,6 +21,7 @@ interface WeeklyScheduleMatrixProps {
   employees: EmployeeRow[];
   departments: DepartmentRow[];
   events: ScheduleEventItem[];
+  calendars?: RosterCalendarCandidate[];
   weekStartDate: string;
   timeZone: string;
   canManage: boolean;
@@ -36,6 +38,7 @@ export function WeeklyScheduleMatrix({
   employees,
   departments,
   events,
+  calendars,
   weekStartDate,
   timeZone,
   canManage,
@@ -52,10 +55,11 @@ export function WeeklyScheduleMatrix({
         employees,
         departments,
         events,
+        calendars,
         weekStartDate,
         timeZone,
       }),
-    [employees, departments, events, weekStartDate, timeZone],
+    [employees, departments, events, calendars, weekStartDate, timeZone],
   );
 
   const groupedSections = useMemo(() => {
@@ -118,22 +122,27 @@ export function WeeklyScheduleMatrix({
   return (
     <div className="space-y-4">
       <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
-        <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[720px] border-separate border-spacing-0 text-left text-xs">
           <thead>
-            <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-slate-600">
-              <th className="sticky left-0 z-10 w-40 bg-[#F8FAFC] px-3 py-2.5 font-semibold text-[#0F172A]">
+            <tr className="bg-[#F8FAFC] text-slate-600">
+              <th className="sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-[#E2E8F0] bg-[#F8FAFC] bg-clip-padding px-3 py-2.5 font-semibold text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px]">
                 Empleado
               </th>
               {weekDates.map((dateStr, idx) => {
                 const dayNum = Number(dateStr.slice(8, 10));
                 return (
-                  <th key={dateStr} className="px-1.5 py-2.5 text-center font-semibold">
+                  <th
+                    key={dateStr}
+                    className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-2.5 text-center font-semibold"
+                  >
                     <span className="block text-[11px] text-slate-500">{WEEKDAY_LETTERS[idx]}</span>
                     <span className="block tabular-nums text-xs text-[#0F172A]">{dayNum}</span>
                   </th>
                 );
               })}
-              <th className="w-24 px-3 py-2.5 text-right font-semibold text-[#0F172A]">Total</th>
+              <th className="w-24 border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-right font-semibold text-[#0F172A]">
+                Total
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -196,9 +205,9 @@ function SectionRows({
 }) {
   return (
     <>
-      <tr className="border-y border-[#E2E8F0] bg-[#F8FAFC]/80">
-        <td colSpan={9} className="px-3 py-1.5">
-          <span className="inline-flex items-center gap-2 text-[11px] font-bold tracking-wider text-slate-600 uppercase">
+      <tr className="bg-[#F8FAFC]">
+        <td colSpan={9} className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5">
+          <span className="sticky left-3 inline-flex items-center gap-2 text-[11px] font-bold tracking-wider text-slate-600 uppercase">
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
             {label} ({rows.length})
           </span>
@@ -207,8 +216,8 @@ function SectionRows({
       {rows.map((row) => {
         const hasCriticalRest = row.restAlerts.some((a) => a.severity === 'critical');
         return (
-          <tr key={row.employee.id} className="border-b border-[#E2E8F0]/70 last:border-b-0">
-            <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-[#0F172A]">
+          <tr key={row.employee.id} className="bg-white">
+            <td className="sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-[#E2E8F0] bg-white bg-clip-padding px-3 py-2 font-medium text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px]">
               <div className="flex items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -231,7 +240,10 @@ function SectionRows({
                       : 'border-blue-200 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100';
 
               return (
-                <td key={dateStr} className="px-1 py-1.5 text-center align-middle">
+                <td
+                  key={dateStr}
+                  className="border-b border-[#E2E8F0]/70 bg-white px-1 py-1.5 text-center align-middle"
+                >
                   <button
                     type="button"
                     disabled={!canManage}
@@ -260,7 +272,7 @@ function SectionRows({
                 </td>
               );
             })}
-            <td className="px-3 py-2 text-right align-middle">
+            <td className="border-b border-[#E2E8F0]/70 bg-white px-3 py-2 text-right align-middle">
               <div className="inline-flex flex-col items-end gap-0.5">
                 <span className="font-bold tabular-nums text-[#0F172A]">
                   {formatDurationMinutesCompact(row.totalMinutes)}
