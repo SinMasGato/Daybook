@@ -34,6 +34,7 @@ import {
 import type { TimeClockEntryRow } from '@/lib/services/timeClockService';
 import {
   createDepartment,
+  createEmployee,
   deleteDepartment,
   ensureDefaultDepartments,
   updateDepartment,
@@ -44,6 +45,7 @@ import {
   type OrganizationWithRole,
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
+import { employeeInputSchema } from '@/lib/validation/calendar';
 import {
   canManagerAccessDepartment,
   computeMemberOvertimeBalances,
@@ -145,6 +147,10 @@ export function TeamManagerView({
   const isEmployee = actorRole === 'employee';
   const isOwner = actorRole === 'owner';
   const isCoworkerGroup = selectedOrg?.mode === 'coworker_group';
+  const canManageRosterEmployees =
+    isCoworkerGroup ||
+    permissions.canManageAllDepartments ||
+    permissions.canManageOwnDepartmentOnly;
 
   const [activeTab, setActiveTab] = useState<TeamTab>('roster');
   const [centerSheetOpen, setCenterSheetOpen] = useState(() => Boolean(initialJoinCode?.trim()));
@@ -184,6 +190,17 @@ export function TeamManagerView({
     selectedOrg?.require_manager_2fa ?? true,
   );
   const [savingPolicies, setSavingPolicies] = useState(false);
+
+  // Fichas del cuadrante (sin cuenta: user_id === null)
+  const [newRosterEmpName, setNewRosterEmpName] = useState('');
+  const [newRosterEmpColor, setNewRosterEmpColor] = useState('#1E3A8A');
+  const [newRosterEmpDeptId, setNewRosterEmpDeptId] = useState('');
+  const [showInactiveRosterEmployees, setShowInactiveRosterEmployees] = useState(false);
+  const [editingRosterEmpId, setEditingRosterEmpId] = useState<string | null>(null);
+  const [editingRosterEmpName, setEditingRosterEmpName] = useState('');
+  const [editingRosterEmpColor, setEditingRosterEmpColor] = useState('#1E3A8A');
+  const [editingRosterEmpDeptId, setEditingRosterEmpDeptId] = useState('');
+  const [busyRosterEmp, setBusyRosterEmp] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -251,7 +268,11 @@ export function TeamManagerView({
   );
 
   const unlinkedEmployees = useMemo(
-    () => employees.filter((e) => e.is_active && !e.user_id),
+    () => employees.filter((e) => e.is_active && e.user_id === null),
+    [employees],
+  );
+  const inactiveUnlinkedEmployees = useMemo(
+    () => employees.filter((e) => !e.is_active && e.user_id === null),
     [employees],
   );
 
@@ -548,6 +569,336 @@ export function TeamManagerView({
     }
   }
 
+  async function handleCreateRosterEmployee(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selectedOrg || !canManageRosterEmployees) return;
+    setError(null);
+    setNotice(null);
+
+    const parsed = employeeInputSchema.safeParse({
+      full_name: newRosterEmpName,
+      color: newRosterEmpColor,
+      department_id: newRosterEmpDeptId || null,
+      user_id: null,
+      is_active: true,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Revisa los datos de la ficha.');
+      return;
+    }
+
+    setBusyRosterEmp(true);
+    try {
+      const supabase = createClient();
+      const res = await createEmployee(supabase, {
+        organizationId: selectedOrg.id,
+        fullName: parsed.data.full_name,
+        color: parsed.data.color,
+        departmentId: parsed.data.department_id ?? null,
+        userId: null,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setNewRosterEmpName('');
+      setNewRosterEmpDeptId('');
+      setNotice(`Ficha «${res.data.full_name}» creada en el cuadrante.`);
+      router.refresh();
+    } finally {
+      setBusyRosterEmp(false);
+    }
+  }
+
+  async function handleSaveRosterEmployee(e: FormEvent<HTMLFormElement>, emp: EmployeeRow) {
+    e.preventDefault();
+    if (!canManageRosterEmployees || emp.user_id !== null) return;
+    setError(null);
+    setNotice(null);
+
+    const parsed = employeeInputSchema.safeParse({
+      full_name: editingRosterEmpName,
+      color: editingRosterEmpColor,
+      department_id: editingRosterEmpDeptId || null,
+      user_id: null,
+      is_active: emp.is_active,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Revisa los datos de la ficha.');
+      return;
+    }
+
+    setBusyRosterEmp(true);
+    try {
+      const supabase = createClient();
+      const res = await updateEmployee(supabase, emp.id, {
+        fullName: parsed.data.full_name,
+        color: parsed.data.color,
+        departmentId: parsed.data.department_id ?? null,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setEditingRosterEmpId(null);
+      setNotice(`Ficha «${res.data.full_name}» actualizada.`);
+      router.refresh();
+    } finally {
+      setBusyRosterEmp(false);
+    }
+  }
+
+  async function handleToggleRosterEmployeeActive(emp: EmployeeRow, nextActive: boolean) {
+    if (!canManageRosterEmployees || emp.user_id !== null) return;
+    setError(null);
+    setNotice(null);
+    setBusyRosterEmp(true);
+    try {
+      const supabase = createClient();
+      const res = await updateEmployee(supabase, emp.id, { isActive: nextActive });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setNotice(
+        nextActive
+          ? `Ficha «${emp.full_name}» reactivada en el cuadrante.`
+          : `Ficha «${emp.full_name}» dada de baja en el cuadrante.`,
+      );
+      router.refresh();
+    } finally {
+      setBusyRosterEmp(false);
+    }
+  }
+
+  const rosterEmployeesSection =
+    selectedOrg && canManageRosterEmployees ? (
+      <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[#0F172A]">
+              Fichas del cuadrante (sin cuenta)
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Personas que aparecen en el cuadrante sin necesidad de tener cuenta en Daybook.
+            </p>
+          </div>
+          <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155] ring-1 ring-[#E2E8F0]">
+            {unlinkedEmployees.length} activas
+          </span>
+        </div>
+
+        <form
+          onSubmit={handleCreateRosterEmployee}
+          className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]"
+        >
+          <input
+            type="text"
+            value={newRosterEmpName}
+            onChange={(e) => setNewRosterEmpName(e.target.value)}
+            placeholder="Nombre en el cuadrante (ej. Toñin, Naye...)"
+            maxLength={120}
+            className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+          />
+          {departments.length > 0 ? (
+            <select
+              aria-label="Departamento de la nueva ficha"
+              value={newRosterEmpDeptId}
+              onChange={(e) => setNewRosterEmpDeptId(e.target.value)}
+              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+            >
+              <option value="">Cocina</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              aria-label="Color de la ficha"
+              value={newRosterEmpColor}
+              onChange={(e) => setNewRosterEmpColor(e.target.value)}
+              className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+            />
+            <button
+              type="submit"
+              disabled={busyRosterEmp || !newRosterEmpName.trim()}
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-50 sm:flex-none"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Crear ficha
+            </button>
+          </div>
+        </form>
+
+        {unlinkedEmployees.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-4 text-center text-xs text-[#64748B]">
+            No hay fichas activas sin cuenta en este grupo.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
+            {unlinkedEmployees.map((emp) => {
+              const dept = emp.department_id ? departmentNameById.get(emp.department_id) : null;
+              const isEditing = editingRosterEmpId === emp.id;
+
+              return (
+                <li key={emp.id} className="p-3">
+                  {isEditing ? (
+                    <form
+                      onSubmit={(e) => handleSaveRosterEmployee(e, emp)}
+                      className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                    >
+                      <input
+                        type="color"
+                        aria-label={`Color de ${emp.full_name}`}
+                        value={editingRosterEmpColor}
+                        onChange={(e) => setEditingRosterEmpColor(e.target.value)}
+                        className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+                      />
+                      <input
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={editingRosterEmpName}
+                        onChange={(e) => setEditingRosterEmpName(e.target.value)}
+                        className="min-h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+                      />
+                      {departments.length > 0 ? (
+                        <select
+                          aria-label={`Departamento de ${emp.full_name}`}
+                          value={editingRosterEmpDeptId}
+                          onChange={(e) => setEditingRosterEmpDeptId(e.target.value)}
+                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:w-40 sm:text-sm"
+                        >
+                          <option value="">Cocina</option>
+                          {departments.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="submit"
+                          disabled={busyRosterEmp || !editingRosterEmpName.trim()}
+                          className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
+                        >
+                          Guardar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingRosterEmpId(null)}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] text-slate-500 hover:bg-[#F8FAFC]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="h-3 w-3 shrink-0 rounded-full"
+                          style={{ backgroundColor: emp.color }}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#0F172A]">
+                            {emp.full_name}
+                          </p>
+                          <p className="truncate text-xs text-[#64748B]">
+                            {dept ? dept.name : 'Cocina'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busyRosterEmp}
+                          onClick={() => {
+                            setEditingRosterEmpId(emp.id);
+                            setEditingRosterEmpName(emp.full_name);
+                            setEditingRosterEmpColor(emp.color);
+                            setEditingRosterEmpDeptId(emp.department_id ?? '');
+                          }}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyRosterEmp}
+                          onClick={() => handleToggleRosterEmployeeActive(emp, false)}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                        >
+                          Dar de baja
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {inactiveUnlinkedEmployees.length > 0 ? (
+          <div className="space-y-2 pt-1">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 select-none">
+              <input
+                type="checkbox"
+                checked={showInactiveRosterEmployees}
+                onChange={(e) => setShowInactiveRosterEmployees(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+              />
+              Mostrar fichas dadas de baja ({inactiveUnlinkedEmployees.length})
+            </label>
+
+            {showInactiveRosterEmployees ? (
+              <ul className="divide-y divide-slate-100 rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC]">
+                {inactiveUnlinkedEmployees.map((emp) => {
+                  const dept = emp.department_id ? departmentNameById.get(emp.department_id) : null;
+                  return (
+                    <li
+                      key={emp.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5 p-3 opacity-80"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="h-3 w-3 shrink-0 rounded-full"
+                          style={{ backgroundColor: emp.color }}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-700">
+                            {emp.full_name}
+                          </p>
+                          <p className="truncate text-xs text-[#64748B]">
+                            {dept ? dept.name : 'Cocina'} · Baja
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyRosterEmp}
+                        onClick={() => handleToggleRosterEmployeeActive(emp, true)}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                      >
+                        Reactivar
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+
   return (
     <section className="space-y-4">
       {/* Cabecera de contexto compacta */}
@@ -749,6 +1100,8 @@ export function TeamManagerView({
               </ul>
             )}
           </div>
+
+          {rosterEmployeesSection}
         </div>
       ) : null}
 
@@ -1105,6 +1458,8 @@ export function TeamManagerView({
                   })}
                 </ul>
               )}
+
+              {rosterEmployeesSection}
             </div>
           ) : null}
 

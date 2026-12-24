@@ -763,4 +763,210 @@ describe('resolveEventEmployee, resolveEventEmployeeId y regresión cuadrante', 
     expect(rows[2].days['2026-05-04']?.matrixCode).toBe('N');
     expect(rows[3].days['2026-05-04']?.matrixCode).toBe('10-18');
   });
+
+  it('resuelve eventos propios de trabajo únicamente cuando calendar_id está en ownWorkCalendarIds y falla cerrado ante ambigüedad', () => {
+    const ownWorkIds = new Set(['cal-own-work-tonin', 'cal-own-work-shared']);
+    const cals: RosterCalendarCandidate[] = [
+      { id: 'cal-own-work-tonin', name: 'Toñin', organization_id: null },
+      { id: 'cal-own-work-shared', name: 'Turnos', organization_id: null },
+      { id: 'cal-own-personal', name: 'Naye', organization_id: null },
+    ];
+
+    // Sin ownWorkCalendarIds -> null (invariante por defecto)
+    expect(
+      resolveEventEmployee({
+        event: {
+          calendar_id: 'cal-own-work-tonin',
+          employee_id: null,
+          title: 'Turno Toñin',
+          organization_id: null,
+        },
+        employees,
+        calendars: cals,
+      }),
+    ).toBeNull();
+
+    // Con ownWorkCalendarIds y coincidencia por nombre de calendario -> resuelve empleado activo
+    expect(
+      resolveEventEmployee({
+        event: {
+          calendar_id: 'cal-own-work-tonin',
+          employee_id: null,
+          title: 'Turno mañana',
+          organization_id: null,
+        },
+        employees,
+        calendars: cals,
+        ownWorkCalendarIds: ownWorkIds,
+      })?.id,
+    ).toBe('emp-tonin');
+
+    // Con ownWorkCalendarIds y coincidencia única por palabra exacta en título -> resuelve empleado
+    expect(
+      resolveEventEmployee({
+        event: {
+          calendar_id: 'cal-own-work-shared',
+          employee_id: null,
+          title: 'Turno Naye',
+          organization_id: null,
+        },
+        employees,
+        calendars: cals,
+        ownWorkCalendarIds: ownWorkIds,
+      })?.id,
+    ).toBe('emp-naye');
+
+    // Calendario personal NO incluido en ownWorkCalendarIds -> null
+    expect(
+      resolveEventEmployee({
+        event: {
+          calendar_id: 'cal-own-personal',
+          employee_id: null,
+          title: 'Turno Naye',
+          organization_id: null,
+        },
+        employees,
+        calendars: cals,
+        ownWorkCalendarIds: ownWorkIds,
+      }),
+    ).toBeNull();
+
+    // Coincidencia ambigua en título ("Soto / Naye") -> null
+    expect(
+      resolveEventEmployee({
+        event: {
+          calendar_id: 'cal-own-work-shared',
+          employee_id: null,
+          title: 'Turno Soto / Naye',
+          organization_id: null,
+        },
+        employees,
+        calendars: cals,
+        ownWorkCalendarIds: ownWorkIds,
+      }),
+    ).toBeNull();
+
+    // Empleado inactivo no se resuelve en eventos propios de trabajo
+    const withInactive: RosterEmployeeCandidate[] = [
+      { id: 'emp-inactivo', full_name: 'Lina', organization_id: 'org-1', is_active: false },
+    ];
+    expect(
+      resolveEventEmployee({
+        event: {
+          calendar_id: 'cal-own-work-shared',
+          employee_id: null,
+          title: 'Turno Lina',
+          organization_id: null,
+        },
+        employees: withInactive,
+        calendars: cals,
+        ownWorkCalendarIds: ownWorkIds,
+      }),
+    ).toBeNull();
+  });
+
+  it('excluye empleados inactivos y filtra restAlerts a la semana actual conservando el cruce domingo->lunes', () => {
+    const activeEmp: EmployeeRow = {
+      id: 'emp-active',
+      organization_id: 'org-1',
+      department_id: null,
+      user_id: null,
+      legacy_calendar_id: null,
+      full_name: 'Naye',
+      color: '#059669',
+      is_active: true,
+      external_provider: null,
+      external_id: null,
+      external_synced_at: null,
+      created_at: '2026-05-01T00:00:00Z',
+    };
+
+    const inactiveEmp: EmployeeRow = {
+      ...activeEmp,
+      id: 'emp-inactive',
+      full_name: 'Lina',
+      is_active: false,
+    };
+
+    // Semana objetivo: Lunes 2026-05-04 .. Domingo 2026-05-10
+    const events: ScheduleEventItem[] = [
+      // Cruce semana anterior (sábado -> domingo 2026-05-03): debe filtrarse fuera
+      {
+        id: 'prev-1',
+        calendar_id: 'cal-1',
+        organization_id: 'org-1',
+        employee_id: 'emp-active',
+        title: 'Sábado cierre',
+        start_time: '2026-05-02T16:00:00+02:00',
+        end_time: '2026-05-03T00:00:00+02:00',
+      },
+      // Domingo 2026-05-03 cierre -> Lunes 2026-05-04 apertura (descanso 9h): DEBE conservarse
+      {
+        id: 'sun-close',
+        calendar_id: 'cal-1',
+        organization_id: 'org-1',
+        employee_id: 'emp-active',
+        title: 'Domingo cierre',
+        start_time: '2026-05-03T16:00:00+02:00',
+        end_time: '2026-05-04T00:00:00+02:00',
+      },
+      {
+        id: 'mon-open',
+        calendar_id: 'cal-1',
+        organization_id: 'org-1',
+        employee_id: 'emp-active',
+        title: 'Lunes apertura',
+        start_time: '2026-05-04T09:00:00+02:00',
+        end_time: '2026-05-04T15:00:00+02:00',
+      },
+      // Domingo 2026-05-10 cierre -> Lunes 2026-05-11 apertura (nextDate fuera de semana): debe filtrarse fuera
+      {
+        id: 'sun2-close',
+        calendar_id: 'cal-1',
+        organization_id: 'org-1',
+        employee_id: 'emp-active',
+        title: 'Domingo 2 cierre',
+        start_time: '2026-05-10T16:00:00+02:00',
+        end_time: '2026-05-11T00:00:00+02:00',
+      },
+      {
+        id: 'mon2-open',
+        calendar_id: 'cal-1',
+        organization_id: 'org-1',
+        employee_id: 'emp-active',
+        title: 'Lunes 2 apertura',
+        start_time: '2026-05-11T09:00:00+02:00',
+        end_time: '2026-05-11T15:00:00+02:00',
+      },
+      // Evento de empleada inactiva
+      {
+        id: 'inactive-ev',
+        calendar_id: 'cal-1',
+        organization_id: 'org-1',
+        employee_id: 'emp-inactive',
+        title: 'Turno Lina',
+        start_time: '2026-05-05T09:00:00+02:00',
+        end_time: '2026-05-05T15:00:00+02:00',
+      },
+    ];
+
+    const rows = buildWeeklyScheduleMatrix({
+      employees: [activeEmp, inactiveEmp],
+      departments: [],
+      events,
+      weekStartDate: '2026-05-04',
+      timeZone: 'Europe/Madrid',
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].employee.id).toBe('emp-active');
+    expect(rows[0].restAlerts).toHaveLength(1);
+    expect(rows[0].restAlerts[0]).toMatchObject({
+      employeeId: 'emp-active',
+      previousDate: '2026-05-03',
+      nextDate: '2026-05-04',
+      restMinutes: 540,
+      severity: 'critical',
+    });
+  });
 });

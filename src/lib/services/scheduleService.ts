@@ -27,6 +27,7 @@ export interface RosterEmployeeCandidate {
   organization_id?: string | null;
   department_id?: string | null;
   legacy_calendar_id?: string | null;
+  is_active?: boolean;
 }
 
 export interface RosterCalendarCandidate {
@@ -47,17 +48,55 @@ export function resolveEventEmployee<T extends RosterEmployeeCandidate>(params: 
   event: Pick<ScheduleEventItem, 'calendar_id' | 'employee_id' | 'title' | 'organization_id'>;
   employees: T[];
   calendars?: RosterCalendarCandidate[];
+  ownWorkCalendarIds?: ReadonlySet<string>;
 }): T | null {
-  const { event, employees, calendars = [] } = params;
+  const { event, employees, calendars = [], ownWorkCalendarIds } = params;
 
   if (event.organization_id === null) {
+    if (!ownWorkCalendarIds || !event.calendar_id || !ownWorkCalendarIds.has(event.calendar_id)) {
+      return null;
+    }
+
+    const activeEmployees = employees.filter((emp) => emp.is_active !== false);
+
+    // (1) Coincidencia exacta única por nombre del calendario propio de trabajo (fail-closed si >1)
+    const cal = calendars.find((c) => c.id === event.calendar_id);
+    if (cal) {
+      const calKey = normalizeRosterKey(cal.name);
+      if (calKey) {
+        const nameMatches = activeEmployees.filter(
+          (emp) => normalizeRosterKey(emp.full_name) === calKey,
+        );
+        if (nameMatches.length === 1) {
+          return nameMatches[0];
+        }
+        if (nameMatches.length > 1) {
+          return null;
+        }
+      }
+    }
+
+    // (2) Coincidencia única por palabra exacta en el título del evento (fail-closed si >1)
+    if (event.title) {
+      const titleMatches = activeEmployees.filter((emp) =>
+        matchesRosterWord(event.title, emp.full_name),
+      );
+      if (titleMatches.length === 1) {
+        return titleMatches[0];
+      }
+    }
+
     return null;
   }
 
   const scopedEmployees =
     typeof event.organization_id === 'string'
-      ? employees.filter((emp) => !emp.organization_id || emp.organization_id === event.organization_id)
-      : employees;
+      ? employees.filter(
+          (emp) =>
+            emp.is_active !== false &&
+            (!emp.organization_id || emp.organization_id === event.organization_id),
+        )
+      : employees.filter((emp) => emp.is_active !== false);
 
   const scopedCalendars =
     typeof event.organization_id === 'string'
@@ -119,6 +158,7 @@ export function resolveEventEmployeeId<T extends RosterEmployeeCandidate>(params
   event: Pick<ScheduleEventItem, 'calendar_id' | 'employee_id' | 'title' | 'organization_id'>;
   employees: T[];
   calendars?: RosterCalendarCandidate[];
+  ownWorkCalendarIds?: ReadonlySet<string>;
 }): string | null {
   return resolveEventEmployee(params)?.id ?? null;
 }
@@ -418,6 +458,7 @@ export function buildWeeklyScheduleMatrix(params: {
   departments: DepartmentRow[];
   events: ScheduleEventItem[];
   calendars?: RosterCalendarCandidate[];
+  ownWorkCalendarIds?: ReadonlySet<string>;
   weekStartDate: string;
   timeZone?: string;
 }): WeeklyMatrixRow[] {
@@ -425,6 +466,8 @@ export function buildWeeklyScheduleMatrix(params: {
   const weekDates = Array.from({ length: 7 }, (_, i) =>
     addDaysToIsoDate(params.weekStartDate, i),
   );
+  const weekEndDate = addDaysToIsoDate(params.weekStartDate, 6);
+  const activeEmployees = params.employees.filter((emp) => emp.is_active !== false);
 
   const deptById = new Map<string, DepartmentRow>();
   for (const dept of params.departments) {
@@ -435,8 +478,9 @@ export function buildWeeklyScheduleMatrix(params: {
   for (const ev of params.events) {
     const resolvedEmpId = resolveEventEmployeeId({
       event: ev,
-      employees: params.employees,
+      employees: activeEmployees,
       calendars: params.calendars,
+      ownWorkCalendarIds: params.ownWorkCalendarIds,
     });
     if (resolvedEmpId) {
       normalizedEvents.push({ ...ev, employee_id: resolvedEmpId });
@@ -449,6 +493,9 @@ export function buildWeeklyScheduleMatrix(params: {
 
   const restByEmp = new Map<string, RestViolationAlert[]>();
   for (const alert of restAlertsAll) {
+    if (alert.nextDate < params.weekStartDate || alert.nextDate > weekEndDate) {
+      continue;
+    }
     const list = restByEmp.get(alert.employeeId) ?? [];
     list.push(alert);
     restByEmp.set(alert.employeeId, list);
@@ -464,7 +511,7 @@ export function buildWeeklyScheduleMatrix(params: {
     blockByEmpDate.set(`${block.employeeId}__${block.localDate}`, block);
   }
 
-  return params.employees.map((employee) => {
+  return activeEmployees.map((employee) => {
     const days: Record<string, DayShiftBlock | null> = {};
     let totalMinutes = 0;
 
