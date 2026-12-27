@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { exportPersonalNotesPdf } from '@/lib/export/pdfReport';
+import type { MedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
 import {
   PERSONAL_NOTE_CATEGORY_LABELS,
   type PersonalNoteRow,
@@ -30,6 +31,7 @@ interface PersonalNotesCardProps {
   initialNotes: PersonalNoteRow[];
   schemaPending: boolean;
   loadError: string | null;
+  adherenceSummary?: MedicationAdherenceSummary;
 }
 
 const CATEGORY_ORDER: PersonalNoteCategory[] = ['appointment', 'symptom', 'reminder', 'note'];
@@ -47,6 +49,7 @@ export function PersonalNotesCard({
   initialNotes,
   schemaPending,
   loadError,
+  adherenceSummary,
 }: PersonalNotesCardProps) {
   const router = useRouter();
 
@@ -224,7 +227,7 @@ export function PersonalNotesCard({
   }
 
   async function handleExportMedicalPdf() {
-    if (filteredNotes.length === 0) return;
+    if (filteredNotes.length === 0 && (adherenceSummary?.items.length ?? 0) === 0) return;
     setActionError(null);
     setExportingPdf(true);
     try {
@@ -236,6 +239,7 @@ export function PersonalNotesCard({
           content: item.content,
         })),
         fileName: `bitacora-privada-${todayDateStr}.pdf`,
+        adherenceSummary,
       });
     } catch {
       setActionError('No se pudo generar el PDF en este momento.');
@@ -267,7 +271,7 @@ export function PersonalNotesCard({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={exportingPdf || filteredNotes.length === 0}
+              disabled={exportingPdf || (filteredNotes.length === 0 && (adherenceSummary?.items.length ?? 0) === 0)}
               onClick={handleExportMedicalPdf}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] disabled:opacity-50"
             >
