@@ -45,6 +45,7 @@ import {
   listTimeClockEntries,
   type TimeClockEntryRow,
 } from '@/lib/services/timeClockService';
+import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
 import {
   formatDurationMinutesCompact,
   formatMinutesToHoursMinutes,
@@ -121,6 +122,7 @@ export default async function TodayPage() {
     recentClockRes,
     medsResult,
     medLogsResult,
+    personalNotesResult,
   ] = await Promise.all([
     supabase.from('calendars').select('*'),
     supabase
@@ -163,6 +165,12 @@ export default async function TodayPage() {
           .eq('log_date', todayStr)
           .eq('taken', true)
       : emptyMedLogsPromise,
+    listRecentPersonalNotes(supabase, user.id, 1).catch(() => ({
+      notes: [],
+      totalCount: 0,
+      schemaPending: true,
+      error: null,
+    })),
   ]);
 
   let overtimeRows: Array<{
@@ -694,6 +702,29 @@ export default async function TodayPage() {
             </div>
           ) : null}
         </div>
+
+        {!personalNotesResult.schemaPending && !personalNotesResult.error ? (
+          <Link
+            href="/meds#personal-notes"
+            className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-4 shadow-xs transition hover:border-[#1E3A8A]/40 hover:bg-[#F8FAFC]"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2">
+                <Lock className="h-4 w-4 shrink-0 text-[#2D6A4F]" />
+                <h2 className="text-sm font-bold text-[#0F172A]">Bitácora privada de salud</h2>
+              </div>
+              <p className="text-xs tabular-nums text-[#64748B]">
+                {personalNotesResult.totalCount}{' '}
+                {personalNotesResult.totalCount === 1 ? 'apunte' : 'apuntes'} · Solo tú puedes
+                verlos
+              </p>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#1E3A8A]">
+              Abrir
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </Link>
+        ) : null}
       </section>
     );
   }

@@ -187,6 +187,118 @@ export function partitionWorkEventsForDate(params: {
   };
 }
 
+export const MAX_EXIT_CROSS_MIDNIGHT_MINUTES = 600;
+export const MAX_EXIT_OVERTIME_MINUTES = 960;
+
+export interface ComputeExitOvertimeParams {
+  shiftEndIso: string;
+  shiftStartIso?: string | null;
+  actualExitTime: string;
+  timeZone: string;
+}
+
+export type ExitOvertimeResult =
+  | {
+      ok: true;
+      minutes: number;
+      crossedMidnight: boolean;
+      plannedEndTime: string;
+      actualExitTime: string;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+const EXIT_TIME_24H_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function parseTime24hToMinutes(timeStr: string): number | null {
+  const match = EXIT_TIME_24H_REGEX.exec(timeStr.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/**
+ * Calcula los minutos extra trabajados a partir de la hora real de salida (HH:MM)
+ * comparada contra el fin previsto del turno en la zona horaria indicada.
+ */
+export function computeOvertimeMinutesFromExitTime(
+  params: ComputeExitOvertimeParams,
+): ExitOvertimeResult {
+  const shiftEndMs = Date.parse(params.shiftEndIso);
+  if (!Number.isFinite(shiftEndMs)) {
+    return { ok: false, error: 'La hora de fin del turno seleccionado no es válida.' };
+  }
+
+  if (params.shiftStartIso !== undefined && params.shiftStartIso !== null && params.shiftStartIso !== '') {
+    const shiftStartMs = Date.parse(params.shiftStartIso);
+    if (!Number.isFinite(shiftStartMs) || shiftEndMs <= shiftStartMs) {
+      return { ok: false, error: 'El rango horario del turno seleccionado no es válido.' };
+    }
+  }
+
+  const trimmedExit = params.actualExitTime.trim();
+  const exitMinutes = parseTime24hToMinutes(trimmedExit);
+  if (exitMinutes === null) {
+    return {
+      ok: false,
+      error: 'Introduce una hora de salida válida en formato 24h (HH:MM).',
+    };
+  }
+
+  let plannedEndTime: string;
+  try {
+    plannedEndTime = formatTimeInZone(params.shiftEndIso, params.timeZone);
+  } catch {
+    return { ok: false, error: 'No se pudo interpretar la zona horaria del turno.' };
+  }
+
+  const plannedMinutes = parseTime24hToMinutes(plannedEndTime);
+  if (plannedMinutes === null) {
+    return { ok: false, error: 'No se pudo determinar la hora prevista de fin del turno.' };
+  }
+
+  const rawDiff = exitMinutes - plannedMinutes;
+  if (rawDiff === 0) {
+    return {
+      ok: false,
+      error: 'La hora de salida coincide con el fin del turno (0 minutos extra).',
+    };
+  }
+
+  if (rawDiff < 0) {
+    const crossedDiff = rawDiff + 24 * 60;
+    if (crossedDiff > MAX_EXIT_CROSS_MIDNIGHT_MINUTES) {
+      return {
+        ok: false,
+        error: 'La hora de salida es anterior al fin previsto del turno.',
+      };
+    }
+    return {
+      ok: true,
+      minutes: crossedDiff,
+      crossedMidnight: true,
+      plannedEndTime,
+      actualExitTime: trimmedExit,
+    };
+  }
+
+  if (rawDiff > MAX_EXIT_OVERTIME_MINUTES) {
+    return {
+      ok: false,
+      error: 'La diferencia calculada supera el máximo permitido de 16 horas (960 min).',
+    };
+  }
+
+  return {
+    ok: true,
+    minutes: rawDiff,
+    crossedMidnight: false,
+    plannedEndTime,
+    actualExitTime: trimmedExit,
+  };
+}
+
 export async function reviewOvertimeEntry(
   supabase: SupabaseClient<Database>,
   entryId: string,

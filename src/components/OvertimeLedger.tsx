@@ -33,6 +33,7 @@ import {
 import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overtime';
 import {
   buildOvertimeCsv,
+  computeOvertimeMinutesFromExitTime,
   computeOvertimeSummary,
   partitionWorkEventsForDate,
   type OvertimeSummary,
@@ -89,6 +90,10 @@ export function OvertimeLedger({
   const [eventId, setEventId] = useState('');
   const [selectedOrgId, setSelectedOrgId] = useState(openRequestOnLoad ? defaultRequestOrgId : '');
   const [notes, setNotes] = useState('');
+  const [actualExitTime, setActualExitTime] = useState('');
+  const [exitHelperError, setExitHelperError] = useState<string | null>(null);
+  const [exitHelperInfo, setExitHelperInfo] = useState<string | null>(null);
+  const [manualDurationEdited, setManualDurationEdited] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -217,7 +222,76 @@ export function OvertimeLedger({
     [workEvents, entryDate, timeZone, eventId],
   );
 
+  function resetExitHelper() {
+    setActualExitTime('');
+    setExitHelperError(null);
+    setExitHelperInfo(null);
+    setManualDurationEdited(false);
+  }
+
+  function handleChangeEntryType(nextType: OvertimeEntryType) {
+    if (nextType !== entryType) {
+      resetExitHelper();
+    }
+    setEntryType(nextType);
+  }
+
+  function applyExitTimeCalculation(nextExitTime: string, forceRecalculate: boolean) {
+    const selectedShift = partitionedWorkEvents.selectedEvent;
+    if (!selectedShift || entryType !== 'earned') return;
+
+    if (!forceRecalculate && !nextExitTime.trim()) {
+      setExitHelperError(null);
+      setExitHelperInfo(null);
+      return;
+    }
+
+    if (!forceRecalculate && manualDurationEdited) {
+      return;
+    }
+
+    const result = computeOvertimeMinutesFromExitTime({
+      shiftEndIso: selectedShift.end_time,
+      shiftStartIso: selectedShift.start_time,
+      actualExitTime: nextExitTime,
+      timeZone,
+    });
+
+    if (!result.ok) {
+      setExitHelperError(result.error);
+      setExitHelperInfo(null);
+      return;
+    }
+
+    setHoursInput(String(Math.floor(result.minutes / 60)));
+    setMinutesInput(String(result.minutes % 60));
+    setExitHelperError(null);
+    setExitHelperInfo(
+      `Calculado: ${formatMinutesToHoursMinutes(result.minutes)} (fin ${result.plannedEndTime} → salida ${result.actualExitTime}${result.crossedMidnight ? ', cruce de medianoche' : ''}).`,
+    );
+  }
+
+  function handleActualExitTimeChange(nextExitTime: string) {
+    setActualExitTime(nextExitTime);
+    if (!nextExitTime.trim()) {
+      setExitHelperError(null);
+      setExitHelperInfo(null);
+      return;
+    }
+    if (!manualDurationEdited && /^([01]\d|2[0-3]):([0-5]\d)$/.test(nextExitTime.trim())) {
+      applyExitTimeCalculation(nextExitTime, false);
+    }
+  }
+
+  function handleCalculateExitOvertime() {
+    setManualDurationEdited(false);
+    applyExitTimeCalculation(actualExitTime, true);
+  }
+
   function handleSelectWorkEvent(nextEventId: string) {
+    if (nextEventId !== eventId) {
+      resetExitHelper();
+    }
     setEventId(nextEventId);
     if (!nextEventId) return;
     const chosen = workEventMap.get(nextEventId);
@@ -236,6 +310,7 @@ export function OvertimeLedger({
     const currentEvent = workEventMap.get(eventId);
     if (!currentEvent || (currentEvent.organization_id ?? '') !== nextOrgId) {
       setEventId('');
+      resetExitHelper();
     }
   }
 
@@ -249,6 +324,7 @@ export function OvertimeLedger({
     setEventId('');
     setSelectedOrgId('');
     setNotes('');
+    resetExitHelper();
     setFormError(null);
     setFormOpen(true);
   }
@@ -263,6 +339,7 @@ export function OvertimeLedger({
     setEventId('');
     setSelectedOrgId(defaultRequestOrgId);
     setNotes('');
+    resetExitHelper();
     setFormError(null);
     setFormOpen(true);
   }
@@ -277,6 +354,7 @@ export function OvertimeLedger({
     setEventId(entry.event_id ?? '');
     setSelectedOrgId(entry.organization_id ?? '');
     setNotes(entry.notes ?? '');
+    resetExitHelper();
     setFormError(null);
     setFormOpen(true);
   }
@@ -284,6 +362,8 @@ export function OvertimeLedger({
   function applyQuickMinutes(totalMinutes: number) {
     setHoursInput(String(Math.floor(totalMinutes / 60)));
     setMinutesInput(String(totalMinutes % 60));
+    setManualDurationEdited(true);
+    setExitHelperInfo(null);
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -845,7 +925,7 @@ export function OvertimeLedger({
                   type="button"
                   onClick={() => {
                     setRequestKind('time_off');
-                    setEntryType('used');
+                    handleChangeEntryType('used');
                   }}
                   className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
                     requestKind === 'time_off'
@@ -859,7 +939,7 @@ export function OvertimeLedger({
                   type="button"
                   onClick={() => {
                     setRequestKind('shift_change');
-                    setEntryType('used');
+                    handleChangeEntryType('used');
                   }}
                   className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
                     requestKind === 'shift_change'
@@ -899,7 +979,7 @@ export function OvertimeLedger({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setEntryType('earned')}
+                onClick={() => handleChangeEntryType('earned')}
                 className={`min-h-11 rounded-2xl border text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
                   entryType === 'earned'
                     ? 'border-emerald-600 bg-emerald-600 text-white'
@@ -910,7 +990,7 @@ export function OvertimeLedger({
               </button>
               <button
                 type="button"
-                onClick={() => setEntryType('used')}
+                onClick={() => handleChangeEntryType('used')}
                 className={`min-h-11 rounded-2xl border text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
                   entryType === 'used'
                     ? 'border-amber-600 bg-amber-600 text-white'
@@ -962,7 +1042,11 @@ export function OvertimeLedger({
                   min={0}
                   max={24}
                   value={hoursInput}
-                  onChange={(e) => setHoursInput(e.target.value)}
+                  onChange={(e) => {
+                    setHoursInput(e.target.value);
+                    setManualDurationEdited(true);
+                    setExitHelperInfo(null);
+                  }}
                   className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 />
               </div>
@@ -976,7 +1060,11 @@ export function OvertimeLedger({
                   min={0}
                   max={59}
                   value={minutesInput}
-                  onChange={(e) => setMinutesInput(e.target.value)}
+                  onChange={(e) => {
+                    setMinutesInput(e.target.value);
+                    setManualDurationEdited(true);
+                    setExitHelperInfo(null);
+                  }}
                   className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
                 />
               </div>
@@ -1043,6 +1131,46 @@ export function OvertimeLedger({
                     {partitionedWorkEvents.selectedEvent.startTimeLabel} -{' '}
                     {partitionedWorkEvents.selectedEvent.endTimeLabel})
                   </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {entryType === 'earned' && partitionedWorkEvents.selectedEvent !== null ? (
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF8F5] p-3.5">
+                <p className="text-xs font-semibold text-[#0F172A]">¿A qué hora saliste?</p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  Calcula automáticamente el exceso desde el fin previsto del turno (
+                  {partitionedWorkEvents.selectedEvent.endTimeLabel}).
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-end gap-2">
+                  <div className="min-w-[140px] flex-1">
+                    <label
+                      htmlFor="ot-actual-exit"
+                      className="mb-1 block text-xs font-semibold text-stone-700"
+                    >
+                      Hora real de salida
+                    </label>
+                    <input
+                      id="ot-actual-exit"
+                      type="time"
+                      value={actualExitTime}
+                      onChange={(e) => handleActualExitTimeChange(e.target.value)}
+                      className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-white px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCalculateExitOvertime}
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#0F172A] bg-[#0F172A] px-4 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98]"
+                  >
+                    Calcular
+                  </button>
+                </div>
+                {exitHelperInfo ? (
+                  <p className="mt-2 text-xs font-medium text-emerald-700">{exitHelperInfo}</p>
+                ) : null}
+                {exitHelperError ? (
+                  <p className="mt-2 text-xs font-medium text-amber-800">{exitHelperError}</p>
                 ) : null}
               </div>
             ) : null}

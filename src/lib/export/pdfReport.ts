@@ -1,5 +1,7 @@
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
+import { PERSONAL_NOTE_CATEGORY_LABELS } from '@/lib/services/personalNotesService';
 import type { MonthlyPayrollRow, PayrollExportMeta } from '@/lib/services/payrollExportService';
+import type { PersonalNoteCategory } from '@/types/database';
 import {
   formatMinutesToHoursMinutes,
   formatShortDateEs,
@@ -31,6 +33,13 @@ export interface EventPdfRow {
   start_time: string;
   end_time: string;
   notes?: string | null;
+}
+
+export interface PersonalNotePdfRow {
+  note_date: string;
+  category: PersonalNoteCategory;
+  title: string;
+  content?: string | null;
 }
 
 const BRAND_BLUE: [number, number, number] = [15, 23, 42];
@@ -136,7 +145,10 @@ async function createEnterprisePdf(title: string, subtitle: string) {
   return { doc, autoTable, pageWidth };
 }
 
-function addPdfFooters(doc: Awaited<ReturnType<typeof createEnterprisePdf>>['doc']) {
+function addPdfFooters(
+  doc: Awaited<ReturnType<typeof createEnterprisePdf>>['doc'],
+  footerLabel = 'Daybook · Informe operativo',
+) {
   const totalPages = doc.getNumberOfPages();
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -146,7 +158,7 @@ function addPdfFooters(doc: Awaited<ReturnType<typeof createEnterprisePdf>>['doc
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(...MUTED_TEXT);
-    doc.text('Daybook · Informe operativo', 14, pageHeight - 8);
+    doc.text(sanitizePdfText(footerLabel, 'Daybook · Informe operativo'), 14, pageHeight - 8);
     doc.text(`Página ${i} de ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
   }
 }
@@ -434,4 +446,65 @@ export async function exportPayrollMonthlyPdf(params: {
   }
 
   doc.save(fileName);
+}
+
+/**
+ * Construye las filas de la bitácora privada ordenadas por fecha descendente y sanitizadas para PDF.
+ */
+export function buildPersonalNotesPdfRows(notes: PersonalNotePdfRow[]): string[][] {
+  return [...notes]
+    .sort((a, b) => b.note_date.localeCompare(a.note_date))
+    .map((note) => [
+      note.note_date,
+      PERSONAL_NOTE_CATEGORY_LABELS[note.category] ?? 'Nota del día',
+      sanitizePdfText(note.title),
+      sanitizePdfText(note.content),
+    ]);
+}
+
+/**
+ * Exporta la bitácora privada personal en PDF con cabecera neutra (sin email ni datos de empresa).
+ */
+export async function exportPersonalNotesPdf(params: {
+  notes: PersonalNotePdfRow[];
+  fileName: string;
+}) {
+  const { doc, autoTable } = await createEnterprisePdf(
+    'Daybook · Bitácora Privada Personal',
+    'Documento confidencial de uso personal',
+  );
+
+  const counts: Record<PersonalNoteCategory, number> = {
+    appointment: 0,
+    symptom: 0,
+    reminder: 0,
+    note: 0,
+  };
+  for (const item of params.notes) {
+    counts[item.category] = (counts[item.category] ?? 0) + 1;
+  }
+
+  const nextY = drawSummaryBox(doc, 32, [
+    { label: 'CITAS MÉDICAS', value: String(counts.appointment) },
+    { label: 'SÍNTOMAS / ESTADO', value: String(counts.symptom) },
+    { label: 'RECORDATORIOS', value: String(counts.reminder) },
+    { label: 'NOTAS DEL DÍA', value: String(counts.note) },
+  ]);
+
+  const rows = buildPersonalNotesPdfRows(params.notes);
+
+  autoTable(doc, {
+    startY: nextY,
+    head: [['Fecha', 'Tipo', 'Título', 'Detalle']],
+    body: rows.length > 0 ? rows : [['-', '-', 'Sin apuntes registrados', '-']],
+    theme: 'striped',
+    headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    styles: { cellPadding: 2.5, overflow: 'linebreak' },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  addPdfFooters(doc, 'Daybook · Bitácora privada personal');
+  doc.save(params.fileName);
 }
