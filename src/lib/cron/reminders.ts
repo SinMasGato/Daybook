@@ -456,3 +456,41 @@ export async function fetchWorkEventsForUser(
     rosterName: context.rosterName || null,
   });
 }
+
+export const PERSONAL_NOTE_REMINDER_TIME = '09:00';
+export const PERSONAL_NOTE_WINDOW_MINUTES = 25;
+export const PERSONAL_NOTE_REMINDER_CATEGORIES = ['appointment', 'reminder'] as const;
+
+/**
+ * Construye el aviso matutino resumen de apuntes personales sin incluir texto clínico ni títulos (Zero-PII).
+ */
+export function buildPersonalNoteReminderPayload(counts: {
+  appointments: number;
+  reminders: number;
+}): { title: string; body: string; url: string } | null {
+  const appointments = Math.max(0, Math.floor(counts.appointments));
+  const reminders = Math.max(0, Math.floor(counts.reminders));
+
+  if (appointments === 0 && reminders === 0) return null;
+
+  let body: string;
+  if (appointments > 0 && reminders === 0) {
+    body =
+      appointments === 1
+        ? 'Tienes 1 cita apuntada para hoy.'
+        : `Tienes ${appointments} citas apuntadas para hoy.`;
+  } else if (reminders > 0 && appointments === 0) {
+    body =
+      reminders === 1
+        ? 'Tienes 1 recordatorio apuntado para hoy.'
+        : `Tienes ${reminders} recordatorios apuntados para hoy.`;
+  } else {
+    body = `Tienes ${appointments} ${appointments === 1 ? 'cita' : 'citas'} y ${reminders} ${reminders === 1 ? 'recordatorio' : 'recordatorios'} apuntados para hoy.`;
+  }
+
+  return {
+    title: 'Agenda de hoy',
+    body,
+    url: '/meds#personal-notes',
+  };
+}

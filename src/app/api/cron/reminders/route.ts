@@ -4,8 +4,12 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getLocalDateParts } from '@/lib/time';
 import {
   PERSONAL_24H_MAX_MINUTES,
+  PERSONAL_NOTE_REMINDER_CATEGORIES,
+  PERSONAL_NOTE_REMINDER_TIME,
+  PERSONAL_NOTE_WINDOW_MINUTES,
   SHIFT_1H_MAX_MINUTES,
   SHIFT_30M_MIN_MINUTES,
+  buildPersonalNoteReminderPayload,
   classifyNotificationReserveError,
   classifyPersonalReminderWindow,
   classifyShiftReminderWindow,
@@ -17,6 +21,7 @@ import {
   resolveUserWorkContext,
   shouldSendMedicationReminders,
 } from '@/lib/cron/reminders';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 import type { NotificationType } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -160,9 +165,14 @@ export async function GET(request: Request) {
     const timezone = settings?.timezone ?? 'Europe/Madrid';
     const localNow = getLocalDateParts(now, timezone);
     const medsEnabled = shouldSendMedicationReminders(settings);
+    const shouldCheckPersonalNotes = isTimeInWindow(
+      PERSONAL_NOTE_REMINDER_TIME,
+      localNow.timeStr,
+      PERSONAL_NOTE_WINDOW_MINUTES,
+    );
 
-    // Fase A: contexto laboral + (solo si medicación está activa) medicamentos y tomas del día
-    const [workContext, medsRes, takenLogsRes] = await Promise.all([
+    // Fase A: contexto laboral + (solo si medicación está activa) medicamentos y tomas del día + (en ventana 09:00) apuntes del día
+    const [workContext, medsRes, takenLogsRes, personalNotesRes] = await Promise.all([
       resolveUserWorkContext(supabase, {
         userId,
         rosterName: settings?.roster_name,
@@ -182,6 +192,15 @@ export async function GET(request: Request) {
             .eq('log_date', localNow.dateStr)
             .eq('taken', true)
         : Promise.resolve({ data: null }),
+      shouldCheckPersonalNotes
+        ? supabase
+            .from('personal_notes')
+            .select('id, category')
+            .eq('user_id', userId)
+            .eq('note_date', localNow.dateStr)
+            .in('category', [...PERSONAL_NOTE_REMINDER_CATEGORIES])
+            .limit(50)
+        : Promise.resolve({ data: null, error: null }),
     ]);
 
     async function reserveAndSendWithType(params: {
@@ -237,17 +256,22 @@ export async function GET(request: Request) {
     }): Promise<void> {
       const result = await reserveAndSendWithType(params);
 
-      if (
-        result.status === 'error' &&
-        result.errorCode === '23514' &&
-        params.notificationType === 'shift_upcoming_1h'
-      ) {
-        // Fallback temporal si la migración 015 aún no se ejecutó en Supabase.
-        await reserveAndSendWithType({
-          ...params,
-          notificationType: 'shift_upcoming',
-          targetTime: `${params.targetTime}#1h`,
-        });
+      if (result.status === 'error' && result.errorCode === '23514') {
+        if (params.notificationType === 'shift_upcoming_1h') {
+          // Fallback temporal si la migración 015 aún no se ejecutó en Supabase.
+          await reserveAndSendWithType({
+            ...params,
+            notificationType: 'shift_upcoming',
+            targetTime: `${params.targetTime}#1h`,
+          });
+        } else if (params.notificationType === 'personal_note') {
+          // Fallback temporal si la migración 019 aún no se ejecutó en Supabase.
+          await reserveAndSendWithType({
+            ...params,
+            notificationType: 'personal_event',
+            targetTime: `${params.targetTime}#note`,
+          });
+        }
       }
     }
 
@@ -383,6 +407,32 @@ export async function GET(request: Request) {
                 url: '/calendar?scope=personal',
               },
       });
+    }
+
+    // 3b. Resumen matutino de apuntes personales (citas y recordatorios, Zero-PII)
+    if (shouldCheckPersonalNotes) {
+      if (personalNotesRes.error) {
+        if (!isMissingSchemaError(personalNotesRes.error)) {
+          console.error('[cron/reminders] error al consultar personal_notes');
+        }
+      } else {
+        let appointments = 0;
+        let reminders = 0;
+        for (const note of personalNotesRes.data ?? []) {
+          if (note.category === 'appointment') appointments += 1;
+          else if (note.category === 'reminder') reminders += 1;
+        }
+        const notesPayload = buildPersonalNoteReminderPayload({ appointments, reminders });
+        if (notesPayload) {
+          await tryReserveAndSendNotification({
+            notificationType: 'personal_note',
+            referenceId: userId,
+            targetDate: localNow.dateStr,
+            targetTime: PERSONAL_NOTE_REMINDER_TIME,
+            payload: notesPayload,
+          });
+        }
+      }
     }
 
     // 4. Recordatorio de horas extras (propios y asignados por empresa)
