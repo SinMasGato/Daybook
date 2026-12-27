@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeOnDutyNow,
+  computePersonalRestAlerts,
+  computeTodayMedSummary,
   extractEmployeeDisplayName,
   getDepartmentLabel,
   getInitials,
+  isOwnDashboardEvent,
+  resolvePersonalDashboardEvents,
+  shouldShowTimeClockWidget,
   type DashboardCalendarMeta,
+  type DashboardCalendarRef,
+  type DashboardEmployeeCandidate,
   type DashboardEventItem,
+  type DashboardWindowEventItem,
 } from '../lib/services/dashboardService';
 
 describe('extractEmployeeDisplayName', () => {
@@ -117,5 +125,286 @@ describe('computeOnDutyNow', () => {
     expect(betweenResult.onDutyCount).toBe(0);
     expect(betweenResult.nextChangeTime).toBe('09:00');
     expect(betweenResult.nextChangeType).toBe('checkin');
+  });
+});
+
+describe('isOwnDashboardEvent y resolvePersonalDashboardEvents', () => {
+  const calendars: DashboardCalendarRef[] = [
+    { id: 'cal-personal', name: 'Personal', category: 'other', organization_id: null },
+    { id: 'cal-work-own', name: 'Trabajo', category: 'work', organization_id: null },
+    { id: 'cal-org', name: 'Cuadrante', category: 'work', organization_id: 'org-1' },
+    { id: 'cal-legacy-me', name: 'Antiguo Yo', category: 'work', organization_id: 'org-1' },
+  ];
+
+  const employees: DashboardEmployeeCandidate[] = [
+    { id: 'emp-me', full_name: 'Ana López', user_id: 'user-1', organization_id: 'org-1' },
+    { id: 'emp-naye-unlinked', full_name: 'Naye', user_id: null, organization_id: 'org-1' },
+    { id: 'emp-other', full_name: 'Soto', user_id: 'user-2', organization_id: 'org-1' },
+    { id: 'emp-naye-other', full_name: 'Naye Ruiz', user_id: 'user-3', organization_id: 'org-1' },
+  ];
+
+  const myEmployeeIds = new Set(['emp-me']);
+  const myLegacyCalIds = new Set(['cal-legacy-me']);
+
+  it('aísla eventos personales por user_id y nunca hace fallback user_id en eventos de organización', () => {
+    const ownPersonal: DashboardWindowEventItem = {
+      id: 'p-1',
+      user_id: 'user-1',
+      organization_id: null,
+      calendar_id: 'cal-personal',
+      title: 'Dentista',
+      start_time: '2026-12-27T16:00:00Z',
+      end_time: '2026-12-27T17:00:00Z',
+    };
+    const otherPersonal: DashboardWindowEventItem = {
+      id: 'p-2',
+      user_id: 'user-2',
+      organization_id: null,
+      calendar_id: 'cal-personal',
+      title: 'Cita ajena',
+      start_time: '2026-12-27T16:00:00Z',
+      end_time: '2026-12-27T17:00:00Z',
+    };
+    // Creado por user-1 en cuadrante compartido, pero asignado a Soto (user-2) -> NO es propio
+    const orgCreatedByMeForSoto: DashboardWindowEventItem = {
+      id: 'o-soto',
+      user_id: 'user-1',
+      organization_id: 'org-1',
+      calendar_id: 'cal-org',
+      employee_id: 'emp-other',
+      title: 'Turno Soto',
+      start_time: '2026-12-27T09:00:00Z',
+      end_time: '2026-12-27T15:00:00Z',
+    };
+    // Sin employee_id ni roster match, aunque user_id === 'user-1' -> NO es propio
+    const orgUnassignedCreatedByMe: DashboardWindowEventItem = {
+      id: 'o-unassigned',
+      user_id: 'user-1',
+      organization_id: 'org-1',
+      calendar_id: 'cal-org',
+      employee_id: null,
+      title: 'Turno de mañana',
+      start_time: '2026-12-27T09:00:00Z',
+      end_time: '2026-12-27T15:00:00Z',
+    };
+    // Turno compartido resuelto por rosterName contra empleado sin user_id
+    const orgRosterMatch: DashboardWindowEventItem = {
+      id: 'o-naye',
+      user_id: 'user-owner',
+      organization_id: 'org-1',
+      calendar_id: 'cal-org',
+      employee_id: 'emp-naye-unlinked',
+      title: 'Cocina',
+      start_time: '2026-12-27T10:00:00Z',
+      end_time: '2026-12-27T18:00:00Z',
+    };
+    // Turno legado resuelto cuando employee_id es null
+    const orgLegacyMatch: DashboardWindowEventItem = {
+      id: 'o-legacy',
+      user_id: 'user-owner',
+      organization_id: 'org-1',
+      calendar_id: 'cal-legacy-me',
+      employee_id: null,
+      title: 'Turno',
+      start_time: '2026-12-28T10:00:00Z',
+      end_time: '2026-12-28T18:00:00Z',
+    };
+
+    const common = {
+      userId: 'user-1',
+      employees,
+      calendars,
+      myEmployeeIds,
+      myLegacyCalIds,
+      rosterName: 'Naye',
+    };
+
+    expect(isOwnDashboardEvent({ event: ownPersonal, ...common })).toBe(true);
+    expect(isOwnDashboardEvent({ event: otherPersonal, ...common })).toBe(false);
+    expect(isOwnDashboardEvent({ event: orgCreatedByMeForSoto, ...common })).toBe(false);
+    expect(isOwnDashboardEvent({ event: orgUnassignedCreatedByMe, ...common })).toBe(false);
+    expect(isOwnDashboardEvent({ event: orgRosterMatch, ...common })).toBe(true);
+    expect(isOwnDashboardEvent({ event: orgLegacyMatch, ...common })).toBe(true);
+
+    // Si otro empleado distinto tiene el mismo nombre pero user_id de otra persona, se rechaza
+    expect(
+      isOwnDashboardEvent({
+        event: {
+          id: 'o-homonym',
+          user_id: 'user-owner',
+          organization_id: 'org-1',
+          calendar_id: 'cal-org',
+          employee_id: 'emp-naye-other',
+          title: 'Turno Naye Ruiz',
+          start_time: '2026-12-27T10:00:00Z',
+          end_time: '2026-12-27T18:00:00Z',
+        },
+        ...common,
+        rosterName: 'Naye Ruiz',
+      }),
+    ).toBe(false);
+  });
+
+  it('resuelve turnos compartidos por roster_name, próximo turno y temas personales', () => {
+    const events: DashboardWindowEventItem[] = [
+      {
+        id: 'shift-other',
+        user_id: 'user-1',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: 'emp-other',
+        title: 'Turno Soto',
+        start_time: '2026-12-27T08:00:00Z',
+        end_time: '2026-12-27T14:00:00Z',
+      },
+      {
+        id: 'shift-mine-today',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: null,
+        title: 'Turno Naye tarde',
+        start_time: '2026-12-27T15:00:00Z',
+        end_time: '2026-12-27T21:00:00Z',
+      },
+      {
+        id: 'shift-mine-tomorrow',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: 'emp-me',
+        title: 'Cocina mañana',
+        start_time: '2026-12-28T08:00:00Z',
+        end_time: '2026-12-28T16:00:00Z',
+      },
+      {
+        id: 'personal-1',
+        user_id: 'user-1',
+        organization_id: null,
+        calendar_id: 'cal-personal',
+        title: 'Médico',
+        start_time: '2026-12-27T11:00:00Z',
+        end_time: '2026-12-27T12:00:00Z',
+      },
+      {
+        id: 'personal-past',
+        user_id: 'user-1',
+        organization_id: null,
+        calendar_id: 'cal-personal',
+        title: 'Pasado',
+        start_time: '2026-12-26T10:00:00Z',
+        end_time: '2026-12-26T11:00:00Z',
+      },
+    ];
+
+    const resolved = resolvePersonalDashboardEvents({
+      events,
+      userId: 'user-1',
+      employees,
+      calendars,
+      myEmployeeIds,
+      myLegacyCalIds,
+      rosterName: 'Naye',
+      todayStr: '2026-12-27',
+      nowMs: Date.parse('2026-12-27T09:00:00Z'),
+      timeZone: 'Europe/Madrid',
+    });
+
+    expect(resolved.ownTodayWorkEvents.map((e) => e.id)).toEqual(['shift-mine-today']);
+    expect(resolved.ownTodayEvents.map((e) => e.id)).toEqual(['shift-mine-today', 'personal-1']);
+    expect(resolved.upcomingWorkShift?.id).toBe('shift-mine-today');
+    expect(resolved.upcomingPersonalEvents.map((e) => e.id)).toEqual(['personal-1']);
+  });
+});
+
+describe('computeTodayMedSummary', () => {
+  it('cuenta solo medicinas activas y elige la próxima toma pendiente >= nowTimeStr o la primera si pasaron todas', () => {
+    const medications = [
+      { id: 'med-1', name: 'Vitamina D', dosage: '1 cápsula', schedule_times: ['08:00', '21:00'], active: true },
+      { id: 'med-2', name: 'Hierro', dosage: null, schedule_times: ['14:00'], active: true },
+      { id: 'med-inactive', name: 'Antigua', dosage: '10 mg', schedule_times: ['10:00'], active: false },
+    ];
+    const logs = [{ medication_id: 'med-1', scheduled_time: '08:00', taken: true }];
+
+    const midDay = computeTodayMedSummary({ medications, logs, nowTimeStr: '12:00' });
+    expect(midDay.totalSlots).toBe(3);
+    expect(midDay.takenCount).toBe(1);
+    expect(midDay.pendingCount).toBe(2);
+    expect(midDay.nextPendingSlot).toEqual({
+      medicationId: 'med-2',
+      name: 'Hierro',
+      dosage: null,
+      scheduledTime: '14:00',
+      taken: false,
+    });
+
+    const lateNight = computeTodayMedSummary({ medications, logs, nowTimeStr: '23:30' });
+    expect(lateNight.nextPendingSlot?.scheduledTime).toBe('14:00');
+  });
+
+  it('devuelve nextPendingSlot=null cuando todas las tomas están completadas', () => {
+    const summary = computeTodayMedSummary({
+      medications: [{ id: 'm1', name: 'Omega 3', schedule_times: ['09:00'], active: true }],
+      logs: [{ medication_id: 'm1', scheduled_time: '09:00', taken: true }],
+      nowTimeStr: '08:00',
+    });
+    expect(summary.totalSlots).toBe(1);
+    expect(summary.takenCount).toBe(1);
+    expect(summary.pendingCount).toBe(0);
+    expect(summary.nextPendingSlot).toBeNull();
+  });
+});
+
+describe('computePersonalRestAlerts', () => {
+  it('detecta descansos < 12h desde todayStr sin falsos positivos en turnos partidos', () => {
+    const ownWorkEvents: DashboardWindowEventItem[] = [
+      // Ayer -> hoy: turno acaba 22:00 UTC y el siguiente empieza 08:00 UTC (10h = 600m < 720m)
+      {
+        id: 'w-prev',
+        calendar_id: 'cal-1',
+        employee_id: 'emp-1',
+        title: 'Tarde',
+        start_time: '2026-12-26T14:00:00Z',
+        end_time: '2026-12-26T22:00:00Z',
+      },
+      // Hoy turno partido (pausa de 2h en medio NO es violación de descanso)
+      {
+        id: 'w-today-1',
+        calendar_id: 'cal-1',
+        employee_id: null,
+        title: 'Mañana',
+        start_time: '2026-12-27T08:00:00Z',
+        end_time: '2026-12-27T12:00:00Z',
+      },
+      {
+        id: 'w-today-2',
+        calendar_id: 'cal-work-personal',
+        employee_id: null,
+        title: 'Tarde',
+        start_time: '2026-12-27T14:00:00Z',
+        end_time: '2026-12-27T18:00:00Z',
+      },
+    ];
+
+    const alerts = computePersonalRestAlerts({
+      ownWorkEvents,
+      userId: 'user-1',
+      todayStr: '2026-12-27',
+      timeZone: 'Europe/Madrid',
+    });
+
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].previousDate).toBe('2026-12-26');
+    expect(alerts[0].nextDate).toBe('2026-12-27');
+    expect(alerts[0].restMinutes).toBe(600);
+  });
+});
+
+describe('shouldShowTimeClockWidget', () => {
+  it('oculta fichaje en coworker_group salvo que haya un fichaje activo', () => {
+    expect(shouldShowTimeClockWidget({ coworkerOnly: true, hasActiveClockEntry: false })).toBe(false);
+    expect(shouldShowTimeClockWidget({ coworkerOnly: true, hasActiveClockEntry: true })).toBe(true);
+    expect(shouldShowTimeClockWidget({ coworkerOnly: false, hasActiveClockEntry: false })).toBe(true);
+    expect(shouldShowTimeClockWidget({ coworkerOnly: false, hasActiveClockEntry: true })).toBe(true);
   });
 });
