@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  classifyPersonalReminderWindow,
   classifyShiftReminderWindow,
   filterWorkEventsForUser,
+  formatPersonalNotificationTargetTime,
   getMinutesOfDay,
   isAuthorizedCronHeader,
   isTimeInWindow,
@@ -101,6 +103,28 @@ describe('classifyShiftReminderWindow', () => {
 
       expect(triggers).toEqual(['1h', '30m']);
     }
+  });
+});
+
+describe('classifyPersonalReminderWindow y formatPersonalNotificationTargetTime', () => {
+  const baseMs = Date.parse('2026-12-23T10:00:00.000Z');
+  const atMinutes = (minutesAhead: number) =>
+    new Date(baseMs + minutesAhead * 60_000).toISOString();
+
+  it('clasifica límites exactos de 24h (1410..1455) y 30m (15..45)', () => {
+    expect(classifyPersonalReminderWindow(atMinutes(14), baseMs)).toBeNull();
+    expect(classifyPersonalReminderWindow(atMinutes(15), baseMs)).toBe('30m');
+    expect(classifyPersonalReminderWindow(atMinutes(45), baseMs)).toBe('30m');
+    expect(classifyPersonalReminderWindow(atMinutes(46), baseMs)).toBeNull();
+    expect(classifyPersonalReminderWindow(atMinutes(1409), baseMs)).toBeNull();
+    expect(classifyPersonalReminderWindow(atMinutes(1410), baseMs)).toBe('24h');
+    expect(classifyPersonalReminderWindow(atMinutes(1455), baseMs)).toBe('24h');
+    expect(classifyPersonalReminderWindow(atMinutes(1456), baseMs)).toBeNull();
+  });
+
+  it('formatea target_time distinto para 24h y 30m', () => {
+    expect(formatPersonalNotificationTargetTime('10:30', '24h')).toBe('10:30#24h');
+    expect(formatPersonalNotificationTargetTime('10:30', '30m')).toBe('10:30');
   });
 });
 
@@ -384,5 +408,169 @@ describe('GET /api/cron/reminders fallback 23514 e idempotencia', () => {
     expect(secondRes.status).toBe(200);
     expect(secondJson.sent).toBe(0);
     expect(sendNotificationMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('envía avisos de eventos personales a 24h y 30m sin duplicados ni notas en payload', async () => {
+    const logs: Array<{
+      id: string;
+      user_id: string;
+      notification_type: string;
+      reference_id: string;
+      target_date: string;
+      target_time: string;
+    }> = [];
+
+    const personalEvents = [
+      {
+        id: 'ev-pers-24h',
+        title: 'Dentista',
+        notes: 'Secreto médico privado',
+        start_time: '2026-12-24T10:00:00.000Z',
+        end_time: '2026-12-24T11:00:00.000Z',
+        user_id: 'user-1',
+        organization_id: null,
+        calendar_id: 'cal-personal-1',
+        employee_id: null,
+      },
+      {
+        id: 'ev-pers-30m',
+        title: 'Recoger paquete',
+        notes: 'Código secreto 9999',
+        start_time: '2026-12-23T10:30:00.000Z',
+        end_time: '2026-12-23T11:00:00.000Z',
+        user_id: 'user-1',
+        organization_id: null,
+        calendar_id: 'cal-personal-1',
+        employee_id: null,
+      },
+    ];
+
+    const makeMockSupabase = () => ({
+      from(table: string) {
+        if (table === 'notification_logs') {
+          return {
+            select() {
+              const filters: Record<string, string> = {};
+              const builder = {
+                eq(col: string, val: string) {
+                  filters[col] = val;
+                  return builder;
+                },
+                async maybeSingle() {
+                  const found = logs.find((l) =>
+                    Object.entries(filters).every(([k, v]) => l[k as keyof typeof l] === v),
+                  );
+                  return { data: found ? { id: found.id } : null, error: null };
+                },
+              };
+              return builder;
+            },
+            insert(row: Omit<(typeof logs)[number], 'id'>) {
+              return {
+                select() {
+                  return {
+                    async single() {
+                      const inserted = { id: `log-${logs.length + 1}`, ...row };
+                      logs.push(inserted);
+                      return { data: { id: inserted.id }, error: null };
+                    },
+                  };
+                },
+              };
+            },
+            delete() {
+              return {
+                async eq() {
+                  return { error: null };
+                },
+              };
+            },
+          };
+        }
+
+        const resultByTable: Record<string, unknown[]> = {
+          push_subscriptions: [
+            {
+              id: 'sub-1',
+              user_id: 'user-1',
+              endpoint: 'https://fcm.googleapis.com/fcm/1',
+              p256dh: 'p',
+              auth: 'a',
+            },
+          ],
+          user_settings: [
+            {
+              user_id: 'user-1',
+              timezone: 'Europe/Madrid',
+              roster_name: null,
+              overtime_reminder_enabled: false,
+              overtime_reminder_delay_minutes: 15,
+              shift_reminder_1h_enabled: false,
+              shift_reminder_30m_enabled: false,
+            },
+          ],
+          calendars: [{ id: 'cal-personal-1', category: 'other' }],
+          memberships: [],
+          employees: [],
+          medications: [],
+          events: personalEvents,
+        };
+
+        const chain: Record<string, unknown> = {};
+        for (const method of ['select', 'in', 'eq', 'is', 'gte', 'lte', 'order', 'limit']) {
+          chain[method] = () => chain;
+        }
+        chain.then = (resolve: (val: { data: unknown[]; error: null }) => void) =>
+          Promise.resolve({ data: resultByTable[table] ?? [], error: null }).then(resolve);
+        return chain;
+      },
+    });
+
+    createAdminClientMock.mockReturnValue(makeMockSupabase());
+    const { GET } = await import('../app/api/cron/reminders/route');
+
+    const req = () =>
+      new Request('http://localhost/api/cron/reminders', {
+        headers: { Authorization: 'Bearer cron-test-secret' },
+      });
+
+    const firstRes = await GET(req());
+    const firstJson = (await firstRes.json()) as { sent: number };
+    expect(firstRes.status).toBe(200);
+    expect(firstJson.sent).toBe(2);
+
+    expect(logs).toHaveLength(2);
+    expect(logs[0]).toMatchObject({
+      notification_type: 'personal_event',
+      reference_id: 'ev-pers-24h',
+      target_date: '2026-12-24',
+      target_time: '11:00#24h',
+    });
+    expect(logs[1]).toMatchObject({
+      notification_type: 'personal_event',
+      reference_id: 'ev-pers-30m',
+      target_date: '2026-12-23',
+      target_time: '11:30',
+    });
+
+    const payloads = sendNotificationMock.mock.calls.map((call) => JSON.parse(call[1] as string));
+    expect(payloads[0]).toEqual({
+      title: 'Recordatorio para mañana',
+      body: '"Dentista" es mañana a las 11:00.',
+      url: '/calendar?scope=personal',
+    });
+    expect(payloads[1]).toEqual({
+      title: 'Recordatorio personal',
+      body: '"Recoger paquete" empieza a las 11:30.',
+      url: '/calendar?scope=personal',
+    });
+    expect(JSON.stringify(payloads)).not.toContain('Secreto');
+    expect(JSON.stringify(payloads)).not.toContain('9999');
+
+    const secondRes = await GET(req());
+    const secondJson = (await secondRes.json()) as { sent: number };
+    expect(secondRes.status).toBe(200);
+    expect(secondJson.sent).toBe(0);
+    expect(sendNotificationMock).toHaveBeenCalledTimes(2);
   });
 });

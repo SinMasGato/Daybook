@@ -58,7 +58,13 @@ export const SHIFT_1H_MAX_MINUTES = 75;
 export const SHIFT_30M_MIN_MINUTES = 15;
 export const SHIFT_30M_MAX_MINUTES = 45;
 
+export const PERSONAL_24H_MIN_MINUTES = 1410;
+export const PERSONAL_24H_MAX_MINUTES = 1455;
+export const PERSONAL_30M_MIN_MINUTES = SHIFT_30M_MIN_MINUTES;
+export const PERSONAL_30M_MAX_MINUTES = SHIFT_30M_MAX_MINUTES;
+
 export type ShiftReminderWindow = '1h' | '30m';
+export type PersonalReminderWindow = '24h' | '30m';
 
 /**
  * Clasifica un turno próximo en su ventana de aviso previo:
@@ -76,6 +82,34 @@ export function classifyShiftReminderWindow(
     return '30m';
   }
   return null;
+}
+
+/**
+ * Clasifica un evento personal próximo en su ventana de recordatorio:
+ * - '24h': entre 1410 y 1455 minutos antes (inclusive, ~24h).
+ * - '30m': entre 15 y 45 minutos antes (inclusive).
+ */
+export function classifyPersonalReminderWindow(
+  startIso: string,
+  nowMs: number,
+): PersonalReminderWindow | null {
+  if (isUpcomingInWindow(startIso, nowMs, PERSONAL_24H_MIN_MINUTES, PERSONAL_24H_MAX_MINUTES)) {
+    return '24h';
+  }
+  if (isUpcomingInWindow(startIso, nowMs, PERSONAL_30M_MIN_MINUTES, PERSONAL_30M_MAX_MINUTES)) {
+    return '30m';
+  }
+  return null;
+}
+
+/**
+ * Formatea `target_time` para deduplicar avisos de eventos personales en `notification_logs`.
+ */
+export function formatPersonalNotificationTargetTime(
+  localTimeStr: string,
+  window: PersonalReminderWindow,
+): string {
+  return window === '24h' ? `${localTimeStr}#24h` : localTimeStr;
 }
 
 export interface WorkEventCandidate {

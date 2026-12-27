@@ -3,15 +3,16 @@ import * as webpush from 'web-push';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getLocalDateParts } from '@/lib/time';
 import {
+  PERSONAL_24H_MAX_MINUTES,
   SHIFT_1H_MAX_MINUTES,
-  SHIFT_30M_MAX_MINUTES,
   SHIFT_30M_MIN_MINUTES,
+  classifyPersonalReminderWindow,
   classifyShiftReminderWindow,
   fetchWorkEventsForUser,
+  formatPersonalNotificationTargetTime,
   isAuthorizedCronHeader,
   isMissingColumnError,
   isTimeInWindow,
-  isUpcomingInWindow,
   resolveUserWorkContext,
 } from '@/lib/cron/reminders';
 import type { NotificationType } from '@/types/database';
@@ -270,7 +271,7 @@ export async function GET(request: Request) {
     const nowMs = now.getTime();
     const min15Iso = new Date(nowMs + SHIFT_30M_MIN_MINUTES * 60_000).toISOString();
     const max75Iso = new Date(nowMs + SHIFT_1H_MAX_MINUTES * 60_000).toISOString();
-    const personalEndIso = new Date(nowMs + SHIFT_30M_MAX_MINUTES * 60_000).toISOString();
+    const max24hIso = new Date(nowMs + PERSONAL_24H_MAX_MINUTES * 60_000).toISOString();
 
     const shift1hEnabled = settings?.shift_reminder_1h_enabled ?? true;
     const shift30mEnabled = settings?.shift_reminder_30m_enabled ?? true;
@@ -315,38 +316,43 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3. Temas personales próximos (15-45 min antes)
+    // 3. Temas personales próximos: 24h antes (1410-1455 min) y 30m antes (15-45 min)
     if (workContext.ownPersonalCalIds.length > 0) {
       const { data: upcomingPersonal } = await supabase
         .from('events')
-        .select('id, title, start_time')
+        .select('id, title, start_time, organization_id')
         .eq('user_id', userId)
         .in('calendar_id', workContext.ownPersonalCalIds)
+        .is('organization_id', null)
         .gte('start_time', min15Iso)
-        .lte('start_time', personalEndIso);
+        .lte('start_time', max24hIso)
+        .order('start_time', { ascending: true })
+        .limit(200);
 
       for (const ev of upcomingPersonal ?? []) {
-        if (
-          !isUpcomingInWindow(
-            ev.start_time,
-            nowMs,
-            SHIFT_30M_MIN_MINUTES,
-            SHIFT_30M_MAX_MINUTES,
-          )
-        ) {
-          continue;
-        }
+        const window = classifyPersonalReminderWindow(ev.start_time, nowMs);
+        if (!window) continue;
+
         const evLocal = getLocalDateParts(new Date(ev.start_time), timezone);
+        const targetTime = formatPersonalNotificationTargetTime(evLocal.timeStr, window);
+
         await tryReserveAndSendNotification({
           notificationType: 'personal_event',
           referenceId: ev.id,
           targetDate: evLocal.dateStr,
-          targetTime: evLocal.timeStr,
-          payload: {
-            title: 'Recordatorio personal',
-            body: `"${ev.title}" empieza a las ${evLocal.timeStr}.`,
-            url: '/calendar?scope=personal',
-          },
+          targetTime,
+          payload:
+            window === '24h'
+              ? {
+                  title: 'Recordatorio para mañana',
+                  body: `"${ev.title}" es mañana a las ${evLocal.timeStr}.`,
+                  url: '/calendar?scope=personal',
+                }
+              : {
+                  title: 'Recordatorio personal',
+                  body: `"${ev.title}" empieza a las ${evLocal.timeStr}.`,
+                  url: '/calendar?scope=personal',
+                },
         });
       }
     }
