@@ -7,10 +7,11 @@ import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
 import type { Database } from '@/types/database';
-import type {
-  DepartmentRow,
-  EmployeeRow,
-  OrganizationWithRole,
+import {
+  updateEmployee,
+  type DepartmentRow,
+  type EmployeeRow,
+  type OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import {
   addDaysToIsoDate,
@@ -199,8 +200,10 @@ export function CalendarView({
   const [confirmEmptyCal, setConfirmEmptyCal] = useState(false);
   const [emptyingCal, setEmptyingCal] = useState(false);
   const [confirmDeleteCal, setConfirmDeleteCal] = useState(false);
+  const [deactivateLinkedEmployee, setDeactivateLinkedEmployee] = useState(true);
   const [deletingCalendar, setDeletingCalendar] = useState(false);
   const [calFeedback, setCalFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [promotingOwnWork, setPromotingOwnWork] = useState(false);
 
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedEventIds, setSelectedEventIds] = useState<Set<string>>(() => new Set());
@@ -223,6 +226,7 @@ export function CalendarView({
     setCalCategory(cal.category === 'work' ? 'work' : 'other');
     setConfirmEmptyCal(false);
     setConfirmDeleteCal(false);
+    setDeactivateLinkedEmployee(true);
     setDeletingCalendar(false);
     setCalFeedback(null);
   }
@@ -303,6 +307,9 @@ export function CalendarView({
 
     setDeletingCalendar(true);
     setCalFeedback(null);
+    const linkedEmp = employees.find(
+      (e) => e.legacy_calendar_id === cal.id && e.user_id === null && e.is_active,
+    );
     try {
       const supabase = createClient();
       let query = supabase.from('calendars').delete().eq('id', parsedId.data);
@@ -312,6 +319,9 @@ export function CalendarView({
       const { data, error } = await query.select('id');
 
       if (!error && data && data.length > 0) {
+        if (linkedEmp && deactivateLinkedEmployee) {
+          await updateEmployee(supabase, linkedEmp.id, { isActive: false });
+        }
         await recordAuditEvent(supabase, {
           organizationId: cal.organization_id ?? null,
           actorId: userId,
@@ -353,6 +363,9 @@ export function CalendarView({
           .select('id');
 
         if (!softError && softData && softData.length > 0) {
+          if (linkedEmp && deactivateLinkedEmployee) {
+            await updateEmployee(supabase, linkedEmp.id, { isActive: false });
+          }
           await recordAuditEvent(supabase, {
             organizationId: cal.organization_id ?? null,
             actorId: userId,
@@ -422,6 +435,18 @@ export function CalendarView({
         ? events.filter((ev) => ev.calendar_id === editingCalendar.id).length
         : 0,
     [editingCalendar, events],
+  );
+  const editingCalendarLinkedEmployee = useMemo(
+    () =>
+      editingCalendar
+        ? (employees.find(
+            (e) =>
+              e.legacy_calendar_id === editingCalendar.id &&
+              e.user_id === null &&
+              e.is_active,
+          ) ?? null)
+        : null,
+    [editingCalendar, employees],
   );
   const filteredOrgEmployees = useMemo(() => {
     return employees.filter((emp) => {
@@ -673,6 +698,98 @@ export function CalendarView({
     }
   }
 
+  async function handlePromoteOwnWorkToOrg() {
+    if (!canManage || !activeOrgId || ownWorkCalendars.length === 0) return;
+    setPromotingOwnWork(true);
+    setBulkFeedback(null);
+    try {
+      const supabase = createClient();
+      const activeEmployees = employees.filter((e) => e.is_active);
+      const existingOrgCals = [...orgCalendars];
+      let movedEvents = 0;
+
+      for (const ownCal of ownWorkCalendars) {
+        const ownKey = normalizeRosterKey(ownCal.name);
+        const matchingEmployees = ownKey
+          ? activeEmployees.filter((e) => normalizeRosterKey(e.full_name) === ownKey)
+          : [];
+        const uniqueEmployee = matchingEmployees.length === 1 ? matchingEmployees[0] : null;
+
+        let targetOrgCal = existingOrgCals.find(
+          (c) => normalizeRosterKey(c.name) === ownKey,
+        );
+        if (!targetOrgCal) {
+          const { data: createdCal, error: createCalError } = await supabase
+            .from('calendars')
+            .insert({
+              user_id: userId,
+              organization_id: activeOrgId,
+              name: ownCal.name,
+              category: 'work',
+              color: ownCal.color,
+              is_visible: true,
+            })
+            .select('*')
+            .single();
+          if (createCalError || !createdCal) {
+            setBulkFeedback({
+              type: 'error',
+              text: `No se pudo crear el calendario de equipo para «${ownCal.name}».`,
+            });
+            return;
+          }
+          targetOrgCal = createdCal;
+          existingOrgCals.push(createdCal);
+        }
+
+        const calEvents = events.filter((ev) => ev.calendar_id === ownCal.id);
+        if (calEvents.length === 0) continue;
+
+        if (!targetOrgCal) continue;
+        const basePayload = buildBulkMovePayload(targetOrgCal);
+        const updatePayload = uniqueEmployee
+          ? {
+              ...basePayload,
+              employee_id: uniqueEmployee.id,
+              department_id: uniqueEmployee.department_id ?? null,
+            }
+          : basePayload;
+
+        const { error: moveError } = await supabase
+          .from('events')
+          .update(updatePayload)
+          .in(
+            'id',
+            calEvents.map((ev) => ev.id),
+          );
+        if (moveError) {
+          setBulkFeedback({
+            type: 'error',
+            text: `No se pudieron mover los eventos de «${ownCal.name}».`,
+          });
+          return;
+        }
+        movedEvents += calEvents.length;
+      }
+
+      setBulkFeedback({
+        type: 'success',
+        text:
+          movedEvents > 0
+            ? `${movedEvents} ${movedEvents === 1 ? 'turno pasado' : 'turnos pasados'} al cuadrante de equipo.`
+            : 'No había turnos pendientes por pasar al cuadrante de equipo.',
+      });
+      router.refresh();
+    } catch {
+      setBulkFeedback({
+        type: 'error',
+        text: 'Error de conexión al pasar los calendarios al cuadrante de equipo.',
+      });
+    } finally {
+      setPromotingOwnWork(false);
+    }
+  }
+
   function openEditEventModal(event: EventRow) {
     setEditingEvent(event);
     setModalEmployeeId(event.employee_id ?? null);
@@ -696,54 +813,97 @@ export function CalendarView({
       normalizedEndInput = `${addDaysToIsoDate(endDatePart, 1)}T${endTimePart}`;
     }
 
-    const selectedCal = calendars.find((c) => c.id === calendarId);
-    const isOwnTarget = !selectedCal?.organization_id;
-    const calendarChanged = Boolean(editingEvent && editingEvent.calendar_id !== calendarId);
-    const candidateEmployeeId = isOwnTarget
-      ? null
-      : calendarChanged
-        ? modalEmployeeId
-        : (modalEmployeeId ?? editingEvent?.employee_id ?? null);
-    const resolvedEmployee =
-      !isOwnTarget && selectedCal?.organization_id
-        ? resolveEventEmployee({
-            event: {
-              calendar_id: calendarId,
-              employee_id: candidateEmployeeId,
-              title,
-              organization_id: selectedCal.organization_id,
-            },
-            employees,
-            calendars: orgCalendars,
-          })
-        : null;
-    const resolvedDepartmentId = isOwnTarget
-      ? null
-      : resolvedEmployee
-        ? (resolvedEmployee.department_id ?? null)
-        : calendarChanged
-          ? null
-          : (editingEvent?.department_id ?? null);
-
-    const parsed = eventFormSchema.safeParse({
-      calendar_id: calendarId,
-      employee_id: isOwnTarget ? null : (resolvedEmployee?.id ?? null),
-      department_id: resolvedDepartmentId,
-      title,
-      notes: notes || undefined,
-      start_time: localInputToIso(startInput),
-      end_time: localInputToIso(normalizedEndInput),
-    });
-
-    if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? 'Revisa los datos del evento.');
-      return;
-    }
+    let targetCalendarId = calendarId;
+    let selectedCal = calendars.find((c) => c.id === targetCalendarId);
 
     setSaving(true);
     try {
       const supabase = createClient();
-      const payload = isOwnTarget
+
+      if (
+        !editingEvent &&
+        activeOrgId &&
+        modalEmployeeId &&
+        (!selectedCal || !selectedCal.organization_id) &&
+        orgCalendars.length === 0
+      ) {
+        const emp = employees.find((item) => item.id === modalEmployeeId);
+        if (!emp) {
+          setFormError('No se encontró el empleado seleccionado.');
+          setSaving(false);
+          return;
+        }
+        const { data: createdOrgCal, error: createCalError } = await supabase
+          .from('calendars')
+          .insert({
+            user_id: userId,
+            organization_id: activeOrgId,
+            name: emp.full_name,
+            category: 'work',
+            color: emp.color,
+            is_visible: true,
+          })
+          .select('*')
+          .single();
+
+        if (createCalError || !createdOrgCal) {
+          setFormError('No se pudo crear el calendario del equipo para este empleado.');
+          setSaving(false);
+          return;
+        }
+        targetCalendarId = createdOrgCal.id;
+        selectedCal = createdOrgCal;
+        setCalendarId(createdOrgCal.id);
+      }
+
+      const isOwnTarget = !selectedCal?.organization_id;
+      const calendarChanged = Boolean(editingEvent && editingEvent.calendar_id !== targetCalendarId);
+      const candidateEmployeeId = isOwnTarget
+        ? null
+        : calendarChanged
+          ? modalEmployeeId
+          : (modalEmployeeId ?? editingEvent?.employee_id ?? null);
+      const resolvedEmployee =
+        !isOwnTarget && selectedCal?.organization_id
+          ? resolveEventEmployee({
+              event: {
+                calendar_id: targetCalendarId,
+                employee_id: candidateEmployeeId,
+                title,
+                organization_id: selectedCal.organization_id,
+              },
+              employees,
+              calendars: orgCalendars,
+            })
+          : null;
+      const finalEmployeeId = isOwnTarget
+        ? null
+        : (resolvedEmployee?.id ?? candidateEmployeeId ?? null);
+      const resolvedDepartmentId = isOwnTarget
+        ? null
+        : resolvedEmployee
+          ? (resolvedEmployee.department_id ?? null)
+          : calendarChanged
+            ? null
+            : (editingEvent?.department_id ?? null);
+
+      const parsed = eventFormSchema.safeParse({
+        calendar_id: targetCalendarId,
+        employee_id: finalEmployeeId,
+        department_id: resolvedDepartmentId,
+        title,
+        notes: notes || undefined,
+        start_time: localInputToIso(startInput),
+        end_time: localInputToIso(normalizedEndInput),
+      });
+
+      if (!parsed.success) {
+        setFormError(parsed.error.issues[0]?.message ?? 'Revisa los datos del evento.');
+        setSaving(false);
+        return;
+      }
+
+      const payload = isOwnTarget || !selectedCal?.organization_id
         ? {
             calendar_id: parsed.data.calendar_id,
             organization_id: null,
@@ -1153,6 +1313,17 @@ export function CalendarView({
                   </div>
                 );
               })}
+              {canManage && activeOrgId ? (
+                <button
+                  type="button"
+                  disabled={promotingOwnWork}
+                  onClick={handlePromoteOwnWorkToOrg}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#1E3A8A]/30 bg-blue-50 px-3.5 text-xs font-semibold text-[#1E3A8A] transition hover:bg-blue-100 disabled:opacity-50"
+                >
+                  {promotingOwnWork ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  Pasar al cuadrante de equipo
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1227,7 +1398,8 @@ export function CalendarView({
           employees={scopedEmployeesForMatrix}
           departments={departments}
           events={filteredEvents}
-          calendars={orgCalendars}
+          calendars={[...orgCalendars, ...ownWorkCalendars]}
+          ownWorkCalendarIds={ownWorkCalIds}
           weekStartDate={getMondayOfWeek(anchorDate)}
           timeZone={timeZone}
           canManage={canManage}
@@ -1251,6 +1423,8 @@ export function CalendarView({
               );
             if (matchedOrgCal) {
               setCalendarId(matchedOrgCal.id);
+            } else if (activeOrgId) {
+              setCalendarId(orgCalendars[0]?.id ?? '');
             }
             setModalEmployeeId(employee.id);
             setTitle(`Turno ${employee.full_name}`);
@@ -1715,9 +1889,15 @@ export function CalendarView({
                     setCalendarId(e.target.value);
                     setModalEmployeeId(null);
                   }}
-                  required
+                  required={!(activeOrgId && modalEmployeeId && orgCalendars.length === 0)}
                   className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
                 >
+                  {activeOrgId && modalEmployeeId && orgCalendars.length === 0 ? (
+                    <option value="">
+                      Se creará calendario de equipo para{' '}
+                      {employees.find((emp) => emp.id === modalEmployeeId)?.full_name ?? 'el empleado'}
+                    </option>
+                  ) : null}
                   {selectableModalCalendars.map((cal) => (
                     <option key={cal.id} value={cal.id}>
                       {cal.name}
@@ -1943,6 +2123,19 @@ export function CalendarView({
                     ¿Eliminar definitivamente «{editingCalendar.name}» y sus{' '}
                     {editingCalendarEventCount} eventos?
                   </p>
+                  {editingCalendarLinkedEmployee ? (
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-rose-950 select-none">
+                      <input
+                        type="checkbox"
+                        checked={deactivateLinkedEmployee}
+                        onChange={(e) => setDeactivateLinkedEmployee(e.target.checked)}
+                        className="h-4 w-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                      />
+                      <span>
+                        Dar de baja también la ficha de {editingCalendarLinkedEmployee.full_name} en el cuadrante
+                      </span>
+                    </label>
+                  ) : null}
                   <div className="flex items-center gap-2">
                     <button
                       type="button"

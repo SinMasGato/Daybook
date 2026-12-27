@@ -474,11 +474,18 @@ export async function ensureDefaultDepartments(
 export async function listOrgEmployees(
   supabase: SupabaseClient<Database>,
   organizationId: string,
+  options?: { activeOnly?: boolean },
 ): Promise<Result<EmployeeRow[]>> {
-  const { data, error } = await supabase
+  let query = supabase
     .from('employees')
     .select('*')
-    .eq('organization_id', organizationId)
+    .eq('organization_id', organizationId);
+
+  if (options?.activeOnly === true) {
+    query = query.eq('is_active', true);
+  }
+
+  const { data, error } = await query
     .order('is_active', { ascending: false })
     .order('full_name', { ascending: true });
 

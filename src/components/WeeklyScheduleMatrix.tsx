@@ -22,6 +22,7 @@ interface WeeklyScheduleMatrixProps {
   departments: DepartmentRow[];
   events: ScheduleEventItem[];
   calendars?: RosterCalendarCandidate[];
+  ownWorkCalendarIds?: ReadonlySet<string>;
   weekStartDate: string;
   timeZone: string;
   canManage: boolean;
@@ -39,6 +40,7 @@ export function WeeklyScheduleMatrix({
   departments,
   events,
   calendars,
+  ownWorkCalendarIds,
   weekStartDate,
   timeZone,
   canManage,
@@ -56,10 +58,11 @@ export function WeeklyScheduleMatrix({
         departments,
         events,
         calendars,
+        ownWorkCalendarIds,
         weekStartDate,
         timeZone,
       }),
-    [employees, departments, events, calendars, weekStartDate, timeZone],
+    [employees, departments, events, calendars, ownWorkCalendarIds, weekStartDate, timeZone],
   );
 
   const groupedSections = useMemo(() => {

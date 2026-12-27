@@ -92,7 +92,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   if (activeOrgId) {
     const [deptResult, empResult] = await Promise.all([
       listOrgDepartments(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' })),
-      listOrgEmployees(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' })),
+      listOrgEmployees(supabase, activeOrgId, { activeOnly: true }).catch(() => ({ ok: false as const, error: '' })),
     ]);
     if (deptResult.ok) departments = deptResult.data;
     if (empResult.ok) employees = empResult.data;
@@ -111,7 +111,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   let visibleEmployees = employees;
 
   if (employeeOnly) {
-    const myEmployees = employees.filter((emp) => emp.user_id === user.id);
+    const myEmployees = employees.filter((emp) => emp.is_active && emp.user_id === user.id);
     const myEmployeeIds = new Set(myEmployees.map((emp) => emp.id));
     const myLegacyCalIds = new Set(
       myEmployees
