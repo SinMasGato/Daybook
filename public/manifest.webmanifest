@@ -1,7 +1,7 @@
 {
   "name": "Daybook",
   "short_name": "Daybook",
-  "description": "Agenda personal de turnos, boxeo, horas extras y medicación",
+  "description": "Cuadrantes compartidos, turnos, bolsa de horas extras y control privado de medicación",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",
@@ -17,6 +17,41 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Medicación",
+      "url": "/meds",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Apuntar horas",
+      "url": "/overtime?new=true",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Calendario",
+      "url": "/calendar",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeCoworkerTodayShifts,
   computeOnDutyNow,
   computePersonalRestAlerts,
   computeTodayMedSummary,
@@ -15,6 +16,7 @@ import {
   type DashboardEventItem,
   type DashboardWindowEventItem,
 } from '../lib/services/dashboardService';
+import { parseValidTodaySnapshot } from '../lib/offlineSnapshot';
 
 describe('extractEmployeeDisplayName', () => {
   it('evita duplicar el nombre cuando el título repite "Turno <Nombre>"', () => {
@@ -406,5 +408,166 @@ describe('shouldShowTimeClockWidget', () => {
     expect(shouldShowTimeClockWidget({ coworkerOnly: true, hasActiveClockEntry: true })).toBe(true);
     expect(shouldShowTimeClockWidget({ coworkerOnly: false, hasActiveClockEntry: false })).toBe(true);
     expect(shouldShowTimeClockWidget({ coworkerOnly: false, hasActiveClockEntry: true })).toBe(true);
+  });
+});
+
+describe('computeCoworkerTodayShifts', () => {
+  const calendars: DashboardCalendarRef[] = [
+    { id: 'cal-personal', name: 'Personal', category: 'other', organization_id: null },
+    { id: 'cal-org', name: 'Cuadrante', category: 'work', organization_id: 'org-1' },
+    { id: 'cal-legacy-me', name: 'Antiguo Yo', category: 'work', organization_id: 'org-1' },
+  ];
+
+  const calendarMetaById: Record<string, { name: string; color: string; category?: string }> = {
+    'cal-personal': { name: 'Personal', color: '#64748B', category: 'other' },
+    'cal-org': { name: 'Cuadrante', color: '#0F766E', category: 'work' },
+    'cal-legacy-me': { name: 'Antiguo Yo', color: '#1E3A8A', category: 'work' },
+  };
+
+  const employees: DashboardEmployeeCandidate[] = [
+    { id: 'emp-me', full_name: 'Ana López', user_id: 'user-1', organization_id: 'org-1' },
+    { id: 'emp-soto', full_name: 'Soto Pérez', user_id: 'user-2', organization_id: 'org-1' },
+    { id: 'emp-lucia', full_name: 'Lucía Díaz', user_id: 'user-3', organization_id: 'org-1' },
+  ];
+
+  it('excluye eventos personales y turnos propios, ordena y minimiza campos', () => {
+    const todayEvents: DashboardWindowEventItem[] = [
+      {
+        id: 'ev-personal',
+        user_id: 'user-1',
+        organization_id: null,
+        calendar_id: 'cal-personal',
+        title: 'Dentista',
+        notes: 'Privado',
+        start_time: '2026-12-27T09:00:00Z',
+        end_time: '2026-12-27T10:00:00Z',
+      },
+      {
+        id: 'ev-my-emp',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: 'emp-me',
+        title: 'Turno Ana',
+        start_time: '2026-12-27T08:00:00Z',
+        end_time: '2026-12-27T14:00:00Z',
+      },
+      {
+        id: 'ev-my-legacy',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-legacy-me',
+        employee_id: null,
+        title: 'Turno antiguo',
+        start_time: '2026-12-27T08:00:00Z',
+        end_time: '2026-12-27T14:00:00Z',
+      },
+      {
+        id: 'ev-my-roster',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: null,
+        title: 'Turno Naye tarde',
+        start_time: '2026-12-27T14:00:00Z',
+        end_time: '2026-12-27T20:00:00Z',
+      },
+      {
+        id: 'ev-soto',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: 'emp-soto',
+        title: 'Turno Soto',
+        notes: 'No debe filtrarse',
+        start_time: '2026-12-27T09:00:00Z',
+        end_time: '2026-12-27T15:00:00Z',
+      },
+      {
+        id: 'ev-lucia',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: 'emp-lucia',
+        title: 'Turno Lucía',
+        start_time: '2026-12-27T09:00:00Z',
+        end_time: '2026-12-27T16:00:00Z',
+      },
+      {
+        id: 'ev-invalid',
+        user_id: 'user-owner',
+        organization_id: 'org-1',
+        calendar_id: 'cal-org',
+        employee_id: 'emp-soto',
+        title: 'Turno inválido',
+        start_time: '2026-12-27T15:00:00Z',
+        end_time: '2026-12-27T14:00:00Z',
+      },
+    ];
+
+    const result = computeCoworkerTodayShifts({
+      todayEvents,
+      calendarMetaById,
+      calendars,
+      employees,
+      myEmployeeIds: new Set(['emp-me']),
+      myLegacyCalIds: new Set(['cal-legacy-me']),
+      rosterName: 'Naye',
+      userId: 'user-1',
+      timeZone: 'Europe/Madrid',
+    });
+
+    expect(result).toHaveLength(2);
+    expect(result.map((s) => s.id)).toEqual(['ev-lucia', 'ev-soto']);
+    expect(Object.keys(result[0]).sort()).toEqual([
+      'color',
+      'displayName',
+      'endTimeLabel',
+      'id',
+      'initials',
+      'startTimeLabel',
+    ]);
+    expect(result[0].displayName).toBe('Lucía Díaz');
+    expect(result[0].initials).toBe('LD');
+  });
+});
+
+describe('parseValidTodaySnapshot', () => {
+  it('devuelve el snapshot válido cuando la fecha coincide', () => {
+    const raw = JSON.stringify({
+      dateStr: '2026-12-27',
+      eventsCount: 2,
+      plannedMinutesToday: 480,
+      netMinutes: 90,
+      nextShiftLabel: '27 dic 16:00 - 23:00 · Turno tarde',
+      nextMedLabel: '20:00 · Omeprazol',
+      savedAt: '12:30',
+    });
+
+    expect(parseValidTodaySnapshot(raw, '2026-12-27')).toEqual({
+      dateStr: '2026-12-27',
+      eventsCount: 2,
+      plannedMinutesToday: 480,
+      netMinutes: 90,
+      nextShiftLabel: '27 dic 16:00 - 23:00 · Turno tarde',
+      nextMedLabel: '20:00 · Omeprazol',
+      savedAt: '12:30',
+    });
+  });
+
+  it('devuelve null si la fecha no coincide o el JSON es inválido', () => {
+    const stale = JSON.stringify({
+      dateStr: '2026-12-26',
+      eventsCount: 1,
+      plannedMinutesToday: 240,
+      netMinutes: 0,
+      nextShiftLabel: null,
+      nextMedLabel: null,
+      savedAt: '10:00',
+    });
+
+    expect(parseValidTodaySnapshot(stale, '2026-12-27')).toBeNull();
+    expect(parseValidTodaySnapshot('{no-json', '2026-12-27')).toBeNull();
+    expect(parseValidTodaySnapshot(null, '2026-12-27')).toBeNull();
   });
 });

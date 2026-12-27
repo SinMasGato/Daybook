@@ -16,6 +16,7 @@ import {
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import { computeWeeklyWorkCardSummary } from '@/lib/services/scheduleService';
 import {
+  computeCoworkerTodayShifts,
   computeOnDutyNow,
   computePersonalRestAlerts,
   computeTodayMedSummary,
@@ -282,6 +283,20 @@ export default async function TodayPage() {
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return total;
       return total + Math.round((endMs - startMs) / 60000);
     }, 0);
+    const coworkerTodayShifts = coworkerOnly
+      ? computeCoworkerTodayShifts({
+          todayEvents,
+          calendarMetaById,
+          calendars: activeCalendars,
+          employees,
+          myEmployeeIds,
+          myLegacyCalIds,
+          rosterName,
+          userId: user.id,
+          timeZone,
+        })
+      : [];
+
     const sharedCoworkersToday = coworkerOnly
       ? new Set(
           todayEvents
@@ -303,6 +318,7 @@ export default async function TodayPage() {
         primaryOrgName={primaryOrg?.name ?? null}
         coworkerOnly={coworkerOnly}
         sharedCoworkersToday={sharedCoworkersToday}
+        coworkerTodayShifts={coworkerTodayShifts}
         myTodayEventsCount={myTodayEvents.length}
         myPlannedMinutes={myPlannedMinutes}
         netMinutes={netMinutes}
