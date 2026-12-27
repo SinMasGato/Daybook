@@ -2,11 +2,13 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Upload } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
 import { CalendarEventModal } from '@/components/calendar/CalendarEventModal';
+import { CalendarMonthGrid } from '@/components/calendar/CalendarMonthGrid';
+import { CalendarAgendaViews } from '@/components/calendar/CalendarAgendaViews';
 import { CalendarManageModals } from '@/components/calendar/CalendarManageModals';
 import type { Database } from '@/types/database';
 import type {
@@ -16,8 +18,6 @@ import type {
 } from '@/lib/services/organizationService';
 import {
   formatMonthYearEs,
-  formatShortDateEs,
-  formatTimeInZone,
   getLocalDateParts,
 } from '@/lib/time';
 import { normalizeRosterKey } from '@/lib/rosterMatching';
@@ -65,30 +65,6 @@ function getMondayOfWeek(dateStr: string): string {
   const day = dt.getUTCDay();
   const diff = day === 0 ? -6 : 1 - day;
   return addDays(dateStr, diff);
-}
-
-function formatDateHeading(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  const raw = new Intl.DateTimeFormat('es-ES', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(dt);
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
-}
-
-function formatFullDateHeading(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  const raw = new Intl.DateTimeFormat('es-ES', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  }).format(dt);
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
 export function CalendarView({
@@ -1060,424 +1036,53 @@ export function CalendarView({
 
       {/* Cuadrícula compacta mensual */}
       {viewMode === 'month' ? (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
-          <h2 className="mb-3 text-center text-sm font-semibold text-[#0F172A]">
-            {monthInfo.label}
-          </h2>
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-stone-500">
-            {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => (
-              <div key={d} className="py-1">
-                {d}
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-1">
-            {monthInfo.days.map((dateStr, idx) => {
-              if (!dateStr) return <div key={`empty-${idx}`} />;
-              const dayEvents = eventsByDate.get(dateStr) ?? [];
-              const distinctCalendars = Array.from(
-                new Map(
-                  dayEvents
-                    .map((ev) => calendarMap.get(ev.calendar_id))
-                    .filter((cal): cal is CalendarRow => Boolean(cal))
-                    .map((cal) => [cal.id, cal]),
-                ).values(),
-              );
-              const visibleDots = distinctCalendars.slice(0, 4);
-              const extraCount = distinctCalendars.length - visibleDots.length;
-              const isSelected = dateStr === selectedDate;
-              const isToday = dateStr === todayStr;
-
-              return (
-                <button
-                  key={dateStr}
-                  type="button"
-                  onClick={() => setSelectedDate(dateStr)}
-                  className={`flex min-h-14 flex-col items-center justify-start rounded-xl px-1 pt-1.5 pb-1 text-sm font-medium tabular-nums transition ${
-                    isSelected
-                      ? 'bg-[#0F172A] text-white shadow-xs'
-                      : 'text-[#0F172A] hover:bg-[#F8FAFC]'
-                  }`}
-                >
-                  <span
-                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full ${
-                      isToday && !isSelected
-                        ? 'bg-[#1E3A8A] text-xs font-bold text-white'
-                        : ''
-                    }`}
-                  >
-                    {Number(dateStr.slice(8, 10))}
-                  </span>
-                  {visibleDots.length > 0 ? (
-                    <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-0.5">
-                      {visibleDots.map((cal) => (
-                        <span
-                          key={cal.id}
-                          className={`h-1.5 w-2.5 rounded-full ${isSelected ? 'ring-1 ring-white/80' : ''}`}
-                          style={{ backgroundColor: cal.color }}
-                        />
-                      ))}
-                      {extraCount > 0 ? (
-                        <span
-                          className={`text-[9px] leading-none font-semibold tabular-nums ${
-                            isSelected ? 'text-slate-200' : 'text-[#64748B]'
-                          }`}
-                        >
-                          +{extraCount}
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <CalendarMonthGrid
+          monthLabel={monthInfo.label}
+          days={monthInfo.days}
+          selectedDate={selectedDate}
+          todayStr={todayStr}
+          eventsByDate={eventsByDate}
+          calendarMap={calendarMap}
+          onSelectDate={setSelectedDate}
+        />
       ) : null}
 
-      {/* Lista de eventos */}
-      {bulkFeedback ? (
-        <div
-          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-            bulkFeedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-rose-200 bg-rose-50 text-rose-700'
-          }`}
-        >
-          <span>{bulkFeedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setBulkFeedback(null)}
-            aria-label="Cerrar aviso"
-            className="rounded p-0.5 hover:bg-black/5"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      ) : null}
-
-      {selectionMode ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#1E3A8A]/25 bg-blue-50/70 p-3 shadow-xs">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedEventIds(new Set(displayedEvents.map(({ event }) => event.id)));
-              setConfirmBulkDelete(false);
-            }}
-            className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-          >
-            Todos visibles
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedEventIds(new Set());
-              setConfirmBulkDelete(false);
-            }}
-            className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] hover:bg-[#F8FAFC]"
-          >
-            Ninguno
-          </button>
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-xs">
-            <select
-              aria-label="Mover eventos seleccionados a"
-              value={bulkTargetCalendarId}
-              onChange={(e) => setBulkTargetCalendarId(e.target.value)}
-              className="min-h-10 min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs text-[#0F172A]"
-            >
-              <option value="">Mover a...</option>
-              {bulkMoveTargetCalendars.map((cal) => (
-                <option key={cal.id} value={cal.id}>
-                  {cal.name} ({cal.organization_id || cal.category === 'work' ? 'Trabajo' : 'Personal'})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={bulkBusy || selectedEventIds.size === 0 || !bulkTargetCalendarId}
-              onClick={handleBulkMove}
-              className="min-h-10 shrink-0 rounded-lg bg-[#1E3A8A] px-3 text-xs font-semibold text-white hover:bg-[#0F172A] disabled:opacity-50"
-            >
-              Mover
-            </button>
-          </div>
-          {!confirmBulkDelete ? (
-            <button
-              type="button"
-              disabled={bulkBusy || selectedEventIds.size === 0}
-              onClick={() => setConfirmBulkDelete(true)}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Borrar ({selectedEventIds.size})
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={bulkBusy}
-                onClick={handleBulkDelete}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {bulkBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                Confirmar borrado
-              </button>
-              <button
-                type="button"
-                disabled={bulkBusy}
-                onClick={() => setConfirmBulkDelete(false)}
-                className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#64748B]"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
-        </div>
-      ) : null}
-
-      {viewMode === 'week' ? (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <h2 className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
-              Semana del {formatShortDateEs(weekDates[0])}
-            </h2>
-            <div className="flex items-center gap-2">
-              <span className="text-xs tabular-nums text-[#64748B]">
-                {displayedEvents.length} {displayedEvents.length === 1 ? 'evento' : 'eventos'}
-              </span>
-              {displayedEvents.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionMode((prev) => !prev);
-                    setSelectedEventIds(new Set());
-                    setConfirmBulkDelete(false);
-                  }}
-                  className={`min-h-8 rounded-lg border px-2.5 text-xs font-semibold transition ${
-                    selectionMode
-                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                      : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
-                  }`}
-                >
-                  {selectionMode ? 'Listo' : 'Seleccionar'}
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            {weekDates.map((dateStr) => {
-              const dayEvents = eventsByDate.get(dateStr) ?? [];
-              const isToday = dateStr === todayStr;
-
-              return (
-                <div
-                  key={dateStr}
-                  className={`rounded-xl border p-3.5 shadow-xs ${
-                    isToday
-                      ? 'border-blue-200 bg-blue-50/40'
-                      : 'border-[#E2E8F0] bg-white'
-                  }`}
-                >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold tabular-nums text-[#0F172A]">
-                      {formatDateHeading(dateStr)}
-                      {isToday ? (
-                        <span className="ml-2 rounded-full bg-[#1E3A8A] px-2 py-0.5 text-[10px] font-semibold text-white">
-                          Hoy
-                        </span>
-                      ) : null}
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => openNewEventModal(dateStr)}
-                      aria-label={`Añadir turno el ${formatShortDateEs(dateStr)}`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#1E3A8A]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  {dayEvents.length === 0 ? (
-                    <p className="text-xs text-slate-400">Sin eventos</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {dayEvents.map((event) => {
-                        const cal = calendarMap.get(event.calendar_id);
-                        const isWorkEvent = Boolean(event.organization_id || cal?.category === 'work');
-                        const color = cal?.color ?? (isWorkEvent ? '#1E3A8A' : '#059669');
-                        const startLabel = formatTimeInZone(event.start_time, timeZone);
-                        const endLabel = formatTimeInZone(event.end_time, timeZone);
-                        const checked = selectedEventIds.has(event.id);
-
-                        return (
-                          <li key={event.id} className="flex items-stretch gap-2">
-                            {selectionMode ? (
-                              <label className="flex min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] bg-white">
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleEventSelection(event.id)}
-                                  aria-label={`Seleccionar ${event.title}`}
-                                  className="h-5 w-5 rounded border-slate-300 text-[#0F172A]"
-                                />
-                              </label>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                selectionMode
-                                  ? toggleEventSelection(event.id)
-                                  : openEditEventModal(event)
-                              }
-                              className={`flex w-full items-stretch overflow-hidden rounded-xl border bg-[#F8FAFC] text-left transition hover:border-slate-300 active:scale-[0.99] ${
-                                checked ? 'border-[#1E3A8A] ring-1 ring-[#1E3A8A]/25' : 'border-[#E2E8F0]'
-                              }`}
-                            >
-                              <div className="w-1.5 shrink-0" style={{ backgroundColor: color }} />
-                              <div className="min-w-0 flex-1 px-3 py-2.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="truncate text-sm font-semibold text-[#0F172A]">
-                                    {event.title}
-                                  </p>
-                                  {scope === 'all' ? (
-                                    <span
-                                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                        isWorkEvent
-                                          ? 'bg-blue-50 text-[#1E3A8A]'
-                                          : 'bg-emerald-50 text-emerald-700'
-                                      }`}
-                                    >
-                                      {isWorkEvent ? 'Trabajo' : 'Personal'}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
-                                  {startLabel} - {endLabel}
-                                  {cal ? ` · ${cal.name}` : ''}
-                                </p>
-                              </div>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <h2 className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
-              {viewMode === 'day'
-                ? formatFullDateHeading(selectedDate)
-                : `Eventos del ${formatShortDateEs(selectedDate)}`}
-            </h2>
-            <div className="flex items-center gap-2">
-              <span className="text-xs tabular-nums text-[#64748B]">
-                {displayedEvents.length} {displayedEvents.length === 1 ? 'evento' : 'eventos'}
-              </span>
-              {displayedEvents.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionMode((prev) => !prev);
-                    setSelectedEventIds(new Set());
-                    setConfirmBulkDelete(false);
-                  }}
-                  className={`min-h-8 rounded-lg border px-2.5 text-xs font-semibold transition ${
-                    selectionMode
-                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                      : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
-                  }`}
-                >
-                  {selectionMode ? 'Listo' : 'Seleccionar'}
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          {displayedEvents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E2E8F0] bg-white px-4 py-10 text-center">
-              <CalendarDays className="mb-2 h-8 w-8 text-slate-300" />
-              <p className="text-sm font-medium text-[#0F172A]">No hay eventos visibles</p>
-              <p className="mt-1 text-xs text-[#64748B]">
-                Pulsa &ldquo;Importar&rdquo; o crea un nuevo evento arriba.
-              </p>
-            </div>
-          ) : (
-            <ul className="space-y-2">
-              {displayedEvents.map(({ event }) => {
-                const cal = calendarMap.get(event.calendar_id);
-                const isWorkEvent = Boolean(event.organization_id || cal?.category === 'work');
-                const color = cal?.color ?? (isWorkEvent ? '#1E3A8A' : '#059669');
-                const startLabel = formatTimeInZone(event.start_time, timeZone);
-                const endLabel = formatTimeInZone(event.end_time, timeZone);
-                const checked = selectedEventIds.has(event.id);
-
-                return (
-                  <li key={event.id} className="flex items-stretch gap-2">
-                    {selectionMode ? (
-                      <label className="flex min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] bg-white">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleEventSelection(event.id)}
-                          aria-label={`Seleccionar ${event.title}`}
-                          className="h-5 w-5 rounded border-slate-300 text-[#0F172A]"
-                        />
-                      </label>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        selectionMode
-                          ? toggleEventSelection(event.id)
-                          : openEditEventModal(event)
-                      }
-                      className={`flex w-full items-stretch overflow-hidden rounded-xl border bg-white text-left shadow-xs transition hover:border-slate-300 active:scale-[0.99] ${
-                        checked ? 'border-[#1E3A8A] ring-1 ring-[#1E3A8A]/25' : 'border-[#E2E8F0]'
-                      }`}
-                    >
-                      <div className="w-1.5 shrink-0" style={{ backgroundColor: color }} />
-                      <div className="flex flex-1 items-center justify-between gap-3 px-4 py-3.5">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate text-sm font-semibold text-[#0F172A]">
-                              {event.title}
-                            </p>
-                            {scope === 'all' ? (
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  isWorkEvent
-                                    ? 'bg-blue-50 text-[#1E3A8A]'
-                                    : 'bg-emerald-50 text-emerald-700'
-                                }`}
-                              >
-                                {isWorkEvent ? 'Trabajo' : 'Personal'}
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
-                            {startLabel} - {endLabel}
-                            {cal ? ` · ${cal.name}` : ''}
-                          </p>
-                          {event.notes ? (
-                            <p className="mt-1 line-clamp-2 text-xs text-[#64748B]">{event.notes}</p>
-                          ) : null}
-                        </div>
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+      <CalendarAgendaViews
+        viewMode={viewMode}
+        scope={scope}
+        timeZone={timeZone}
+        todayStr={todayStr}
+        selectedDate={selectedDate}
+        weekDates={weekDates}
+        eventsByDate={eventsByDate}
+        calendarMap={calendarMap}
+        displayedEvents={displayedEvents}
+        canManage={canManage}
+        employeeOnly={employeeOnly}
+        selectionMode={selectionMode}
+        onToggleSelectionMode={() => {
+          setSelectionMode((prev) => !prev);
+          setSelectedEventIds(new Set());
+          setConfirmBulkDelete(false);
+        }}
+        selectedEventIds={selectedEventIds}
+        onToggleEventSelection={toggleEventSelection}
+        onSelectAllVisible={() => setSelectedEventIds(new Set(displayedEvents.map((d) => d.event.id)))}
+        onClearSelection={() => setSelectedEventIds(new Set())}
+        bulkTargetCalendarId={bulkTargetCalendarId}
+        onChangeBulkTargetCalendarId={setBulkTargetCalendarId}
+        bulkMoveTargetCalendars={bulkMoveTargetCalendars}
+        bulkBusy={bulkBusy}
+        confirmBulkDelete={confirmBulkDelete}
+        onRequestBulkDelete={() => setConfirmBulkDelete(true)}
+        onCancelBulkDelete={() => setConfirmBulkDelete(false)}
+        onBulkMove={() => void handleBulkMove()}
+        onBulkDelete={() => void handleBulkDelete()}
+        bulkFeedback={bulkFeedback}
+        onDismissBulkFeedback={() => setBulkFeedback(null)}
+        onSelectEvent={(ev) => openEditEventModal(ev)}
+        onCreateForDate={(dateStr) => openNewEventModal(dateStr)}
+      />
 
       {/* Modales de turno y gestión de calendarios */}
       <CalendarEventModal
