@@ -28,7 +28,10 @@ import {
 } from '@/lib/services/scheduleService';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
-type EventRow = Database['public']['Tables']['events']['Row'];
+type EventRow = Omit<Database['public']['Tables']['events']['Row'], 'created_at' | 'external_shift_id'> & {
+  created_at?: string;
+  external_shift_id?: string | null;
+};
 
 type ViewMode = 'day' | 'week' | 'month' | 'matrix';
 

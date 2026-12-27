@@ -1,5 +1,8 @@
 import { OvertimeLedger } from '@/components/OvertimeLedger';
-import { computeOvertimeSummary } from '@/lib/services/overtimeService';
+import {
+  computeOvertimeSummary,
+  shouldLoadTimeClockForOvertime,
+} from '@/lib/services/overtimeService';
 import {
   fetchWorkEventsForUser,
   resolveUserWorkContext,
@@ -76,32 +79,39 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const rawKind = Array.isArray(params.kind) ? params.kind[0] : params.kind;
   const openRequestOnLoad = openNewOnLoad && rawKind === 'request';
 
-  const [settings, entriesResult, totalsResult, orgsResult, clockResult] =
-    await Promise.all([
-      getCurrentUserSettings(user.id),
-      supabase
-        .from('overtime_entries')
-        .select(
-          'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
-          { count: 'exact' },
-        )
-        .eq('user_id', user.id)
-        .order('entry_date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .range(0, OVERTIME_PAGE_SIZE - 1),
-      supabase
-        .from('overtime_entries')
-        .select('entry_type, minutes, status, voided_at')
-        .eq('user_id', user.id),
-      getCurrentUserOrganizations(),
-      listTimeClockEntries(supabase, { userId: user.id, limit: 200 }).catch(() => ({
-        ok: false as const,
-        error: '',
-      })),
-    ]);
+  const [settings, orgsResult] = await Promise.all([
+    getCurrentUserSettings(user.id),
+    getCurrentUserOrganizations(),
+  ]);
 
   const timeZone = settings?.timezone ?? 'Europe/Madrid';
   const rosterName = settings?.roster_name ?? null;
+  const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
+  const loadTimeClock = shouldLoadTimeClockForOvertime(organizations);
+
+  const [entriesResult, totalsResult, clockResult, workEvents] = await Promise.all([
+    supabase
+      .from('overtime_entries')
+      .select(
+        'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
+        { count: 'exact' },
+      )
+      .eq('user_id', user.id)
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(0, OVERTIME_PAGE_SIZE - 1),
+    supabase
+      .from('overtime_entries')
+      .select('entry_type, minutes, status, voided_at')
+      .eq('user_id', user.id),
+    loadTimeClock
+      ? listTimeClockEntries(supabase, { userId: user.id, limit: 200 }).catch(() => ({
+          ok: false as const,
+          error: '',
+        }))
+      : Promise.resolve({ ok: true as const, data: [] as TimeClockEntryRow[] }),
+    loadRecentWorkEvents(supabase, user.id, rosterName),
+  ]);
 
   let entriesData = entriesResult.data ?? [];
   let entriesCount = entriesResult.count;
@@ -134,12 +144,9 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
     totalsData = legacyTotals.data ?? [];
   }
 
-  const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
   const clockEntries: TimeClockEntryRow[] = clockResult.ok ? clockResult.data : [];
   const initialSummary = computeOvertimeSummary(totalsData);
   const initialTotalCount = entriesCount ?? entriesData.length;
-
-  const workEvents = await loadRecentWorkEvents(supabase, user.id, rosterName);
 
   return (
     <OvertimeLedger

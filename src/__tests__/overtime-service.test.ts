@@ -8,8 +8,39 @@ import {
   reviewOvertimeEntry,
   reviewOvertimeWithAudit,
   sanitizeCsvCell,
+  shouldLoadTimeClockForOvertime,
   type WorkEventOption,
 } from '../lib/services/overtimeService';
+import type { OrganizationWithRole } from '../lib/services/organizationService';
+
+describe('shouldLoadTimeClockForOvertime', () => {
+  const baseOrg = {
+    created_at: '2026-12-01T00:00:00Z',
+    created_by: 'user-1',
+    slug: 'org-test',
+    role: 'employee' as const,
+  };
+
+  it('devuelve false solo cuando todas las organizaciones son coworker_group', () => {
+    const coworkerOrg: OrganizationWithRole = {
+      ...baseOrg,
+      id: 'org-coworker',
+      name: 'Compañeras',
+      mode: 'coworker_group',
+    };
+    const companyOrg: OrganizationWithRole = {
+      ...baseOrg,
+      id: 'org-company',
+      name: 'Empresa',
+      mode: 'company',
+    };
+
+    expect(shouldLoadTimeClockForOvertime([coworkerOrg])).toBe(false);
+    expect(shouldLoadTimeClockForOvertime([])).toBe(true);
+    expect(shouldLoadTimeClockForOvertime([companyOrg])).toBe(true);
+    expect(shouldLoadTimeClockForOvertime([coworkerOrg, companyOrg])).toBe(true);
+  });
+});
 
 describe('computeOvertimeSummary', () => {
   it('devuelve ceros cuando no hay registros', () => {

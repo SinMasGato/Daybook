@@ -11,7 +11,10 @@ import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
 import { eventFormSchema } from '@/lib/validation/calendar';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
-type EventRow = Database['public']['Tables']['events']['Row'];
+type EventRow = Omit<Database['public']['Tables']['events']['Row'], 'created_at' | 'external_shift_id'> & {
+  created_at?: string;
+  external_shift_id?: string | null;
+};
 
 export interface CalendarEventModalProps {
   open: boolean;
