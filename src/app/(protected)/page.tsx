@@ -2,11 +2,14 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   Building2,
   CalendarDays,
   CheckCircle2,
   Clock,
+  Lock,
+  Pill,
   Plus,
   Settings,
   Users,
@@ -25,10 +28,15 @@ import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import { computeWeeklyWorkCardSummary } from '@/lib/services/scheduleService';
 import {
   computeOnDutyNow,
+  computePersonalRestAlerts,
+  computeTodayMedSummary,
   extractEmployeeDisplayName,
   getDepartmentLabel,
   getInitials,
+  resolvePersonalDashboardEvents,
+  shouldShowTimeClockWidget,
 } from '@/lib/services/dashboardService';
+import { getDailyFocusMessage } from '@/lib/daily-focus';
 import { DashboardPdfButton } from '@/components/DashboardPdfButton';
 import { TimeClockWidget, type ClockShiftOption } from '@/components/TimeClockWidget';
 import { TodayOfflineBanner } from '@/components/TodayOfflineBanner';
@@ -85,35 +93,77 @@ export default async function TodayPage() {
   const windowStart = new Date(Date.UTC(y, m - 1, d - 7, 0, 0, 0)).toISOString();
   const windowEnd = new Date(Date.UTC(y, m - 1, d + 15, 0, 0, 0)).toISOString();
 
-  const [calendarsResult, eventsResult, overtimeResult, orgsResult, activeClockRes, recentClockRes] =
-    await Promise.all([
-      supabase.from('calendars').select('*'),
-      supabase
-        .from('events')
-        .select('*')
-        .gte('end_time', windowStart)
-        .lt('start_time', windowEnd)
-        .order('start_time', { ascending: true }),
-      supabase
-        .from('overtime_entries')
-        .select('entry_type, minutes, status, voided_at')
-        .eq('user_id', user.id),
-      listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
-      getActiveClockEntry(supabase, user.id).catch(() => ({
-        ok: false as const,
-        error: '',
-        code: 'MISSING_SCHEMA',
-      })),
-      listTimeClockEntries(supabase, {
-        userId: user.id,
-        sinceIso: windowStart,
-        limit: 10,
-      }).catch(() => ({
-        ok: false as const,
-        error: '',
-        code: 'MISSING_SCHEMA',
-      })),
-    ]);
+  const emptyMedsPromise = Promise.resolve({
+    data: [] as Array<{
+      id: string;
+      name: string;
+      dosage: string | null;
+      schedule_times: string[];
+      active: boolean;
+    }>,
+    error: null,
+  });
+  const emptyMedLogsPromise = Promise.resolve({
+    data: [] as Array<{
+      medication_id: string;
+      scheduled_time: string;
+      taken: boolean;
+    }>,
+    error: null,
+  });
+
+  const [
+    calendarsResult,
+    eventsResult,
+    overtimeResult,
+    orgsResult,
+    activeClockRes,
+    recentClockRes,
+    medsResult,
+    medLogsResult,
+  ] = await Promise.all([
+    supabase.from('calendars').select('*'),
+    supabase
+      .from('events')
+      .select('*')
+      .gte('end_time', windowStart)
+      .lt('start_time', windowEnd)
+      .order('start_time', { ascending: true }),
+    supabase
+      .from('overtime_entries')
+      .select('entry_type, minutes, status, voided_at')
+      .eq('user_id', user.id),
+    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+    getActiveClockEntry(supabase, user.id).catch(() => ({
+      ok: false as const,
+      error: '',
+      code: 'MISSING_SCHEMA',
+    })),
+    listTimeClockEntries(supabase, {
+      userId: user.id,
+      sinceIso: windowStart,
+      limit: 10,
+    }).catch(() => ({
+      ok: false as const,
+      error: '',
+      code: 'MISSING_SCHEMA',
+    })),
+    showMedications
+      ? supabase
+          .from('medications')
+          .select('id, name, dosage, schedule_times, active')
+          .eq('user_id', user.id)
+          .eq('active', true)
+      : emptyMedsPromise,
+    showMedications
+      ? supabase
+          .from('medication_logs')
+          .select('medication_id, scheduled_time, taken')
+          .eq('user_id', user.id)
+          .eq('log_date', todayStr)
+          .eq('taken', true)
+      : emptyMedLogsPromise,
+  ]);
 
   let overtimeRows: Array<{
     entry_type: 'earned' | 'used';
@@ -197,52 +247,57 @@ export default async function TodayPage() {
       .filter((id): id is string => Boolean(id)),
   );
 
-  const isOwnEvent = (ev: (typeof allWindowEvents)[number]) => {
-    if (!ev.organization_id) return ev.user_id === user.id;
-    if (ev.employee_id && myEmployeeIds.has(ev.employee_id)) return true;
-    if (myLegacyCalIds.has(ev.calendar_id)) return true;
-    return false;
-  };
-
-  const myTodayShifts: ClockShiftOption[] = todayEvents
-    .filter((ev) => {
-      if (!ev.organization_id) return ev.user_id === user.id;
-      if (ev.employee_id) return myEmployeeIds.has(ev.employee_id);
-      if (myLegacyCalIds.has(ev.calendar_id)) return true;
-      return ev.user_id === user.id;
-    })
-    .map((ev) => ({
-      id: ev.id,
-      organizationId: ev.organization_id ?? null,
-      title: ev.title,
-      startTime: ev.start_time,
-      endTime: ev.end_time,
-    }));
-
-  const myUpcomingWorkShift = isPersonalFocusedView
-    ? allWindowEvents
-        .filter(
-          (ev) =>
-            isOwnEvent(ev) &&
-            new Date(ev.end_time).getTime() >= nowMs &&
-            (Boolean(ev.organization_id) || calendarMap.get(ev.calendar_id)?.category === 'work'),
-        )
-        .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())[0] ??
-      null
+  const todayMedSummary = showMedications
+    ? computeTodayMedSummary({
+        medications: medsResult.data ?? [],
+        logs: medLogsResult.data ?? [],
+        nowTimeStr: localNow.timeStr,
+      })
     : null;
 
-  const myPersonalEvents = isPersonalFocusedView
-    ? allWindowEvents
-        .filter(
-          (ev) =>
-            isOwnEvent(ev) &&
-            new Date(ev.end_time).getTime() >= nowMs &&
-            !ev.organization_id &&
-            calendarMap.get(ev.calendar_id)?.category !== 'work',
-        )
-        .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
-        .slice(0, 4)
+  const personalResolved = isPersonalFocusedView
+    ? resolvePersonalDashboardEvents({
+        events: allWindowEvents,
+        userId: user.id,
+        employees,
+        calendars: activeCalendars,
+        myEmployeeIds,
+        myLegacyCalIds,
+        rosterName,
+        todayStr,
+        nowMs,
+        timeZone,
+      })
+    : null;
+
+  const myTodayShifts: ClockShiftOption[] = (
+    personalResolved
+      ? personalResolved.ownTodayWorkEvents
+      : todayEvents.filter((ev) => {
+          if (!ev.organization_id) return ev.user_id === user.id;
+          if (ev.employee_id) return myEmployeeIds.has(ev.employee_id);
+          if (myLegacyCalIds.has(ev.calendar_id)) return true;
+          return ev.user_id === user.id;
+        })
+  ).map((ev) => ({
+    id: ev.id,
+    organizationId: ev.organization_id ?? null,
+    title: ev.title,
+    startTime: ev.start_time,
+    endTime: ev.end_time,
+  }));
+
+  const myUpcomingWorkShift = personalResolved?.upcomingWorkShift ?? null;
+  const myPersonalEvents = personalResolved?.upcomingPersonalEvents ?? [];
+  const personalRestAlerts = personalResolved
+    ? computePersonalRestAlerts({
+        ownWorkEvents: personalResolved.ownWorkEvents,
+        userId: user.id,
+        todayStr,
+        timeZone,
+      })
     : [];
+  const dailyFocusMessage = getDailyFocusMessage(todayStr);
 
   const myWorkWindowEvents = isPersonalFocusedView
     ? allWindowEvents.filter(
@@ -271,7 +326,7 @@ export default async function TodayPage() {
       : 0;
 
   if (isPersonalFocusedView) {
-    const myTodayEvents = todayEvents.filter(isOwnEvent);
+    const myTodayEvents = personalResolved?.ownTodayEvents ?? [];
     const myPlannedMinutes = myTodayEvents.reduce((total, ev) => {
       const startMs = new Date(ev.start_time).getTime();
       const endMs = new Date(ev.end_time).getTime();
@@ -312,6 +367,7 @@ export default async function TodayPage() {
                 </span>
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">{greeting}</h1>
+              <p className="text-xs font-medium text-[#475569]">{dailyFocusMessage}</p>
               <p className="text-xs text-[#64748B]">
                 {coworkerOnly
                   ? `Consulta tus turnos y tus compañeras de hoy (${sharedCoworkersToday} en el cuadrante compartido). Tus horas extras son 100% privadas.`
@@ -329,53 +385,157 @@ export default async function TodayPage() {
           </div>
         </div>
 
-        {weeklyWorkSummary ? (
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-[#1E3A8A]" />
-                <h2 className="text-sm font-bold text-[#0F172A]">
-                  Mi semana y próximos días libres
-                </h2>
-              </div>
-              <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
-                Ver cuadrante
-              </Link>
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
-                  Horas esta semana
+        {personalRestAlerts.length > 0 ? (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 shadow-xs"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <div className="min-w-0 space-y-1.5">
+                <h2 className="text-sm font-bold text-amber-950">Descanso ajustado (&lt; 12h)</h2>
+                <p className="text-xs text-amber-900">
+                  Entre alguno de tus turnos hay menos de 12 horas de descanso. Tenlo en cuenta para
+                  organizarte.
                 </p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A]">
-                  {formatMinutesToHoursMinutes(weeklyWorkSummary.plannedMinutesThisWeek)}{' '}
-                  <span className="text-xs font-semibold text-[#64748B]">
-                    / {formatMinutesToHoursMinutes(weeklyWorkSummary.weeklyTargetMinutes)}
-                  </span>
-                </p>
-              </div>
-              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
-                  Próximo día libre
-                </p>
-                <p className="mt-1 text-xl font-bold text-[#0F172A]">
-                  {weeklyWorkSummary.nextDayOffDate
-                    ? formatShortDateEs(weeklyWorkSummary.nextDayOffDate)
-                    : 'Sin datos en 14 días'}
-                </p>
+                <ul className="space-y-1 text-xs font-medium tabular-nums text-amber-950">
+                  {personalRestAlerts.map((alert) => (
+                    <li key={`${alert.previousDate}-${alert.nextDate}`}>
+                      Del {formatShortDateEs(alert.previousDate)} al{' '}
+                      {formatShortDateEs(alert.nextDate)}:{' '}
+                      {formatMinutesToHoursMinutes(alert.restMinutes)} de descanso
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           </div>
         ) : null}
 
-        <TimeClockWidget
-          timeZone={timeZone}
-          primaryOrgId={primaryOrg?.id ?? null}
-          activeEntry={activeClockEntry}
-          recentEntries={recentClockEntries}
-          todayShifts={myTodayShifts}
-          schemaPending={timeClockSchemaPending}
-        />
+        {weeklyWorkSummary || (showMedications && todayMedSummary) ? (
+          <div
+            className={`grid grid-cols-1 gap-5 ${
+              weeklyWorkSummary && showMedications && todayMedSummary ? 'lg:grid-cols-2' : ''
+            }`}
+          >
+            {showMedications && todayMedSummary ? (
+              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Pill className="h-4 w-4 text-[#2D6A4F]" />
+                    <h2 className="text-sm font-bold text-[#0F172A]">Tomas de hoy</h2>
+                    <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                      <Lock className="h-2.5 w-2.5" />
+                      Privado
+                    </span>
+                  </div>
+                  <Link href="/meds" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+                    Abrir medicación
+                  </Link>
+                </div>
+
+                <div className="mt-3 flex items-baseline justify-between gap-2">
+                  <p className="text-xl font-bold tabular-nums text-[#0F172A]">
+                    {todayMedSummary.takenCount} / {todayMedSummary.totalSlots}{' '}
+                    <span className="text-xs font-medium text-[#64748B]">tomas completadas</span>
+                  </p>
+                </div>
+
+                {todayMedSummary.totalSlots > 0 ? (
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-[#2D6A4F] transition-all"
+                      style={{
+                        width: `${Math.round(
+                          (todayMedSummary.takenCount / todayMedSummary.totalSlots) * 100,
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                <div className="mt-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#334155]">
+                  {todayMedSummary.nextPendingSlot ? (
+                    <p>
+                      Próxima pendiente:{' '}
+                      <strong className="text-[#0F172A]">
+                        {todayMedSummary.nextPendingSlot.name}
+                        {todayMedSummary.nextPendingSlot.dosage
+                          ? ` (${todayMedSummary.nextPendingSlot.dosage})`
+                          : ''}
+                      </strong>{' '}
+                      ·{' '}
+                      <span className="font-semibold tabular-nums">
+                        {todayMedSummary.nextPendingSlot.scheduledTime}
+                      </span>
+                    </p>
+                  ) : todayMedSummary.totalSlots > 0 ? (
+                    <p className="font-medium text-emerald-800">
+                      ¡Todo al día! Has completado todas las tomas de hoy.
+                    </p>
+                  ) : (
+                    <p className="text-[#64748B]">
+                      No tienes tomas activas configuradas para hoy.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {weeklyWorkSummary ? (
+              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-[#1E3A8A]" />
+                    <h2 className="text-sm font-bold text-[#0F172A]">
+                      Mi semana y próximos días libres
+                    </h2>
+                  </div>
+                  <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+                    Ver cuadrante
+                  </Link>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                    <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                      Horas esta semana
+                    </p>
+                    <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A]">
+                      {formatMinutesToHoursMinutes(weeklyWorkSummary.plannedMinutesThisWeek)}{' '}
+                      <span className="text-xs font-semibold text-[#64748B]">
+                        / {formatMinutesToHoursMinutes(weeklyWorkSummary.weeklyTargetMinutes)}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                    <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                      Próximo día libre
+                    </p>
+                    <p className="mt-1 text-xl font-bold text-[#0F172A]">
+                      {weeklyWorkSummary.nextDayOffDate
+                        ? formatShortDateEs(weeklyWorkSummary.nextDayOffDate)
+                        : 'Sin datos en 14 días'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {shouldShowTimeClockWidget({
+          coworkerOnly,
+          hasActiveClockEntry: activeClockEntry !== null,
+        }) ? (
+          <TimeClockWidget
+            timeZone={timeZone}
+            primaryOrgId={primaryOrg?.id ?? null}
+            activeEntry={activeClockEntry}
+            recentEntries={recentClockEntries}
+            todayShifts={myTodayShifts}
+            schemaPending={timeClockSchemaPending}
+          />
+        ) : null}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">

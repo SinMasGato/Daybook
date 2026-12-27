@@ -1,4 +1,15 @@
-import { formatTimeInZone } from '@/lib/time';
+import type { ShiftType } from '@/types/database';
+import { matchesRosterWord, normalizeRosterKey } from '@/lib/rosterMatching';
+import {
+  evaluateRestCompliance,
+  groupEmployeeDayShifts,
+  resolveEventEmployee,
+  type RestViolationAlert,
+  type RosterCalendarCandidate,
+  type RosterEmployeeCandidate,
+  type ScheduleEventItem,
+} from '@/lib/services/scheduleService';
+import { formatTimeInZone, getLocalDateParts } from '@/lib/time';
 
 export interface DashboardEventItem {
   id: string;
@@ -136,4 +147,291 @@ export function computeOnDutyNow(
     nextChangeTime,
     nextChangeType,
   };
+}
+
+export interface DashboardWindowEventItem {
+  id: string;
+  user_id?: string | null;
+  organization_id?: string | null;
+  calendar_id: string;
+  employee_id?: string | null;
+  department_id?: string | null;
+  shift_type?: ShiftType | null;
+  split_group_id?: string | null;
+  title: string;
+  notes?: string | null;
+  start_time: string;
+  end_time: string;
+}
+
+export interface DashboardCalendarRef extends RosterCalendarCandidate {
+  category?: string | null;
+}
+
+export interface DashboardEmployeeCandidate extends RosterEmployeeCandidate {
+  user_id?: string | null;
+  is_active?: boolean;
+}
+
+export interface PersonalDashboardEventsResult<
+  T extends DashboardWindowEventItem = DashboardWindowEventItem,
+> {
+  ownEvents: T[];
+  ownTodayEvents: T[];
+  ownWorkEvents: T[];
+  ownTodayWorkEvents: T[];
+  upcomingWorkShift: T | null;
+  upcomingPersonalEvents: T[];
+}
+
+/**
+ * Determina si un evento de la ventana del panel pertenece al usuario actual.
+ * En eventos de organización nunca hace fallback por `event.user_id === userId`.
+ */
+export function isOwnDashboardEvent(params: {
+  event: DashboardWindowEventItem;
+  userId: string;
+  employees: DashboardEmployeeCandidate[];
+  calendars: DashboardCalendarRef[];
+  myEmployeeIds: Set<string>;
+  myLegacyCalIds: Set<string>;
+  rosterName?: string | null;
+}): boolean {
+  const { event, userId, employees, calendars, myEmployeeIds, myLegacyCalIds, rosterName } = params;
+
+  if (!event.organization_id) {
+    return event.user_id === userId;
+  }
+
+  const trimmedRosterName = rosterName?.trim() ?? '';
+  const normalizedRosterName = trimmedRosterName ? normalizeRosterKey(trimmedRosterName) : '';
+  const resolvedEmp = resolveEventEmployee({ event, employees, calendars });
+
+  if (resolvedEmp !== null) {
+    if (myEmployeeIds.has(resolvedEmp.id)) {
+      return true;
+    }
+    if (
+      normalizedRosterName &&
+      (!resolvedEmp.user_id || resolvedEmp.user_id === userId) &&
+      normalizeRosterKey(resolvedEmp.full_name) === normalizedRosterName
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  if (!event.employee_id && myLegacyCalIds.has(event.calendar_id)) {
+    return true;
+  }
+  if (!event.employee_id && trimmedRosterName && matchesRosterWord(event.title, trimmedRosterName)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resuelve los eventos propios del panel ("Mi día"): turnos de hoy, próximo turno laboral
+ * y próximos temas personales privados, corrigiendo cuadrantes compartidos por `roster_name`.
+ */
+export function resolvePersonalDashboardEvents<
+  T extends DashboardWindowEventItem = DashboardWindowEventItem,
+>(params: {
+  events: T[];
+  userId: string;
+  employees: DashboardEmployeeCandidate[];
+  calendars: DashboardCalendarRef[];
+  myEmployeeIds: Set<string>;
+  myLegacyCalIds: Set<string>;
+  rosterName?: string | null;
+  todayStr: string;
+  nowMs: number;
+  timeZone: string;
+  personalLimit?: number;
+}): PersonalDashboardEventsResult<T> {
+  const {
+    events,
+    userId,
+    employees,
+    calendars,
+    myEmployeeIds,
+    myLegacyCalIds,
+    rosterName,
+    todayStr,
+    nowMs,
+    timeZone,
+    personalLimit = 4,
+  } = params;
+
+  const calendarById = new Map<string, DashboardCalendarRef>();
+  for (const cal of calendars) {
+    calendarById.set(cal.id, cal);
+  }
+
+  const ownEvents = events.filter((event) =>
+    isOwnDashboardEvent({
+      event,
+      userId,
+      employees,
+      calendars,
+      myEmployeeIds,
+      myLegacyCalIds,
+      rosterName,
+    }),
+  );
+
+  const isWorkEvent = (ev: T) =>
+    Boolean(ev.organization_id) || calendarById.get(ev.calendar_id)?.category === 'work';
+
+  const ownTodayEvents = ownEvents.filter(
+    (ev) => getLocalDateParts(new Date(ev.start_time), timeZone).dateStr === todayStr,
+  );
+  const ownWorkEvents = ownEvents.filter(isWorkEvent);
+  const ownTodayWorkEvents = ownTodayEvents.filter(isWorkEvent);
+
+  const upcomingWorkShift =
+    ownWorkEvents
+      .filter((ev) => {
+        const endMs = new Date(ev.end_time).getTime();
+        return Number.isFinite(endMs) && endMs >= nowMs;
+      })
+      .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())[0] ??
+    null;
+
+  const upcomingPersonalEvents = ownEvents
+    .filter((ev) => {
+      if (isWorkEvent(ev)) return false;
+      const endMs = new Date(ev.end_time).getTime();
+      return Number.isFinite(endMs) && endMs >= nowMs;
+    })
+    .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
+    .slice(0, personalLimit);
+
+  return {
+    ownEvents,
+    ownTodayEvents,
+    ownWorkEvents,
+    ownTodayWorkEvents,
+    upcomingWorkShift,
+    upcomingPersonalEvents,
+  };
+}
+
+export interface TodayMedSlotSummary {
+  medicationId: string;
+  name: string;
+  dosage: string | null;
+  scheduledTime: string;
+  taken: boolean;
+}
+
+export interface TodayMedSummary {
+  totalSlots: number;
+  takenCount: number;
+  pendingCount: number;
+  nextPendingSlot: TodayMedSlotSummary | null;
+  slots: TodayMedSlotSummary[];
+}
+
+/**
+ * Resume el progreso diario de tomas de medicación activas y selecciona la próxima pendiente.
+ */
+export function computeTodayMedSummary(params: {
+  medications: Array<{
+    id: string;
+    name: string;
+    dosage?: string | null;
+    schedule_times: string[];
+    active?: boolean;
+  }>;
+  logs: Array<{
+    medication_id: string;
+    scheduled_time: string;
+    taken: boolean;
+  }>;
+  nowTimeStr: string;
+}): TodayMedSummary {
+  const { medications, logs, nowTimeStr } = params;
+  const takenSet = new Set<string>();
+  for (const log of logs) {
+    if (log.taken) {
+      takenSet.add(`${log.medication_id}__${log.scheduled_time}`);
+    }
+  }
+
+  const slots: TodayMedSlotSummary[] = [];
+  for (const med of medications) {
+    if (med.active === false) continue;
+    for (const scheduledTime of med.schedule_times) {
+      slots.push({
+        medicationId: med.id,
+        name: med.name,
+        dosage: med.dosage ?? null,
+        scheduledTime,
+        taken: takenSet.has(`${med.id}__${scheduledTime}`),
+      });
+    }
+  }
+
+  slots.sort((a, b) => {
+    const timeCmp = a.scheduledTime.localeCompare(b.scheduledTime);
+    if (timeCmp !== 0) return timeCmp;
+    return a.name.localeCompare(b.name);
+  });
+
+  const pendingSlots = slots.filter((s) => !s.taken);
+  const takenCount = slots.length - pendingSlots.length;
+  const nextPendingSlot =
+    pendingSlots.find((s) => s.scheduledTime >= nowTimeStr) ?? pendingSlots[0] ?? null;
+
+  return {
+    totalSlots: slots.length,
+    takenCount,
+    pendingCount: pendingSlots.length,
+    nextPendingSlot,
+    slots,
+  };
+}
+
+/**
+ * Calcula alertas de descanso insuficiente (< minRestMinutes) sobre los turnos propios del usuario
+ * a partir de `todayStr` (evitando falsos positivos en turnos partidos intradiarios).
+ */
+export function computePersonalRestAlerts(params: {
+  ownWorkEvents: DashboardWindowEventItem[];
+  userId: string;
+  todayStr: string;
+  timeZone?: string;
+  minRestMinutes?: number;
+}): RestViolationAlert[] {
+  const { ownWorkEvents, userId, todayStr, timeZone = 'Europe/Madrid', minRestMinutes = 720 } = params;
+  if (ownWorkEvents.length === 0) return [];
+
+  const normalized: ScheduleEventItem[] = ownWorkEvents.map((ev) => ({
+    id: ev.id,
+    calendar_id: ev.calendar_id,
+    organization_id: ev.organization_id ?? null,
+    employee_id: userId,
+    department_id: ev.department_id ?? null,
+    title: ev.title,
+    start_time: ev.start_time,
+    end_time: ev.end_time,
+    shift_type: ev.shift_type ?? null,
+    split_group_id: ev.split_group_id ?? null,
+  }));
+
+  const blocks = groupEmployeeDayShifts(normalized, timeZone);
+  return evaluateRestCompliance(blocks, minRestMinutes).filter(
+    (alert) => alert.nextDate >= todayStr,
+  );
+}
+
+/**
+ * Oculta el widget de fichaje en grupos de compañeras salvo que exista un fichaje abierto.
+ */
+export function shouldShowTimeClockWidget(params: {
+  coworkerOnly: boolean;
+  hasActiveClockEntry: boolean;
+}): boolean {
+  return !params.coworkerOnly || params.hasActiveClockEntry;
 }
