@@ -9,9 +9,10 @@ export interface ProtectedNavItem {
  */
 export function getProtectedNavItems(params: {
   employeeOnly: boolean;
+  coworkerOnly?: boolean;
   showMedications: boolean;
 }): ProtectedNavItem[] {
-  const { employeeOnly, showMedications } = params;
+  const { employeeOnly, coworkerOnly = false, showMedications } = params;
 
   const baseItems: ProtectedNavItem[] = employeeOnly
     ? [
@@ -19,12 +20,19 @@ export function getProtectedNavItems(params: {
         { href: '/calendar', label: 'Mi horario', mobileLabel: 'Horario' },
         { href: '/overtime', label: 'Mi bolsa', mobileLabel: 'Mi bolsa' },
       ]
-    : [
-        { href: '/', label: 'Panel', mobileLabel: 'Panel' },
-        { href: '/calendar', label: 'Calendario', mobileLabel: 'Calendario' },
-        { href: '/overtime', label: 'Horas Extras', mobileLabel: 'Horas' },
-        { href: '/team', label: 'Equipo y Turnos', mobileLabel: 'Equipo' },
-      ];
+    : coworkerOnly
+      ? [
+          { href: '/', label: 'Panel', mobileLabel: 'Panel' },
+          { href: '/calendar', label: 'Cuadrante', mobileLabel: 'Cuadrante' },
+          { href: '/overtime', label: 'Mis horas', mobileLabel: 'Horas' },
+          { href: '/team', label: 'Compañeros', mobileLabel: 'Grupo' },
+        ]
+      : [
+          { href: '/', label: 'Panel', mobileLabel: 'Panel' },
+          { href: '/calendar', label: 'Calendario', mobileLabel: 'Calendario' },
+          { href: '/overtime', label: 'Horas Extras', mobileLabel: 'Horas' },
+          { href: '/team', label: 'Equipo y Turnos', mobileLabel: 'Equipo' },
+        ];
 
   if (showMedications) {
     baseItems.push({
@@ -35,4 +43,26 @@ export function getProtectedNavItems(params: {
   }
 
   return baseItems;
+}
+
+/**
+ * Resuelve la etiqueta de contexto del encabezado superior según organización y modo de vista.
+ */
+export function resolveShellContextLabel(params: {
+  activeOrgName: string | null;
+  employeeOnly: boolean;
+  coworkerOnly?: boolean;
+}): string {
+  const { activeOrgName, employeeOnly, coworkerOnly = false } = params;
+
+  if (!activeOrgName) {
+    return 'Centro de operaciones';
+  }
+  if (employeeOnly) {
+    return `${activeOrgName} · Portal empleado`;
+  }
+  if (coworkerOnly) {
+    return `${activeOrgName} · Grupo compartido`;
+  }
+  return `${activeOrgName} · Operaciones`;
 }
