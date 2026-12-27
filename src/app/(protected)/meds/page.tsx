@@ -5,7 +5,8 @@ import {
   getRequestSupabase,
   requireAuthenticatedUser,
 } from '@/lib/services/requestContextService';
-import { getLocalDateParts } from '@/lib/time';
+import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
+import { computeMedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
 import { MedsChecklist } from '@/components/MedsChecklist';
 import { PersonalNotesCard } from '@/components/PersonalNotesCard';
 import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
@@ -60,6 +61,7 @@ export default async function MedsPage() {
   }
 
   const logDate = getLocalDateParts(new Date(), timeZone).dateStr;
+  const adherenceStartDate = addDaysToIsoDate(logDate, -6);
 
   const [{ data: meds, error: medsError }, { data: logs, error: logsError }, personalNotesResult] =
     await Promise.all([
@@ -73,7 +75,9 @@ export default async function MedsPage() {
         .from('medication_logs')
         .select('id, user_id, medication_id, log_date, scheduled_time, taken, taken_at, created_at')
         .eq('user_id', user.id)
-        .eq('log_date', logDate),
+        .gte('log_date', adherenceStartDate)
+        .lte('log_date', logDate)
+        .limit(2000),
       listRecentPersonalNotes(supabase, user.id, 30),
     ]);
 
@@ -96,6 +100,15 @@ export default async function MedsPage() {
       </section>
     );
   }
+
+  const todayLogs = (logs ?? []).filter((l) => l.log_date === logDate);
+  const adherenceSummary = computeMedicationAdherenceSummary({
+    medications: meds ?? [],
+    logs: logs ?? [],
+    todayDateStr: logDate,
+    timeZone,
+    windowDays: 7,
+  });
 
   return (
     <section className="mx-auto max-w-3xl space-y-5">
@@ -121,7 +134,7 @@ export default async function MedsPage() {
         timeZone={timeZone}
         logDate={logDate}
         medications={meds ?? []}
-        initialLogs={logs ?? []}
+        initialLogs={todayLogs}
       />
 
       <PersonalNotesCard
@@ -130,6 +143,7 @@ export default async function MedsPage() {
         initialNotes={personalNotesResult.notes}
         schemaPending={personalNotesResult.schemaPending}
         loadError={personalNotesResult.error}
+        adherenceSummary={adherenceSummary}
       />
     </section>
   );

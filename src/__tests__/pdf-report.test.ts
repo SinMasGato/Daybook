@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildBackupEventRows,
+  buildMedicationAdherencePdfRows,
+  exportPersonalNotesPdf,
   buildOvertimePdfRows,
   formatLoggedTimestampEs,
   formatOvertimeStatusLabel,
@@ -88,5 +90,52 @@ describe('pdfReport helpers', () => {
     expect(rows[0][4]).toContain('Cierre sala');
     expect(rows[0][4]).toContain('Previsto 16:00-22:00 / Real 16:00-23:00');
     expect(rows[0][4]).toContain('a las 23:20');
+  });
+
+  it('construye filas de adherencia sanitizando caracteres de control y formatos', () => {
+    const rows = buildMedicationAdherencePdfRows({
+      startDateStr: '2026-12-21',
+      endDateStr: '2026-12-27',
+      windowDays: 7,
+      totalScheduled: 14,
+      totalTaken: 10,
+      overallPct: 71,
+      items: [
+        {
+          id: 'm1',
+          name: 'Ibuprofeno\n\u0007 600',
+          dosage: '1\tcomp.',
+          active: true,
+          scheduledSlots: 14,
+          takenSlots: 10,
+          adherencePct: 71,
+        },
+        {
+          id: 'm2',
+          name: 'Suplemento',
+          dosage: null,
+          active: true,
+          scheduledSlots: 0,
+          takenSlots: 0,
+          adherencePct: null,
+        },
+        {
+          id: 'm3',
+          name: 'Antibiótico',
+          dosage: '500mg',
+          active: false,
+          scheduledSlots: 0,
+          takenSlots: 2,
+          adherencePct: null,
+        },
+      ],
+    });
+
+    expect(rows).toEqual([
+      ['Ibuprofeno 600', '1 comp.', 'Activa', '10/14', '71%'],
+      ['Suplemento', '-', 'Activa', '0/0', 'Sin pauta'],
+      ['Antibiótico', '500mg', 'Pausada', '2 reg.', 'Histórico'],
+    ]);
+    expect(typeof exportPersonalNotesPdf).toBe('function');
   });
 });

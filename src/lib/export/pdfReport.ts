@@ -2,6 +2,7 @@ import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import { PERSONAL_NOTE_CATEGORY_LABELS } from '@/lib/services/personalNotesService';
 import type { MonthlyPayrollRow, PayrollExportMeta } from '@/lib/services/payrollExportService';
 import type { PersonalNoteCategory } from '@/types/database';
+import type { MedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
 import {
   formatMinutesToHoursMinutes,
   formatShortDateEs,
@@ -465,9 +466,32 @@ export function buildPersonalNotesPdfRows(notes: PersonalNotePdfRow[]): string[]
 /**
  * Exporta la bitácora privada personal en PDF con cabecera neutra (sin email ni datos de empresa).
  */
+export function buildMedicationAdherencePdfRows(summary: MedicationAdherenceSummary): string[][] {
+  return summary.items.map((item) => {
+    const statusLabel = item.active ? 'Activa' : 'Pausada';
+    const slotsLabel = item.active
+      ? `${item.takenSlots}/${item.scheduledSlots}`
+      : `${item.takenSlots} reg.`;
+    const pctLabel =
+      item.adherencePct !== null
+        ? `${item.adherencePct}%`
+        : item.active
+          ? 'Sin pauta'
+          : 'Histórico';
+    return [
+      sanitizePdfText(item.name),
+      sanitizePdfText(item.dosage),
+      statusLabel,
+      slotsLabel,
+      pctLabel,
+    ];
+  });
+}
+
 export async function exportPersonalNotesPdf(params: {
   notes: PersonalNotePdfRow[];
   fileName: string;
+  adherenceSummary?: MedicationAdherenceSummary;
 }) {
   const { doc, autoTable } = await createEnterprisePdf(
     'Daybook · Bitácora Privada Personal',
@@ -491,10 +515,57 @@ export async function exportPersonalNotesPdf(params: {
     { label: 'NOTAS DEL DÍA', value: String(counts.note) },
   ]);
 
+  let tableStartY = nextY;
+
+  if (params.adherenceSummary) {
+    const summary = params.adherenceSummary;
+    const adherenceRows = buildMedicationAdherencePdfRows(summary);
+    const overallLabel =
+      summary.overallPct !== null
+        ? `Global: ${summary.overallPct}% (${summary.totalTaken}/${summary.totalScheduled} tomas)`
+        : 'Sin pautas activas';
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(...SLATE_TEXT);
+    doc.text('Adherencia de medicación (últimos 7 días)', 14, tableStartY);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...MUTED_TEXT);
+    doc.text(
+      `${formatShortDateEs(summary.startDateStr)} - ${formatShortDateEs(summary.endDateStr)} · ${overallLabel}`,
+      14,
+      tableStartY + 4.5,
+    );
+
+    autoTable(doc, {
+      startY: tableStartY + 7,
+      head: [['Medicación', 'Dosis', 'Estado', 'Tomas (7d)', 'Adherencia']],
+      body:
+        adherenceRows.length > 0
+          ? adherenceRows
+          : [['Sin medicación registrada en este periodo', '-', '-', '-', '-']],
+      theme: 'striped',
+      headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+      bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+      alternateRowStyles: { fillColor: SURFACE_BG },
+      styles: { cellPadding: 2.5, overflow: 'linebreak' },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+
+    tableStartY = getLastTableEndY(doc, tableStartY + 20) + 9;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(...SLATE_TEXT);
+    doc.text('Bitácora de salud, citas y notas', 14, tableStartY);
+    tableStartY += 3;
+  }
+
   const rows = buildPersonalNotesPdfRows(params.notes);
 
   autoTable(doc, {
-    startY: nextY,
+    startY: tableStartY,
     head: [['Fecha', 'Tipo', 'Título', 'Detalle']],
     body: rows.length > 0 ? rows : [['-', '-', 'Sin apuntes registrados', '-']],
     theme: 'striped',
@@ -505,6 +576,6 @@ export async function exportPersonalNotesPdf(params: {
     margin: { left: 14, right: 14, bottom: 16 },
   });
 
-  addPdfFooters(doc, 'Daybook · Bitácora privada personal');
+  addPdfFooters(doc, 'Documento confidencial de uso personal');
   doc.save(params.fileName);
 }
