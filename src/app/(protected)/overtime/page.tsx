@@ -1,16 +1,16 @@
-import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
 import { OvertimeLedger } from '@/components/OvertimeLedger';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import {
   fetchWorkEventsForUser,
-  isMissingColumnError,
   resolveUserWorkContext,
 } from '@/lib/cron/reminders';
+import { type OrganizationWithRole } from '@/lib/services/organizationService';
 import {
-  listUserOrganizations,
-  type OrganizationWithRole,
-} from '@/lib/services/organizationService';
+  getCurrentUserOrganizations,
+  getCurrentUserSettings,
+  getRequestSupabase,
+  requireAuthenticatedUser,
+} from '@/lib/services/requestContextService';
 import { listTimeClockEntries, type TimeClockEntryRow } from '@/lib/services/timeClockService';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,7 @@ const WORK_EVENTS_LOOKBACK_DAYS = 90;
 const WORK_EVENTS_LOOKAHEAD_DAYS = 30;
 
 async function loadRecentWorkEvents(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: Awaited<ReturnType<typeof getRequestSupabase>>,
   userId: string,
   rosterName: string | null,
 ) {
@@ -65,14 +65,10 @@ interface OvertimePageProps {
 }
 
 export default async function OvertimePage({ searchParams }: OvertimePageProps) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect('/login');
-  }
+  const [supabase, user] = await Promise.all([
+    getRequestSupabase(),
+    requireAuthenticatedUser(),
+  ]);
 
   const params = await searchParams;
   const openNewOnLoad =
@@ -80,13 +76,9 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const rawKind = Array.isArray(params.kind) ? params.kind[0] : params.kind;
   const openRequestOnLoad = openNewOnLoad && rawKind === 'request';
 
-  const [settingsResult, entriesResult, totalsResult, orgsResult, clockResult] =
+  const [settings, entriesResult, totalsResult, orgsResult, clockResult] =
     await Promise.all([
-      supabase
-        .from('user_settings')
-        .select('timezone, roster_name')
-        .eq('user_id', user.id)
-        .maybeSingle(),
+      getCurrentUserSettings(user.id),
       supabase
         .from('overtime_entries')
         .select(
@@ -101,24 +93,15 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
         .from('overtime_entries')
         .select('entry_type, minutes, status, voided_at')
         .eq('user_id', user.id),
-      listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+      getCurrentUserOrganizations(),
       listTimeClockEntries(supabase, { userId: user.id, limit: 200 }).catch(() => ({
         ok: false as const,
         error: '',
       })),
     ]);
 
-  let timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
-  let rosterName = settingsResult.data?.roster_name ?? null;
-  if (settingsResult.error && isMissingColumnError(settingsResult.error)) {
-    const legacySettings = await supabase
-      .from('user_settings')
-      .select('timezone')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    timeZone = legacySettings.data?.timezone ?? 'Europe/Madrid';
-    rosterName = null;
-  }
+  const timeZone = settings?.timezone ?? 'Europe/Madrid';
+  const rosterName = settings?.roster_name ?? null;
 
   let entriesData = entriesResult.data ?? [];
   let entriesCount = entriesResult.count;
@@ -151,7 +134,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
     totalsData = legacyTotals.data ?? [];
   }
 
-  const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
+  const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
   const clockEntries: TimeClockEntryRow[] = clockResult.ok ? clockResult.data : [];
   const initialSummary = computeOvertimeSummary(totalsData);
   const initialTotalCount = entriesCount ?? entriesData.length;

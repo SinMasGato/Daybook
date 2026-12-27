@@ -1,5 +1,4 @@
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   listOrgDepartments,
@@ -7,12 +6,17 @@ import {
   listOrgInvites,
   listOrgMembers,
   listOrgOvertimeEntries,
-  listUserOrganizations,
   type DepartmentRow,
   type EmployeeRow,
   type OrganizationInviteRow,
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
+import {
+  getCurrentUserOrganizations,
+  getCurrentUserSettings,
+  getRequestSupabase,
+  requireAuthenticatedUser,
+} from '@/lib/services/requestContextService';
 import {
   isEmployeeOnlyView,
   listOrgAuditLogs,
@@ -48,16 +52,12 @@ function getPayrollEventWindowIso(): { startIso: string; endIso: string } {
 }
 
 export default async function TeamPage({ searchParams }: TeamPageProps) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([
+    getRequestSupabase(),
+    requireAuthenticatedUser(),
+  ]);
 
-  if (!user) {
-    redirect('/login');
-  }
-
-  const orgsResult = await listUserOrganizations(supabase);
+  const orgsResult = await getCurrentUserOrganizations();
   if (!orgsResult.ok) {
     const isMissingSchema = orgsResult.code === 'MISSING_SCHEMA';
     return (
@@ -77,7 +77,7 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
     );
   }
 
-  const organizations = orgsResult.data;
+  const organizations = [...orgsResult.data];
   const params = await searchParams;
   const rawJoinCode = Array.isArray(params.code) ? params.code[0] : params.code;
   const initialJoinCode = rawJoinCode?.trim() ? rawJoinCode.trim().toUpperCase() : null;
@@ -120,17 +120,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   let auditLogs: AuditLogRow[] = [];
   let orgEvents: PayrollEventInput[] = [];
   let orgClockEntries: TimeClockEntryRow[] = [];
-  let timeZone = 'Europe/Madrid';
   const mfaStatusByUserId: Record<string, boolean | null> = {};
-
-  const settingsRes = await supabase
-    .from('user_settings')
-    .select('timezone')
-    .eq('user_id', user.id)
-    .maybeSingle();
-  if (settingsRes.data?.timezone) {
-    timeZone = settingsRes.data.timezone;
-  }
+  const settings = await getCurrentUserSettings(user.id);
+  const timeZone = settings?.timezone ?? 'Europe/Madrid';
 
   if (selectedOrg) {
     const isOwner = selectedOrg.role === 'owner';

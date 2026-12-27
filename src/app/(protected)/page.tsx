@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import {
   Activity,
   AlertTriangle,
@@ -14,16 +13,21 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/server';
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import {
   isCoworkerGroupOnlyView,
   listOrgDepartments,
   listOrgEmployees,
-  listUserOrganizations,
   type DepartmentRow,
   type EmployeeRow,
 } from '@/lib/services/organizationService';
+import {
+  getCurrentUserCalendars,
+  getCurrentUserOrganizations,
+  getCurrentUserSettings,
+  getRequestSupabase,
+  requireAuthenticatedUser,
+} from '@/lib/services/requestContextService';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import { computeWeeklyWorkCardSummary } from '@/lib/services/scheduleService';
 import {
@@ -64,24 +68,16 @@ function getGreeting(timeStr: string): string {
 }
 
 export default async function TodayPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([
+    getRequestSupabase(),
+    requireAuthenticatedUser(),
+  ]);
 
-  if (!user) {
-    redirect('/login');
-  }
+  const settings = await getCurrentUserSettings(user.id);
 
-  const settingsResult = await supabase
-    .from('user_settings')
-    .select('*')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
-  const rosterName = settingsResult.data?.roster_name ?? null;
-  const showMedications = settingsResult.data?.show_medications ?? true;
+  const timeZone = settings?.timezone ?? 'Europe/Madrid';
+  const rosterName = settings?.roster_name ?? null;
+  const showMedications = settings?.show_medications ?? true;
   const now = new Date();
   const nowMs = now.getTime();
   const localNow = getLocalDateParts(now, timeZone);
@@ -114,7 +110,7 @@ export default async function TodayPage() {
   });
 
   const [
-    calendarsResult,
+    calendarsContext,
     eventsResult,
     overtimeResult,
     orgsResult,
@@ -124,7 +120,7 @@ export default async function TodayPage() {
     medLogsResult,
     personalNotesResult,
   ] = await Promise.all([
-    supabase.from('calendars').select('*'),
+    getCurrentUserCalendars(),
     supabase
       .from('events')
       .select('*')
@@ -135,7 +131,7 @@ export default async function TodayPage() {
       .from('overtime_entries')
       .select('entry_type, minutes, status, voided_at')
       .eq('user_id', user.id),
-    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+    getCurrentUserOrganizations(),
     getActiveClockEntry(supabase, user.id).catch(() => ({
       ok: false as const,
       error: '',
@@ -195,7 +191,7 @@ export default async function TodayPage() {
   const activeClockEntry: TimeClockEntryRow | null = activeClockRes.ok ? activeClockRes.data : null;
   const recentClockEntries: TimeClockEntryRow[] = recentClockRes.ok ? recentClockRes.data : [];
 
-  const organizations = orgsResult.ok ? orgsResult.data : [];
+  const organizations = orgsResult.ok ? [...orgsResult.data] : [];
   const primaryOrg = organizations[0] ?? null;
   const employeeOnly = isEmployeeOnlyView(organizations);
   const coworkerOnly = isCoworkerGroupOnlyView(organizations);
@@ -225,13 +221,16 @@ export default async function TodayPage() {
     }
   }
 
-  const activeCalendars = (calendarsResult.data ?? []).filter((cal) => !cal.deleted_at);
+  const activeCalendars = [...calendarsContext.calendars];
+  const { trashedIds } = calendarsContext;
   const calendarMap = new Map<string, { name: string; color: string; category: string }>();
   for (const cal of activeCalendars) {
     calendarMap.set(cal.id, { name: cal.name, color: cal.color, category: cal.category });
   }
 
-  const allWindowEvents = (eventsResult.data ?? []).filter((ev) => calendarMap.has(ev.calendar_id));
+  const allWindowEvents = (eventsResult.data ?? []).filter(
+    (ev) => !trashedIds.has(ev.calendar_id) && calendarMap.has(ev.calendar_id),
+  );
   const todayEvents = allWindowEvents.filter(
     (ev) => getLocalDateParts(new Date(ev.start_time), timeZone).dateStr === todayStr,
   );

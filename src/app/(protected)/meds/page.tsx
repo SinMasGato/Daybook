@@ -1,7 +1,10 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, Lock, Pill, Settings } from 'lucide-react';
-import { createClient } from '@/lib/supabase/server';
+import {
+  getCurrentUserSettings,
+  getRequestSupabase,
+  requireAuthenticatedUser,
+} from '@/lib/services/requestContextService';
 import { getLocalDateParts } from '@/lib/time';
 import { MedsChecklist } from '@/components/MedsChecklist';
 import { PersonalNotesCard } from '@/components/PersonalNotesCard';
@@ -10,38 +13,14 @@ import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
 export const dynamic = 'force-dynamic';
 
 export default async function MedsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([
+    getRequestSupabase(),
+    requireAuthenticatedUser(),
+  ]);
 
-  if (!user) {
-    redirect('/login');
-  }
-
-  let timeZone = 'Europe/Madrid';
-  let showMedications = true;
-
-  const fullSettings = await supabase
-    .from('user_settings')
-    .select('timezone, show_medications')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (
-    fullSettings.error &&
-    (fullSettings.error.code === '42703' || fullSettings.error.code === 'PGRST204')
-  ) {
-    const baseSettings = await supabase
-      .from('user_settings')
-      .select('timezone')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    timeZone = baseSettings.data?.timezone ?? 'Europe/Madrid';
-  } else if (fullSettings.data) {
-    timeZone = fullSettings.data.timezone ?? 'Europe/Madrid';
-    showMedications = fullSettings.data.show_medications ?? true;
-  }
+  const settings = await getCurrentUserSettings(user.id);
+  const timeZone = settings?.timezone ?? 'Europe/Madrid';
+  const showMedications = settings?.show_medications ?? true;
 
   if (!showMedications) {
     return (
