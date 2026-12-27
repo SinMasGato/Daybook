@@ -4,6 +4,8 @@ import { AlertTriangle, ArrowLeft, Lock, Pill, Settings } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { getLocalDateParts } from '@/lib/time';
 import { MedsChecklist } from '@/components/MedsChecklist';
+import { PersonalNotesCard } from '@/components/PersonalNotesCard';
+import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,19 +82,21 @@ export default async function MedsPage() {
 
   const logDate = getLocalDateParts(new Date(), timeZone).dateStr;
 
-  const [{ data: meds, error: medsError }, { data: logs, error: logsError }] = await Promise.all([
-    supabase
-      .from('medications')
-      .select('id, user_id, name, dosage, schedule_times, notes, active, created_at')
-      .eq('user_id', user.id)
-      .order('active', { ascending: false })
-      .order('created_at', { ascending: true }),
-    supabase
-      .from('medication_logs')
-      .select('id, user_id, medication_id, log_date, scheduled_time, taken, taken_at, created_at')
-      .eq('user_id', user.id)
-      .eq('log_date', logDate),
-  ]);
+  const [{ data: meds, error: medsError }, { data: logs, error: logsError }, personalNotesResult] =
+    await Promise.all([
+      supabase
+        .from('medications')
+        .select('id, user_id, name, dosage, schedule_times, notes, active, created_at')
+        .eq('user_id', user.id)
+        .order('active', { ascending: false })
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('medication_logs')
+        .select('id, user_id, medication_id, log_date, scheduled_time, taken, taken_at, created_at')
+        .eq('user_id', user.id)
+        .eq('log_date', logDate),
+      listRecentPersonalNotes(supabase, user.id, 30),
+    ]);
 
   if (medsError || logsError) {
     return (
@@ -124,10 +128,10 @@ export default async function MedsPage() {
               Espacio privado · Solo tú puedes verlo
             </div>
             <h2 className="text-lg font-bold tracking-tight text-[#0F172A]">
-              Medicación y suplementos
+              Medicación y bitácora privada
             </h2>
             <p className="text-xs text-[#64748B]">
-              Lleva el control diario de tus tomas y recibe avisos privados en tus horarios.
+              Lleva el control diario de tus tomas, avisos privados y apuntes personales de salud.
             </p>
           </div>
         </div>
@@ -139,6 +143,14 @@ export default async function MedsPage() {
         logDate={logDate}
         medications={meds ?? []}
         initialLogs={logs ?? []}
+      />
+
+      <PersonalNotesCard
+        userId={user.id}
+        todayDateStr={logDate}
+        initialNotes={personalNotesResult.notes}
+        schemaPending={personalNotesResult.schemaPending}
+        loadError={personalNotesResult.error}
       />
     </section>
   );

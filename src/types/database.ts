@@ -14,6 +14,7 @@ export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voide
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
 export type OrganizationMode = 'company' | 'coworker_group';
 export type MembershipStatus = 'active' | 'inactive';
+export type PersonalNoteCategory = 'appointment' | 'symptom' | 'reminder' | 'note';
 export type NotificationType =
   | 'medication'
   | 'overtime_check'
@@ -890,6 +891,39 @@ export interface Database {
             referencedColumns: ['id'];
           },
         ];
+      };
+      personal_notes: {
+        Row: {
+          id: string;
+          user_id: string;
+          note_date: string;
+          category: PersonalNoteCategory;
+          title: string;
+          content: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          note_date: string;
+          category: PersonalNoteCategory;
+          title: string;
+          content?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          note_date?: string;
+          category?: PersonalNoteCategory;
+          title?: string;
+          content?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       push_subscriptions: {
         Row: {
