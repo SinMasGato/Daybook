@@ -1,15 +1,19 @@
-import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
 import { CalendarView } from '@/components/CalendarView';
 import {
   listOrgDepartments,
   listOrgEmployees,
-  listUserOrganizations,
   type DepartmentRow,
   type EmployeeRow,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
+import {
+  getCurrentUserCalendars,
+  getCurrentUserOrganizations,
+  getCurrentUserSettings,
+  getRequestSupabase,
+  requireAuthenticatedUser,
+} from '@/lib/services/requestContextService';
 import { getLocalDateParts } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -25,23 +29,15 @@ interface CalendarPageProps {
 const MONTH_PARAM_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export default async function CalendarPage({ searchParams }: CalendarPageProps) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([
+    getRequestSupabase(),
+    requireAuthenticatedUser(),
+  ]);
 
-  if (!user) {
-    redirect('/login');
-  }
+  const settings = await getCurrentUserSettings(user.id);
 
-  const settingsResult = await supabase
-    .from('user_settings')
-    .select('*')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  const timeZone = settingsResult.data?.timezone ?? 'Europe/Madrid';
-  const rosterName = settingsResult.data?.roster_name ?? null;
+  const timeZone = settings?.timezone ?? 'Europe/Madrid';
+  const rosterName = settings?.roster_name ?? null;
   const todayMonth = getLocalDateParts(new Date(), timeZone).dateStr.slice(0, 7);
 
   const params = await searchParams;
@@ -60,23 +56,18 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const rangeStartIso = windowStart.toISOString();
   const rangeEndIso = windowEnd.toISOString();
 
-  const [calendarsResult, eventsResult, orgsResult] = await Promise.all([
-    // Sin filtro por user_id: RLS devuelve los calendarios propios y los de la organización.
-    // select('*') evita errores si la migración 005 (deleted_at) aún no se ejecutó.
-    supabase
-      .from('calendars')
-      .select('*')
-      .order('created_at', { ascending: true }),
+  const [calendarsContext, eventsResult, orgsResult] = await Promise.all([
+    getCurrentUserCalendars(),
     supabase
       .from('events')
       .select('*')
       .gte('end_time', rangeStartIso)
       .lte('start_time', rangeEndIso)
       .order('start_time', { ascending: true }),
-    listUserOrganizations(supabase).catch(() => ({ ok: false as const, error: '' })),
+    getCurrentUserOrganizations(),
   ]);
 
-  const organizations: OrganizationWithRole[] = orgsResult.ok ? orgsResult.data : [];
+  const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
   const primaryOrg = organizations[0] ?? null;
   const activeOrgId = primaryOrg?.id ?? null;
   const employeeOnly = isEmployeeOnlyView(organizations);
@@ -98,11 +89,8 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     if (empResult.ok) employees = empResult.data;
   }
 
-  const allCalendars = calendarsResult.data ?? [];
-  const activeAllCalendars = allCalendars.filter((c) => !c.deleted_at);
-  const trashedIds = new Set(
-    allCalendars.filter((c) => Boolean(c.deleted_at)).map((c) => c.id),
-  );
+  const activeAllCalendars = [...calendarsContext.calendars];
+  const { trashedIds } = calendarsContext;
   const rawEvents = (eventsResult.data ?? []).filter((ev) => !trashedIds.has(ev.calendar_id));
 
   let calendars = activeAllCalendars;
