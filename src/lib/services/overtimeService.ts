@@ -8,9 +8,23 @@ import {
   getLocalDateParts,
 } from '@/lib/time';
 import { recordAuditEvent } from '@/lib/services/auditService';
+import {
+  isCoworkerGroupOnlyView,
+  type OrganizationWithRole,
+} from '@/lib/services/organizationService';
 import { rejectApprovalSchema } from '@/lib/validation/hr';
 
 type OvertimeEntry = Database['public']['Tables']['overtime_entries']['Row'];
+
+/**
+ * Indica si la vista de horas extras debe consultar el historial de fichajes.
+ * En grupos de compañeras (coworker_group exclusivo) se omite para ahorrar consultas SSR.
+ */
+export function shouldLoadTimeClockForOvertime(
+  organizations: OrganizationWithRole[],
+): boolean {
+  return !isCoworkerGroupOnlyView(organizations);
+}
 
 export interface OvertimeSummary {
   earnedMinutes: number;

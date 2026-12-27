@@ -14,7 +14,10 @@ import { recordAuditEvent } from '@/lib/services/auditService';
 import { calendarIdSchema, personalCalendarInputSchema } from '@/lib/validation/calendar';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
-type EventRow = Database['public']['Tables']['events']['Row'];
+type EventRow = Omit<Database['public']['Tables']['events']['Row'], 'created_at' | 'external_shift_id'> & {
+  created_at?: string;
+  external_shift_id?: string | null;
+};
 
 export interface CalendarManageModalsProps {
   userId: string;

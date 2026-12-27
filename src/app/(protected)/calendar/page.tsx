@@ -34,7 +34,10 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     requireAuthenticatedUser(),
   ]);
 
-  const settings = await getCurrentUserSettings(user.id);
+  const [settings, orgsResult] = await Promise.all([
+    getCurrentUserSettings(user.id),
+    getCurrentUserOrganizations(),
+  ]);
 
   const timeZone = settings?.timezone ?? 'Europe/Madrid';
   const rosterName = settings?.roster_name ?? null;
@@ -49,24 +52,6 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const rawNew = Array.isArray(params.new) ? params.new[0] : params.new;
   const openNewOnLoad = rawNew === 'true';
 
-  // Ventana acotada de ±45 días alrededor del mes visible para evitar cargar años completos.
-  const [year, mon] = activeMonth.split('-').map(Number);
-  const windowStart = new Date(Date.UTC(year, mon - 1, -44, 0, 0, 0));
-  const windowEnd = new Date(Date.UTC(year, mon, 46, 23, 59, 59));
-  const rangeStartIso = windowStart.toISOString();
-  const rangeEndIso = windowEnd.toISOString();
-
-  const [calendarsContext, eventsResult, orgsResult] = await Promise.all([
-    getCurrentUserCalendars(),
-    supabase
-      .from('events')
-      .select('*')
-      .gte('end_time', rangeStartIso)
-      .lte('start_time', rangeEndIso)
-      .order('start_time', { ascending: true }),
-    getCurrentUserOrganizations(),
-  ]);
-
   const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
   const primaryOrg = organizations[0] ?? null;
   const activeOrgId = primaryOrg?.id ?? null;
@@ -77,17 +62,36 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       primaryOrg.role === 'manager'
     : true;
 
-  let departments: DepartmentRow[] = [];
-  let employees: EmployeeRow[] = [];
+  // Ventana acotada de ±45 días alrededor del mes visible para evitar cargar años completos.
+  const [year, mon] = activeMonth.split('-').map(Number);
+  const windowStart = new Date(Date.UTC(year, mon - 1, -44, 0, 0, 0));
+  const windowEnd = new Date(Date.UTC(year, mon, 46, 23, 59, 59));
+  const rangeStartIso = windowStart.toISOString();
+  const rangeEndIso = windowEnd.toISOString();
 
-  if (activeOrgId) {
-    const [deptResult, empResult] = await Promise.all([
-      listOrgDepartments(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' })),
-      listOrgEmployees(supabase, activeOrgId, { activeOnly: true }).catch(() => ({ ok: false as const, error: '' })),
-    ]);
-    if (deptResult.ok) departments = deptResult.data;
-    if (empResult.ok) employees = empResult.data;
-  }
+  const [calendarsContext, eventsResult, deptResult, empResult] = await Promise.all([
+    getCurrentUserCalendars(),
+    supabase
+      .from('events')
+      .select(
+        'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time',
+      )
+      .gte('end_time', rangeStartIso)
+      .lte('start_time', rangeEndIso)
+      .order('start_time', { ascending: true }),
+    activeOrgId
+      ? listOrgDepartments(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' }))
+      : Promise.resolve({ ok: false as const, error: '' }),
+    activeOrgId
+      ? listOrgEmployees(supabase, activeOrgId, { activeOnly: true }).catch(() => ({
+          ok: false as const,
+          error: '',
+        }))
+      : Promise.resolve({ ok: false as const, error: '' }),
+  ]);
+
+  const departments: DepartmentRow[] = deptResult.ok ? deptResult.data : [];
+  const employees: EmployeeRow[] = empResult.ok ? empResult.data : [];
 
   const activeAllCalendars = [...calendarsContext.calendars];
   const { trashedIds } = calendarsContext;
