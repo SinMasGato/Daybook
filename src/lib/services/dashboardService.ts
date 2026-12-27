@@ -445,3 +445,88 @@ export function shouldShowTimeClockWidget(params: {
 }): boolean {
   return !params.coworkerOnly || params.hasActiveClockEntry;
 }
+
+export interface CoworkerTodayShift {
+  id: string;
+  displayName: string;
+  initials: string;
+  color: string;
+  startTimeLabel: string;
+  endTimeLabel: string;
+}
+
+/**
+ * Devuelve la lista minimizada de turnos de compañeras hoy en el cuadrante compartido.
+ * Excluye eventos personales y turnos propios, sin exponer identificadores ni notas.
+ */
+export function computeCoworkerTodayShifts(params: {
+  todayEvents: DashboardWindowEventItem[];
+  calendarMetaById: Record<string, { name: string; color: string; category?: string }>;
+  calendars: DashboardCalendarRef[];
+  employees: DashboardEmployeeCandidate[];
+  myEmployeeIds: Set<string>;
+  myLegacyCalIds: Set<string>;
+  rosterName?: string | null;
+  userId: string;
+  timeZone: string;
+}): CoworkerTodayShift[] {
+  const {
+    todayEvents,
+    calendarMetaById,
+    calendars,
+    employees,
+    myEmployeeIds,
+    myLegacyCalIds,
+    rosterName,
+    userId,
+    timeZone,
+  } = params;
+
+  const shifts: CoworkerTodayShift[] = [];
+
+  for (const ev of todayEvents) {
+    if (!ev.organization_id) continue;
+
+    if (
+      isOwnDashboardEvent({
+        event: ev,
+        userId,
+        employees,
+        calendars,
+        myEmployeeIds,
+        myLegacyCalIds,
+        rosterName,
+      })
+    ) {
+      continue;
+    }
+
+    const startMs = new Date(ev.start_time).getTime();
+    const endMs = new Date(ev.end_time).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      continue;
+    }
+
+    const resolvedEmp = resolveEventEmployee({ event: ev, employees, calendars });
+    const calMeta = calendarMetaById[ev.calendar_id];
+    const displayName =
+      resolvedEmp?.full_name?.trim() || extractEmployeeDisplayName(ev.title, calMeta?.name);
+
+    shifts.push({
+      id: ev.id,
+      displayName,
+      initials: getInitials(displayName),
+      color: calMeta?.color ?? '#1E3A8A',
+      startTimeLabel: formatTimeInZone(ev.start_time, timeZone),
+      endTimeLabel: formatTimeInZone(ev.end_time, timeZone),
+    });
+  }
+
+  return shifts.sort((a, b) => {
+    const startCmp = a.startTimeLabel.localeCompare(b.startTimeLabel);
+    if (startCmp !== 0) return startCmp;
+    const nameCmp = a.displayName.localeCompare(b.displayName, 'es');
+    if (nameCmp !== 0) return nameCmp;
+    return a.id.localeCompare(b.id);
+  });
+}

@@ -13,6 +13,7 @@ import { TodayMedQuickCard } from '@/components/TodayMedQuickCard';
 import { TimeClockWidget, type ClockShiftOption } from '@/components/TimeClockWidget';
 import {
   shouldShowTimeClockWidget,
+  type CoworkerTodayShift,
   type DashboardWindowEventItem,
   type TodayMedSummary,
 } from '@/lib/services/dashboardService';
@@ -43,6 +44,7 @@ export interface PersonalDashboardViewProps {
   primaryOrgName: string | null;
   coworkerOnly: boolean;
   sharedCoworkersToday: number;
+  coworkerTodayShifts?: CoworkerTodayShift[];
   myTodayEventsCount: number;
   myPlannedMinutes: number;
   netMinutes: number;
@@ -76,6 +78,7 @@ export function PersonalDashboardView({
   primaryOrgName,
   coworkerOnly,
   sharedCoworkersToday,
+  coworkerTodayShifts = [],
   myTodayEventsCount,
   myPlannedMinutes,
   netMinutes,
@@ -96,6 +99,21 @@ export function PersonalDashboardView({
   personalNotesAvailable,
   personalNotesCount,
 }: PersonalDashboardViewProps) {
+  const nextShiftLabel = myUpcomingWorkShift
+    ? `${formatShortDateEs(
+        getLocalDateParts(new Date(myUpcomingWorkShift.start_time), timeZone).dateStr,
+      )} ${formatTimeInZone(myUpcomingWorkShift.start_time, timeZone)} - ${formatTimeInZone(
+        myUpcomingWorkShift.end_time,
+        timeZone,
+      )} · ${myUpcomingWorkShift.title}`
+    : null;
+  const nextMedSlot = showMedications ? todayMedSummary?.nextPendingSlot ?? null : null;
+  const nextMedLabel = nextMedSlot
+    ? `${nextMedSlot.scheduledTime} · ${nextMedSlot.name}${
+        nextMedSlot.dosage ? ` (${nextMedSlot.dosage})` : ''
+      }`
+    : null;
+
   return (
     <section className="space-y-5">
       <TodayOfflineBanner
@@ -104,6 +122,8 @@ export function PersonalDashboardView({
         eventsCount={myTodayEventsCount}
         plannedMinutesToday={myPlannedMinutes}
         netMinutes={netMinutes}
+        nextShiftLabel={nextShiftLabel}
+        nextMedLabel={nextMedLabel}
       />
 
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
@@ -220,6 +240,43 @@ export function PersonalDashboardView({
               </div>
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {coworkerOnly && coworkerTodayShifts.length > 0 ? (
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-[#1E3A8A]" />
+              <h2 className="text-sm font-bold text-[#0F172A]">En el cuadrante hoy</h2>
+            </div>
+            <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+              Ver cuadrante
+            </Link>
+          </div>
+          <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {coworkerTodayShifts.map((shift) => (
+              <li
+                key={shift.id}
+                className="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5"
+              >
+                <span
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                  style={{ backgroundColor: shift.color }}
+                >
+                  {shift.initials}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#0F172A]">
+                    {shift.displayName}
+                  </p>
+                  <p className="text-xs tabular-nums text-[#64748B]">
+                    {shift.startTimeLabel} - {shift.endTimeLabel}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

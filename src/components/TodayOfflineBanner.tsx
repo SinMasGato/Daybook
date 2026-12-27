@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { WifiOff } from 'lucide-react';
+import { parseValidTodaySnapshot, type CachedSnapshot } from '@/lib/offlineSnapshot';
 import { formatMinutesToHoursMinutes } from '@/lib/time';
 
 interface TodayOfflineBannerProps {
@@ -10,14 +11,8 @@ interface TodayOfflineBannerProps {
   eventsCount: number;
   plannedMinutesToday: number;
   netMinutes: number;
-}
-
-interface CachedSnapshot {
-  dateStr: string;
-  eventsCount: number;
-  plannedMinutesToday: number;
-  netMinutes: number;
-  savedAt: string;
+  nextShiftLabel?: string | null;
+  nextMedLabel?: string | null;
 }
 
 /**
@@ -30,6 +25,8 @@ export function TodayOfflineBanner({
   eventsCount,
   plannedMinutesToday,
   netMinutes,
+  nextShiftLabel = null,
+  nextMedLabel = null,
 }: TodayOfflineBannerProps) {
   const [isOffline, setIsOffline] = useState(false);
   const [snapshot, setSnapshot] = useState<CachedSnapshot | null>(null);
@@ -53,6 +50,8 @@ export function TodayOfflineBanner({
           eventsCount,
           plannedMinutesToday,
           netMinutes,
+          nextShiftLabel,
+          nextMedLabel,
           savedAt: new Date().toLocaleTimeString('es-ES', {
             hour: '2-digit',
             minute: '2-digit',
@@ -67,11 +66,9 @@ export function TodayOfflineBanner({
       } else {
         try {
           const raw = window.localStorage.getItem(storageKey);
-          if (raw) {
-            setSnapshot(JSON.parse(raw) as CachedSnapshot);
-          }
+          setSnapshot(parseValidTodaySnapshot(raw, dateStr));
         } catch {
-          // Ignorar JSON corrupto.
+          setSnapshot(null);
         }
       }
     }
@@ -91,7 +88,7 @@ export function TodayOfflineBanner({
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
     };
-  }, [userId, dateStr, eventsCount, plannedMinutesToday, netMinutes]);
+  }, [userId, dateStr, eventsCount, plannedMinutesToday, netMinutes, nextShiftLabel, nextMedLabel]);
 
   if (!isOffline) return null;
 
@@ -108,9 +105,13 @@ export function TodayOfflineBanner({
         </span>
       </div>
       {snapshot ? (
-        <span className="font-semibold tabular-nums">
-          {snapshot.eventsCount} turnos · {formatMinutesToHoursMinutes(snapshot.plannedMinutesToday)}
-        </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold tabular-nums">
+          <span>
+            {snapshot.eventsCount} turnos · {formatMinutesToHoursMinutes(snapshot.plannedMinutesToday)}
+          </span>
+          {snapshot.nextShiftLabel ? <span>Próximo: {snapshot.nextShiftLabel}</span> : null}
+          {snapshot.nextMedLabel ? <span>Toma: {snapshot.nextMedLabel}</span> : null}
+        </div>
       ) : null}
     </div>
   );
