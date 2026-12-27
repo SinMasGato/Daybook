@@ -1,0 +1,421 @@
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  CalendarDays,
+  Clock,
+  Lock,
+  Plus,
+} from 'lucide-react';
+import { TodayOfflineBanner } from '@/components/TodayOfflineBanner';
+import { TodayMedQuickCard } from '@/components/TodayMedQuickCard';
+import { TimeClockWidget, type ClockShiftOption } from '@/components/TimeClockWidget';
+import {
+  shouldShowTimeClockWidget,
+  type DashboardWindowEventItem,
+  type TodayMedSummary,
+} from '@/lib/services/dashboardService';
+import type { RestViolationAlert, WeeklyWorkCardSummary } from '@/lib/services/scheduleService';
+import type { TimeClockEntryRow } from '@/lib/services/timeClockService';
+import {
+  formatMinutesToHoursMinutes,
+  formatShortDateEs,
+  formatTimeInZone,
+  getLocalDateParts,
+} from '@/lib/time';
+
+export interface PersonalDashboardCalendarMeta {
+  name: string;
+  color: string;
+  category: string;
+}
+
+export interface PersonalDashboardViewProps {
+  userId: string;
+  todayStr: string;
+  formattedToday: string;
+  nowTimeStr: string;
+  timeZone: string;
+  greeting: string;
+  dailyFocusMessage: string;
+  primaryOrgId: string | null;
+  primaryOrgName: string | null;
+  coworkerOnly: boolean;
+  sharedCoworkersToday: number;
+  myTodayEventsCount: number;
+  myPlannedMinutes: number;
+  netMinutes: number;
+  earnedMinutes: number;
+  usedMinutes: number;
+  pendingCount: number;
+  showMedications: boolean;
+  todayMedSummary: TodayMedSummary | null;
+  weeklyWorkSummary: WeeklyWorkCardSummary | null;
+  personalRestAlerts: RestViolationAlert[];
+  myUpcomingWorkShift: DashboardWindowEventItem | null;
+  myPersonalEvents: DashboardWindowEventItem[];
+  calendarMetaById: Record<string, PersonalDashboardCalendarMeta>;
+  myTodayShifts: ClockShiftOption[];
+  activeClockEntry: TimeClockEntryRow | null;
+  recentClockEntries: TimeClockEntryRow[];
+  timeClockSchemaPending: boolean;
+  personalNotesAvailable: boolean;
+  personalNotesCount: number;
+}
+
+export function PersonalDashboardView({
+  userId,
+  todayStr,
+  formattedToday,
+  nowTimeStr,
+  timeZone,
+  greeting,
+  dailyFocusMessage,
+  primaryOrgId,
+  primaryOrgName,
+  coworkerOnly,
+  sharedCoworkersToday,
+  myTodayEventsCount,
+  myPlannedMinutes,
+  netMinutes,
+  earnedMinutes,
+  usedMinutes,
+  pendingCount,
+  showMedications,
+  todayMedSummary,
+  weeklyWorkSummary,
+  personalRestAlerts,
+  myUpcomingWorkShift,
+  myPersonalEvents,
+  calendarMetaById,
+  myTodayShifts,
+  activeClockEntry,
+  recentClockEntries,
+  timeClockSchemaPending,
+  personalNotesAvailable,
+  personalNotesCount,
+}: PersonalDashboardViewProps) {
+  return (
+    <section className="space-y-5">
+      <TodayOfflineBanner
+        userId={userId}
+        dateStr={todayStr}
+        eventsCount={myTodayEventsCount}
+        plannedMinutesToday={myPlannedMinutes}
+        netMinutes={netMinutes}
+      />
+
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#64748B]">
+              <span className="inline-flex items-center gap-1.5 text-[#1E3A8A]">
+                <Building2 className="h-3.5 w-3.5" />
+                {primaryOrgName
+                  ? `${primaryOrgName} · ${coworkerOnly ? 'Cuadrante compartido' : 'Mi jornada'}`
+                  : 'Mi jornada'}
+              </span>
+              <span aria-hidden="true">/</span>
+              <span className="rounded bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#334155]">
+                {formattedToday}
+              </span>
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">{greeting}</h1>
+            <p className="text-xs font-medium text-[#475569]">{dailyFocusMessage}</p>
+            <p className="text-xs text-[#64748B]">
+              {coworkerOnly
+                ? `Consulta tus turnos y tus compañeras de hoy (${sharedCoworkersToday} en el cuadrante compartido). Tus horas extras son 100% privadas.`
+                : 'Consulta tu próximo turno, ficha tu jornada y gestiona tu bolsa de horas.'}
+            </p>
+          </div>
+
+          <Link
+            href={coworkerOnly ? '/overtime?new=true' : '/overtime?new=true&kind=request'}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {coworkerOnly ? 'Apuntar horas' : 'Solicitar día / cambio'}
+          </Link>
+        </div>
+      </div>
+
+      {personalRestAlerts.length > 0 ? (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 shadow-xs"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div className="min-w-0 space-y-1.5">
+              <h2 className="text-sm font-bold text-amber-950">Descanso ajustado (&lt; 12h)</h2>
+              <p className="text-xs text-amber-900">
+                Entre alguno de tus turnos hay menos de 12 horas de descanso. Tenlo en cuenta para
+                organizarte.
+              </p>
+              <ul className="space-y-1 text-xs font-medium tabular-nums text-amber-950">
+                {personalRestAlerts.map((alert) => (
+                  <li key={`${alert.previousDate}-${alert.nextDate}`}>
+                    Del {formatShortDateEs(alert.previousDate)} al{' '}
+                    {formatShortDateEs(alert.nextDate)}:{' '}
+                    {formatMinutesToHoursMinutes(alert.restMinutes)} de descanso
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {weeklyWorkSummary || (showMedications && todayMedSummary) ? (
+        <div
+          className={`grid grid-cols-1 gap-5 ${
+            weeklyWorkSummary && showMedications && todayMedSummary ? 'lg:grid-cols-2' : ''
+          }`}
+        >
+          {showMedications && todayMedSummary ? (
+            <TodayMedQuickCard
+              userId={userId}
+              logDate={todayStr}
+              initialSummary={todayMedSummary}
+              nowTimeStr={nowTimeStr}
+            />
+          ) : null}
+
+          {weeklyWorkSummary ? (
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-[#1E3A8A]" />
+                  <h2 className="text-sm font-bold text-[#0F172A]">
+                    Mi semana y próximos días libres
+                  </h2>
+                </div>
+                <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+                  Ver cuadrante
+                </Link>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                  <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                    Horas esta semana
+                  </p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A]">
+                    {formatMinutesToHoursMinutes(weeklyWorkSummary.plannedMinutesThisWeek)}{' '}
+                    <span className="text-xs font-semibold text-[#64748B]">
+                      / {formatMinutesToHoursMinutes(weeklyWorkSummary.weeklyTargetMinutes)}
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                  <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                    Próximo día libre
+                  </p>
+                  <p className="mt-1 text-xl font-bold text-[#0F172A]">
+                    {weeklyWorkSummary.nextDayOffDate
+                      ? formatShortDateEs(weeklyWorkSummary.nextDayOffDate)
+                      : 'Sin datos en 14 días'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {shouldShowTimeClockWidget({
+        coworkerOnly,
+        hasActiveClockEntry: activeClockEntry !== null,
+      }) ? (
+        <TimeClockWidget
+          timeZone={timeZone}
+          primaryOrgId={primaryOrgId}
+          activeEntry={activeClockEntry}
+          recentEntries={recentClockEntries}
+          todayShifts={myTodayShifts}
+          schemaPending={timeClockSchemaPending}
+        />
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-[#1E3A8A]" />
+              <h2 className="text-sm font-bold text-[#0F172A]">Mi próximo turno</h2>
+            </div>
+            <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+              Mi horario
+            </Link>
+          </div>
+
+          {myUpcomingWorkShift ? (
+            <div className="mt-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <p className="text-xs font-semibold text-[#1E3A8A] tabular-nums">
+                {formatShortDateEs(
+                  getLocalDateParts(new Date(myUpcomingWorkShift.start_time), timeZone).dateStr,
+                )}
+              </p>
+              <p className="mt-1 text-base font-bold text-[#0F172A]">
+                {myUpcomingWorkShift.title}
+              </p>
+              <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
+                {formatTimeInZone(myUpcomingWorkShift.start_time, timeZone)} -{' '}
+                {formatTimeInZone(myUpcomingWorkShift.end_time, timeZone)}
+              </p>
+            </div>
+          ) : (
+            <p className="mt-4 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+              No tienes turnos próximos asignados en este momento.
+            </p>
+          )}
+
+          <Link
+            href="/calendar"
+            className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+          >
+            Ver mi calendario completo
+            <ArrowRight className="h-3.5 w-3.5 text-[#1E3A8A]" />
+          </Link>
+        </div>
+
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#1E3A8A]" />
+              <h2 className="text-sm font-bold text-[#0F172A]">Mi bolsa de horas</h2>
+            </div>
+            <Link href="/overtime" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+              Ver historial
+            </Link>
+          </div>
+
+          <div className="mt-4 flex items-baseline justify-between gap-2">
+            <p
+              className={`text-3xl font-bold tracking-tight tabular-nums ${
+                netMinutes < 0 ? 'text-rose-700' : 'text-[#0F172A]'
+              }`}
+            >
+              {netMinutes > 0 ? '+' : ''}
+              {formatMinutesToHoursMinutes(netMinutes)}
+            </p>
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-[#334155]">
+              {pendingCount === 1 ? '1 pendiente' : `${pendingCount} pendientes`}
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+              <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                + Ganadas
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-emerald-700">
+                +{formatMinutesToHoursMinutes(earnedMinutes)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+              <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+                - Disfrutadas
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-amber-700">
+                -{formatMinutesToHoursMinutes(usedMinutes)}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/overtime?new=true&kind=request"
+            className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-xs font-semibold text-white transition hover:bg-[#1E3A8A]"
+          >
+            <Plus className="h-4 w-4" />
+            Solicitar día libre / cambio de turno
+          </Link>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="h-4 w-4 text-[#1E3A8A]" />
+            <h2 className="text-sm font-bold text-[#0F172A]">Mis temas personales</h2>
+          </div>
+          <Link
+            href="/calendar?scope=personal&new=true"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] transition hover:border-[#1E3A8A]/40 hover:bg-white"
+          >
+            <Plus className="h-3.5 w-3.5 text-[#1E3A8A]" />
+            Añadir tema personal
+          </Link>
+        </div>
+
+        {myPersonalEvents.length > 0 ? (
+          <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-[#E2E8F0]">
+            {myPersonalEvents.map((ev) => {
+              const cal = calendarMetaById[ev.calendar_id];
+              const dateLabel = formatShortDateEs(
+                getLocalDateParts(new Date(ev.start_time), timeZone).dateStr,
+              );
+              return (
+                <li key={ev.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: cal?.color ?? '#1E3A8A' }}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#0F172A]">{ev.title}</p>
+                      <p className="text-xs tabular-nums text-[#64748B]">
+                        {dateLabel} · {formatTimeInZone(ev.start_time, timeZone)} -{' '}
+                        {formatTimeInZone(ev.end_time, timeZone)}
+                        {cal ? ` · ${cal.name}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="mt-3 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+            Aún no tienes citas ni temas personales próximos. Este espacio es privado: solo tú
+            puedes verlo.
+          </p>
+        )}
+
+        {showMedications ? (
+          <div className="mt-3 flex items-center justify-end">
+            <Link
+              href="/meds"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E3A8A] hover:underline"
+            >
+              Control de medicación (privado)
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : null}
+      </div>
+
+      {personalNotesAvailable ? (
+        <Link
+          href="/meds#personal-notes"
+          className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-4 shadow-xs transition hover:border-[#1E3A8A]/40 hover:bg-[#F8FAFC]"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 shrink-0 text-[#2D6A4F]" />
+              <h2 className="text-sm font-bold text-[#0F172A]">Bitácora privada de salud</h2>
+            </div>
+            <p className="text-xs tabular-nums text-[#64748B]">
+              {personalNotesCount}{' '}
+              {personalNotesCount === 1 ? 'apunte' : 'apuntes'} · Solo tú puedes verlos
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#1E3A8A]">
+            Abrir
+            <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+        </Link>
+      ) : null}
+    </section>
+  );
+}
