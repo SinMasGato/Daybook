@@ -40,7 +40,7 @@ Si un encargado pierde o cambia su teléfono con Google Authenticator / Contrase
 1. Verifica su identidad por un canal fiable distinto del correo comprometido (teléfono o presencial).
 2. Entra en **Supabase → Authentication → Users → ficha del usuario** y elimina el factor TOTP comprometido (o ejecuta `supabase.auth.admin.mfa.deleteFactor` desde entorno seguro).
 3. Registra la incidencia en `public.audit_logs` (`action: 'mfa_factor_reset_by_admin'`).
-4. Al siguiente inicio de sesión del encargado, `middleware.ts` detectará su rol y le forzará automáticamente a vincular el nuevo teléfono en `/settings/mfa-setup`.
+4. Al siguiente inicio de sesión del encargado, `src/proxy.ts` detectará su rol y le forzará automáticamente a vincular el nuevo teléfono en `/settings/mfa-setup`.
 
 ---
 

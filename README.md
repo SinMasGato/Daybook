@@ -20,7 +20,7 @@ Las aplicaciones convencionales fragmentan la rutina diaria entre calendarios, n
 
 ```mermaid
 flowchart LR
-  iPhone["iPhone PWA (Safari Standalone + SW)"] -->|Cookies HttpOnly + Middleware| Next["Next.js 15 App Router (Vercel)"]
+  iPhone["iPhone PWA (Safari Standalone + SW)"] -->|Cookies HttpOnly + Proxy| Next["Next.js 15 App Router (Vercel)"]
   Next -->|SSR / Cliente RLS| Supa["Supabase (PostgreSQL + Auth + RLS)"]
   Next -->|Buffer en memoria sin disco| Gemini["Google Gemini API + Zod"]
   Cron["Cron externo (/api/cron/reminders)"] -->|Bearer CRON_SECRET| Next
@@ -34,7 +34,7 @@ flowchart LR
 | Área | Implementación | Por qué |
 | :--- | :--- | :--- |
 | **Aislamiento de datos** | **Row Level Security (RLS)** en las 8 tablas con `(SELECT auth.uid()) = user_id` y validación **anti-IDOR** en claves foráneas (`events`, `medication_logs`, `overtime_entries`). | Garantiza en base de datos que ningún usuario pueda leer ni asociar registros ajenos. |
-| **Autenticación estricta** | Validación con `supabase.auth.getUser()` en `middleware.ts` y *Server Components*; acceso Email + Password con registro público desactivado. | `getUser()` verifica firma y revocación en Auth; Email + Password evita que iOS *standalone* pierda la sesión al abrir *Magic Links* en Safari externo. |
+| **Autenticación estricta** | Validación con `supabase.auth.getUser()` en `src/proxy.ts` y *Server Components*; acceso Email + Password con registro público desactivado. | `getUser()` verifica firma y revocación en Auth; Email + Password evita que iOS *standalone* pierda la sesión al abrir *Magic Links* en Safari externo. |
 | **Anti *Open Redirect*** | Sanitización estricta del parámetro `next` en `/login` (`sanitizeNextPath`). | Bloquea redirecciones externas (`//evil.com`, esquemas externos o caracteres de control). |
 | **Privacidad y subida segura** | Validación de tamaño (5 MB), MIME y *magic bytes* (`JPEG`, `PNG`, `WEBP`, `HEIC/HEIF`); procesamiento exclusivo en memoria (`Buffer`). | Evita *spoofing* de archivos y garantiza que ninguna captura médica o laboral se almacene en disco o Storage. |
 | **Cron idempotente y seguro** | Comparación en tiempo constante (`crypto.timingSafeEqual`) para `CRON_SECRET`, tabla `notification_logs` con clave `UNIQUE` y limpieza automática de suscripciones `404/410`. | Evita *timing attacks*, impide duplicar avisos aunque el cron se ejecute cada pocos minutos y purga tokens expirados. |
@@ -82,7 +82,7 @@ flowchart LR
 │   │   ├── validation/           # Esquemas Zod de dominio
 │   │   └── time.ts               # Utilidades de zona horaria y minutos
 │   ├── __tests__/                # Suite unitaria con Vitest
-│   └── middleware.ts             # Refresco de sesión y protección de rutas
+│   └── proxy.ts                  # Refresco de sesión y protección de rutas
 └── supabase/migrations/
     └── 001_initial_schema.sql    # Esquema SQL, índices, RLS anti-IDOR y trigger inicial
 ```
