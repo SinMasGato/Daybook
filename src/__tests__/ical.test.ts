@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildIcalCalendar,
   escapeIcalText,
+  filterIcalEventsForFeed,
   formatIcalUtcTimestamp,
+  isCompanyManager,
   isValidIcalToken,
 } from '@/lib/export/ical';
 
@@ -19,6 +21,57 @@ describe('ical export helpers', () => {
     expect(escapeIcalText('Turno; Barra, Norte\nExtra\\1')).toBe('Turno\\; Barra\\, Norte\\nExtra\\\\1');
     expect(formatIcalUtcTimestamp('2026-12-20T15:30:00Z')).toBe('20261220T153000Z');
     expect(formatIcalUtcTimestamp('fecha-invalida')).toBeNull();
+  });
+
+  it('evalúa correctamente permisos de manager de empresa en isCompanyManager', () => {
+    expect(isCompanyManager([{ role: 'manager', status: 'active', organizationMode: 'company' }])).toBe(true);
+    expect(isCompanyManager([{ role: 'owner', status: 'active', organizationMode: null }])).toBe(true);
+    expect(isCompanyManager([{ role: 'employee', status: 'active', organizationMode: 'company' }])).toBe(false);
+    expect(isCompanyManager([{ role: 'manager', status: 'inactive', organizationMode: 'company' }])).toBe(false);
+    expect(isCompanyManager([{ role: 'owner', status: 'active', organizationMode: 'coworker_group' }])).toBe(false);
+  });
+
+  it('deduplica, filtra calendarios inactivos, oculta notas ajenas y ordena en filterIcalEventsForFeed', () => {
+    const activeCalendarIds = new Set(['cal-activo']);
+    const result = filterIcalEventsForFeed({
+      viewerUserId: 'user-1',
+      activeCalendarIds,
+      stripOtherUserNotes: true,
+      events: [
+        {
+          id: 'ev-2',
+          calendar_id: 'cal-activo',
+          user_id: 'user-2',
+          notes: 'Nota privada ajena',
+          start_time: '2026-12-21T10:00:00Z',
+        },
+        {
+          id: 'ev-1',
+          calendar_id: 'cal-activo',
+          user_id: 'user-1',
+          notes: 'Mi nota',
+          start_time: '2026-12-20T09:00:00Z',
+        },
+        {
+          id: 'ev-1',
+          calendar_id: 'cal-activo',
+          user_id: 'user-1',
+          notes: 'Duplicado',
+          start_time: '2026-12-20T09:00:00Z',
+        },
+        {
+          id: 'ev-trash',
+          calendar_id: 'cal-papelera',
+          user_id: 'user-1',
+          notes: 'En papelera',
+          start_time: '2026-12-19T08:00:00Z',
+        },
+      ],
+    });
+
+    expect(result.map((e) => e.id)).toEqual(['ev-1', 'ev-2']);
+    expect(result[0].notes).toBe('Mi nota');
+    expect(result[1].notes).toBeNull();
   });
 
   it('genera un calendario VCALENDAR válido con CRLF y eventos', () => {
