@@ -20,7 +20,8 @@ export type NotificationType =
   | 'overtime_check'
   | 'shift_upcoming'
   | 'shift_upcoming_1h'
-  | 'personal_event';
+  | 'personal_event'
+  | 'personal_note';
 
 export interface Database {
   public: {
