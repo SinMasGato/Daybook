@@ -8,8 +8,10 @@ import {
   CalendarDays,
   Clock,
   LayoutDashboard,
+  Pill,
   Settings,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import { PushAutoSync } from '@/components/PushAutoSync';
 import { SwUpdateBanner } from '@/components/SwUpdateBanner';
@@ -17,6 +19,7 @@ import { TimezoneNotice } from '@/components/TimezoneNotice';
 import type { Database } from '@/types/database';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
+import { getProtectedNavItems, type ProtectedNavItem } from '@/lib/navigation';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
@@ -29,29 +32,32 @@ interface ProtectedShellProps {
   organizations?: OrganizationWithRole[];
 }
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Panel', mobileLabel: 'Panel', icon: LayoutDashboard },
-  { href: '/calendar', label: 'Calendario', mobileLabel: 'Calendario', icon: CalendarDays },
-  { href: '/overtime', label: 'Horas Extras', mobileLabel: 'Horas', icon: Clock },
-  { href: '/team', label: 'Equipo y Turnos', mobileLabel: 'Equipo', icon: Users },
-] as const;
+const NAV_ICONS: Record<ProtectedNavItem['href'], LucideIcon> = {
+  '/': LayoutDashboard,
+  '/calendar': CalendarDays,
+  '/overtime': Clock,
+  '/team': Users,
+  '/meds': Pill,
+};
+
+const MOBILE_GRID_COLS: Record<3 | 4 | 5, string> = {
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+};
 
 export function ProtectedShell({
   children,
   userEmail,
   timezone,
+  showMedications = true,
   organizations = [],
 }: ProtectedShellProps) {
   const activeOrg = organizations[0] ?? null;
   const pathname = usePathname();
   const employeeOnly = isEmployeeOnlyView(organizations);
-  const navItems = employeeOnly
-    ? ([
-        { href: '/', label: 'Panel', mobileLabel: 'Panel', icon: LayoutDashboard },
-        { href: '/calendar', label: 'Mi horario', mobileLabel: 'Mi horario', icon: CalendarDays },
-        { href: '/overtime', label: 'Mi bolsa', mobileLabel: 'Mi bolsa', icon: Clock },
-      ] as const)
-    : NAV_ITEMS;
+  const navItems = getProtectedNavItems({ employeeOnly, showMedications });
+  const mobileGridClass = MOBILE_GRID_COLS[navItems.length as 3 | 4 | 5] ?? 'grid-cols-4';
   const contextLabel = activeOrg
     ? employeeOnly
       ? `${activeOrg.name} · Portal empleado`
@@ -117,7 +123,7 @@ export function ProtectedShell({
               </p>
               <nav className="space-y-1">
                 {navItems.map((item) => {
-                  const Icon = item.icon;
+                  const Icon = NAV_ICONS[item.href];
                   const active =
                     item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 
@@ -181,27 +187,23 @@ export function ProtectedShell({
         aria-label="Navegación principal"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-[#E2E8F0] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
       >
-        <div
-          className={`mx-auto grid max-w-3xl gap-1 px-2 py-1.5 ${
-            employeeOnly ? 'grid-cols-3' : 'grid-cols-4'
-          }`}
-        >
+        <div className={`mx-auto grid max-w-3xl gap-1 px-2 py-1.5 ${mobileGridClass}`}>
           {navItems.map((item) => {
-            const Icon = item.icon;
+            const Icon = NAV_ICONS[item.href];
             const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition select-none active:scale-[0.98] ${
+                className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] font-medium transition select-none active:scale-[0.98] sm:text-[11px] ${
                   active
                     ? 'bg-slate-100 font-semibold text-[#0F172A]'
                     : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
                 }`}
               >
                 <Icon className={`h-5 w-5 ${active ? 'stroke-[2.2]' : 'stroke-[1.75]'}`} />
-                <span className="truncate">{item.mobileLabel}</span>
+                <span className="w-full truncate text-center">{item.mobileLabel}</span>
               </Link>
             );
           })}

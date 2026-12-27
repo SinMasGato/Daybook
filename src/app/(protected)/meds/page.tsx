@@ -1,7 +1,145 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { AlertTriangle, ArrowLeft, Lock, Pill, Settings } from 'lucide-react';
+import { createClient } from '@/lib/supabase/server';
+import { getLocalDateParts } from '@/lib/time';
+import { MedsChecklist } from '@/components/MedsChecklist';
 
 export const dynamic = 'force-dynamic';
 
 export default async function MedsPage() {
-  redirect('/');
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect('/login');
+  }
+
+  let timeZone = 'Europe/Madrid';
+  let showMedications = true;
+
+  const fullSettings = await supabase
+    .from('user_settings')
+    .select('timezone, show_medications')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (
+    fullSettings.error &&
+    (fullSettings.error.code === '42703' || fullSettings.error.code === 'PGRST204')
+  ) {
+    const baseSettings = await supabase
+      .from('user_settings')
+      .select('timezone')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    timeZone = baseSettings.data?.timezone ?? 'Europe/Madrid';
+  } else if (fullSettings.data) {
+    timeZone = fullSettings.data.timezone ?? 'Europe/Madrid';
+    showMedications = fullSettings.data.show_medications ?? true;
+  }
+
+  if (!showMedications) {
+    return (
+      <section className="mx-auto max-w-2xl space-y-4">
+        <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+              <Pill className="h-5 w-5" />
+            </span>
+            <div className="space-y-2">
+              <h1 className="text-lg font-bold text-[#0F172A]">Control de medicación oculto</h1>
+              <p className="text-sm text-[#475569]">
+                Tienes desactivado el módulo privado de medicación en tus preferencias. Puedes
+                volver a mostrarlo cuando quieras desde Ajustes.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                <Link
+                  href="/settings"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1E3A8A]"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  Ir a Ajustes
+                </Link>
+                <Link
+                  href="/"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Volver al panel
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const logDate = getLocalDateParts(new Date(), timeZone).dateStr;
+
+  const [{ data: meds, error: medsError }, { data: logs, error: logsError }] = await Promise.all([
+    supabase
+      .from('medications')
+      .select('id, user_id, name, dosage, schedule_times, notes, active, created_at')
+      .eq('user_id', user.id)
+      .order('active', { ascending: false })
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('medication_logs')
+      .select('id, user_id, medication_id, log_date, scheduled_time, taken, taken_at, created_at')
+      .eq('user_id', user.id)
+      .eq('log_date', logDate),
+  ]);
+
+  if (medsError || logsError) {
+    return (
+      <section className="mx-auto max-w-2xl space-y-4">
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+          <div className="space-y-1">
+            <p className="font-semibold">No se pudo cargar tu medicación</p>
+            <p className="text-xs text-red-700">
+              Ha ocurrido un error al consultar tus tomas de hoy. Inténtalo de nuevo en unos
+              instantes.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="mx-auto max-w-3xl space-y-5">
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
+              <Lock className="h-3 w-3" />
+              Espacio privado · Solo tú puedes verlo
+            </div>
+            <h2 className="text-lg font-bold tracking-tight text-[#0F172A]">
+              Medicación y suplementos
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Lleva el control diario de tus tomas y recibe avisos privados en tus horarios.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <MedsChecklist
+        userId={user.id}
+        timeZone={timeZone}
+        logDate={logDate}
+        medications={meds ?? []}
+        initialLogs={logs ?? []}
+      />
+    </section>
+  );
 }
