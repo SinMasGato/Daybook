@@ -226,6 +226,34 @@ export function isMissingColumnError(error: { code?: string } | null | undefined
 }
 
 /**
+ * Determina si deben enviarse recordatorios de medicación según la preferencia del usuario.
+ */
+export function shouldSendMedicationReminders(
+  settings?: { show_medications?: boolean | null } | null,
+): boolean {
+  return settings?.show_medications ?? true;
+}
+
+/**
+ * Clasifica el resultado del insert de reserva en `notification_logs`.
+ */
+export function classifyNotificationReserveError(
+  error: { code?: string | null } | null | undefined,
+  hasInsertedRow: boolean,
+): { status: 'reserved' | 'duplicate' | 'error'; errorCode?: string } {
+  if (!error && hasInsertedRow) {
+    return { status: 'reserved' };
+  }
+  if (error?.code === '23505') {
+    return { status: 'duplicate' };
+  }
+  if (error?.code === '23514') {
+    return { status: 'error', errorCode: '23514' };
+  }
+  return { status: 'error', errorCode: error?.code ?? undefined };
+}
+
+/**
  * Resuelve el contexto laboral del usuario (calendarios propios, membresías activas,
  * empleados vinculados y coincidencias de cuadrante en organizaciones activas).
  */

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  classifyNotificationReserveError,
   classifyPersonalReminderWindow,
   classifyShiftReminderWindow,
   filterWorkEventsForUser,
@@ -10,6 +11,7 @@ import {
   isUpcomingInWindow,
   matchesRosterWord,
   normalizeRosterKey,
+  shouldSendMedicationReminders,
 } from '../lib/cron/reminders';
 import {
   matchesRosterWord as matchesRosterWordPure,
@@ -337,6 +339,17 @@ describe('GET /api/cron/reminders fallback 23514 e idempotencia', () => {
                       if (row.notification_type === 'shift_upcoming_1h') {
                         return { data: null, error: { code: '23514' } };
                       }
+                      const duplicate = logs.some(
+                        (l) =>
+                          l.user_id === row.user_id &&
+                          l.notification_type === row.notification_type &&
+                          l.reference_id === row.reference_id &&
+                          l.target_date === row.target_date &&
+                          l.target_time === row.target_time,
+                      );
+                      if (duplicate) {
+                        return { data: null, error: { code: '23505' } };
+                      }
                       const inserted = { id: `log-${logs.length + 1}`, ...row };
                       logs.push(inserted);
                       return { data: { id: inserted.id }, error: null };
@@ -470,6 +483,17 @@ describe('GET /api/cron/reminders fallback 23514 e idempotencia', () => {
                 select() {
                   return {
                     async single() {
+                      const duplicate = logs.some(
+                        (l) =>
+                          l.user_id === row.user_id &&
+                          l.notification_type === row.notification_type &&
+                          l.reference_id === row.reference_id &&
+                          l.target_date === row.target_date &&
+                          l.target_time === row.target_time,
+                      );
+                      if (duplicate) {
+                        return { data: null, error: { code: '23505' } };
+                      }
                       const inserted = { id: `log-${logs.length + 1}`, ...row };
                       logs.push(inserted);
                       return { data: { id: inserted.id }, error: null };
@@ -572,5 +596,35 @@ describe('GET /api/cron/reminders fallback 23514 e idempotencia', () => {
     expect(secondRes.status).toBe(200);
     expect(secondJson.sent).toBe(0);
     expect(sendNotificationMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('shouldSendMedicationReminders y classifyNotificationReserveError', () => {
+  it('activa recordatorios de medicación por defecto y respeta opt-out explícito', () => {
+    expect(shouldSendMedicationReminders(undefined)).toBe(true);
+    expect(shouldSendMedicationReminders(null)).toBe(true);
+    expect(shouldSendMedicationReminders({})).toBe(true);
+    expect(shouldSendMedicationReminders({ show_medications: null })).toBe(true);
+    expect(shouldSendMedicationReminders({ show_medications: true })).toBe(true);
+    expect(shouldSendMedicationReminders({ show_medications: false })).toBe(false);
+  });
+
+  it('clasifica éxito, duplicado 23505, check 23514, otro error y ausencia de fila', () => {
+    expect(classifyNotificationReserveError(null, true)).toEqual({ status: 'reserved' });
+    expect(classifyNotificationReserveError({ code: '23505' }, false)).toEqual({
+      status: 'duplicate',
+    });
+    expect(classifyNotificationReserveError({ code: '23514' }, false)).toEqual({
+      status: 'error',
+      errorCode: '23514',
+    });
+    expect(classifyNotificationReserveError({ code: '42P01' }, false)).toEqual({
+      status: 'error',
+      errorCode: '42P01',
+    });
+    expect(classifyNotificationReserveError(null, false)).toEqual({
+      status: 'error',
+      errorCode: undefined,
+    });
   });
 });
