@@ -17,9 +17,16 @@ import { PushAutoSync } from '@/components/PushAutoSync';
 import { SwUpdateBanner } from '@/components/SwUpdateBanner';
 import { TimezoneNotice } from '@/components/TimezoneNotice';
 import type { Database } from '@/types/database';
-import type { OrganizationWithRole } from '@/lib/services/organizationService';
+import {
+  isCoworkerGroupOnlyView,
+  type OrganizationWithRole,
+} from '@/lib/services/organizationService';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
-import { getProtectedNavItems, type ProtectedNavItem } from '@/lib/navigation';
+import {
+  getProtectedNavItems,
+  resolveShellContextLabel,
+  type ProtectedNavItem,
+} from '@/lib/navigation';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
@@ -56,13 +63,14 @@ export function ProtectedShell({
   const activeOrg = organizations[0] ?? null;
   const pathname = usePathname();
   const employeeOnly = isEmployeeOnlyView(organizations);
-  const navItems = getProtectedNavItems({ employeeOnly, showMedications });
+  const coworkerOnly = isCoworkerGroupOnlyView(organizations);
+  const navItems = getProtectedNavItems({ employeeOnly, coworkerOnly, showMedications });
   const mobileGridClass = MOBILE_GRID_COLS[navItems.length as 3 | 4 | 5] ?? 'grid-cols-4';
-  const contextLabel = activeOrg
-    ? employeeOnly
-      ? `${activeOrg.name} · Portal empleado`
-      : `${activeOrg.name} · Operaciones`
-    : 'Centro de operaciones';
+  const contextLabel = resolveShellContextLabel({
+    activeOrgName: activeOrg?.name ?? null,
+    employeeOnly,
+    coworkerOnly,
+  });
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#F8FAFC] text-[#0F172A]">

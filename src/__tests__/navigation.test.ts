@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getProtectedNavItems } from '../lib/navigation';
+import { getProtectedNavItems, resolveShellContextLabel } from '../lib/navigation';
 
 describe('getProtectedNavItems', () => {
   it('incluye Medicación al final cuando showMedications=true para gestor/propietario', () => {
@@ -33,5 +33,89 @@ describe('getProtectedNavItems', () => {
     const items = getProtectedNavItems({ employeeOnly: true, showMedications: false });
     expect(items).toHaveLength(3);
     expect(items.map((item) => item.href)).toEqual(['/', '/calendar', '/overtime']);
+  });
+
+  it('adapta etiquetas para grupo compartido (coworkerOnly=true) con showMedications=true', () => {
+    const items = getProtectedNavItems({
+      employeeOnly: false,
+      coworkerOnly: true,
+      showMedications: true,
+    });
+    expect(items).toEqual([
+      { href: '/', label: 'Panel', mobileLabel: 'Panel' },
+      { href: '/calendar', label: 'Cuadrante', mobileLabel: 'Cuadrante' },
+      { href: '/overtime', label: 'Mis horas', mobileLabel: 'Horas' },
+      { href: '/team', label: 'Compañeros', mobileLabel: 'Grupo' },
+      { href: '/meds', label: 'Medicación', mobileLabel: 'Medicinas' },
+    ]);
+  });
+
+  it('oculta Medicación en grupo compartido (coworkerOnly=true) con showMedications=false', () => {
+    const items = getProtectedNavItems({
+      employeeOnly: false,
+      coworkerOnly: true,
+      showMedications: false,
+    });
+    expect(items).toHaveLength(4);
+    expect(items.map((item) => item.label)).toEqual([
+      'Panel',
+      'Cuadrante',
+      'Mis horas',
+      'Compañeros',
+    ]);
+  });
+
+  it('prioriza employeeOnly sobre coworkerOnly cuando ambos son true', () => {
+    const items = getProtectedNavItems({
+      employeeOnly: true,
+      coworkerOnly: true,
+      showMedications: false,
+    });
+    expect(items).toEqual([
+      { href: '/', label: 'Panel', mobileLabel: 'Panel' },
+      { href: '/calendar', label: 'Mi horario', mobileLabel: 'Horario' },
+      { href: '/overtime', label: 'Mi bolsa', mobileLabel: 'Mi bolsa' },
+    ]);
+  });
+});
+
+describe('resolveShellContextLabel', () => {
+  it('devuelve Centro de operaciones cuando no hay organización activa', () => {
+    expect(
+      resolveShellContextLabel({
+        activeOrgName: null,
+        employeeOnly: false,
+        coworkerOnly: false,
+      })
+    ).toBe('Centro de operaciones');
+  });
+
+  it('devuelve Portal empleado cuando employeeOnly=true', () => {
+    expect(
+      resolveShellContextLabel({
+        activeOrgName: 'Clínica Norte',
+        employeeOnly: true,
+        coworkerOnly: true,
+      })
+    ).toBe('Clínica Norte · Portal empleado');
+  });
+
+  it('devuelve Grupo compartido cuando coworkerOnly=true y no es empleado', () => {
+    expect(
+      resolveShellContextLabel({
+        activeOrgName: 'Equipo Guardia',
+        employeeOnly: false,
+        coworkerOnly: true,
+      })
+    ).toBe('Equipo Guardia · Grupo compartido');
+  });
+
+  it('devuelve Operaciones por defecto cuando hay organización activa', () => {
+    expect(
+      resolveShellContextLabel({
+        activeOrgName: 'Hospital Central',
+        employeeOnly: false,
+      })
+    ).toBe('Hospital Central · Operaciones');
   });
 });
