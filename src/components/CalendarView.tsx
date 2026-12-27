@@ -1,36 +1,29 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
+import { CalendarEventModal } from '@/components/calendar/CalendarEventModal';
+import { CalendarManageModals } from '@/components/calendar/CalendarManageModals';
 import type { Database } from '@/types/database';
-import {
-  updateEmployee,
-  type DepartmentRow,
-  type EmployeeRow,
-  type OrganizationWithRole,
+import type {
+  DepartmentRow,
+  EmployeeRow,
+  OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import {
-  addDaysToIsoDate,
   formatMonthYearEs,
   formatShortDateEs,
   formatTimeInZone,
   getLocalDateParts,
 } from '@/lib/time';
-import {
-  calendarIdSchema,
-  eventFormSchema,
-  personalCalendarInputSchema,
-} from '@/lib/validation/calendar';
-import { recordAuditEvent } from '@/lib/services/auditService';
 import { normalizeRosterKey } from '@/lib/rosterMatching';
 import {
   buildBulkMovePayload,
   classifyCalendarScopes,
-  resolveEventEmployee,
   resolveEventEmployeeId,
 } from '@/lib/services/scheduleService';
 
@@ -95,17 +88,6 @@ function formatFullDateHeading(dateStr: string): string {
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
-function toLocalDateTimeInput(isoString: string, timeZone: string): string {
-  const { dateStr, timeStr } = getLocalDateParts(new Date(isoString), timeZone);
-  return `${dateStr}T${timeStr}`;
-}
-
-function localInputToIso(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toISOString();
-}
-
 export function CalendarView({
   userId,
   timeZone,
@@ -155,20 +137,15 @@ export function CalendarView({
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [employeeSearch, setEmployeeSearch] = useState('');
 
-  const [personalModalOpen, setPersonalModalOpen] = useState(
+  const [createCalOpen, setCreateCalOpen] = useState(
     () =>
       openNewOnLoad &&
       resolvedInitialScope === 'personal' &&
       initialScopes.ownPersonalCalendars.length === 0,
   );
-  const [personalCalName, setPersonalCalName] = useState('');
-  const [personalCalCategory, setPersonalCalCategory] = useState<'work' | 'other'>(
+  const [createCalCategory, setCreateCalCategory] = useState<'work' | 'other'>(
     resolvedInitialScope === 'org' ? 'work' : 'other',
   );
-  const [personalCalColor, setPersonalCalColor] = useState(
-    resolvedInitialScope === 'org' ? '#1E3A8A' : '#059669',
-  );
-  const [savingPersonalCal, setSavingPersonalCal] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
   const [importScope, setImportScope] = useState<'all' | 'org' | 'personal'>(resolvedInitialScope);
@@ -178,31 +155,26 @@ export function CalendarView({
     () => new Set(calendars.filter((c) => c.is_visible).map((c) => c.id)),
   );
 
-  const [modalOpen, setModalOpen] = useState(
-    () => openNewOnLoad && initialScopeCalendars.length > 0,
-  );
-  const [editingEvent, setEditingEvent] = useState<EventRow | null>(null);
-  const [modalEmployeeId, setModalEmployeeId] = useState<string | null>(null);
-  const [calendarId, setCalendarId] = useState(initialScopeCalendars[0]?.id ?? '');
-  const [title, setTitle] = useState('');
-  const [notes, setNotes] = useState('');
-  const [startInput, setStartInput] = useState(`${todayStr}T09:00`);
-  const [endInput, setEndInput] = useState(`${todayStr}T10:00`);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const draftSeqRef = useRef(0);
+  const [eventModal, setEventModal] = useState<{
+    open: boolean;
+    editingEvent: EventRow | null;
+    defaultDate: string;
+    initialCalendarId: string;
+    initialEmployeeId: string | null;
+    initialTitle: string;
+    draftKey: string;
+  }>(() => ({
+    open: openNewOnLoad && initialScopeCalendars.length > 0,
+    editingEvent: null,
+    defaultDate: todayStr,
+    initialCalendarId: initialScopeCalendars[0]?.id ?? '',
+    initialEmployeeId: null,
+    initialTitle: '',
+    draftKey: 'initial',
+  }));
 
   const [editingCalendar, setEditingCalendar] = useState<CalendarRow | null>(null);
-  const [calName, setCalName] = useState('');
-  const [calColor, setCalColor] = useState('#1E3A8A');
-  const [calCategory, setCalCategory] = useState<'work' | 'other'>('other');
-  const [savingCalendar, setSavingCalendar] = useState(false);
-  const [confirmEmptyCal, setConfirmEmptyCal] = useState(false);
-  const [emptyingCal, setEmptyingCal] = useState(false);
-  const [confirmDeleteCal, setConfirmDeleteCal] = useState(false);
-  const [deactivateLinkedEmployee, setDeactivateLinkedEmployee] = useState(true);
-  const [deletingCalendar, setDeletingCalendar] = useState(false);
-  const [calFeedback, setCalFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [promotingOwnWork, setPromotingOwnWork] = useState(false);
 
   const [selectionMode, setSelectionMode] = useState(false);
@@ -213,183 +185,12 @@ export function CalendarView({
   const [bulkFeedback, setBulkFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   function openCreateCalendarModal(defaultCategory: 'work' | 'other') {
-    setPersonalCalName('');
-    setPersonalCalCategory(defaultCategory);
-    setPersonalCalColor(defaultCategory === 'work' ? '#1E3A8A' : '#059669');
-    setPersonalModalOpen(true);
+    setCreateCalCategory(defaultCategory);
+    setCreateCalOpen(true);
   }
 
   function openEditCalendarModal(cal: CalendarRow) {
     setEditingCalendar(cal);
-    setCalName(cal.name);
-    setCalColor(cal.color);
-    setCalCategory(cal.category === 'work' ? 'work' : 'other');
-    setConfirmEmptyCal(false);
-    setConfirmDeleteCal(false);
-    setDeactivateLinkedEmployee(true);
-    setDeletingCalendar(false);
-    setCalFeedback(null);
-  }
-
-  async function handleSaveCalendar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const newName = calName.trim();
-    if (!editingCalendar || !newName) return;
-    const oldName = editingCalendar.name;
-    setSavingCalendar(true);
-    setCalFeedback(null);
-    try {
-      const supabase = createClient();
-      const updatePayload = editingCalendar.organization_id
-        ? { name: newName, color: calColor }
-        : { name: newName, color: calColor, category: calCategory };
-      const { error } = await supabase
-        .from('calendars')
-        .update(updatePayload)
-        .eq('id', editingCalendar.id);
-      if (!error) {
-        if (oldName && oldName !== newName) {
-          const matchingEvents = events.filter(
-            (ev) => ev.calendar_id === editingCalendar.id && ev.title.includes(oldName),
-          );
-          await Promise.all(
-            matchingEvents.map((ev) =>
-              supabase
-                .from('events')
-                .update({ title: ev.title.replaceAll(oldName, newName) })
-                .eq('id', ev.id),
-            ),
-          );
-        }
-        setEditingCalendar(null);
-        router.refresh();
-      } else {
-        setCalFeedback({ type: 'error', text: 'No se pudo guardar el calendario.' });
-      }
-    } finally {
-      setSavingCalendar(false);
-    }
-  }
-
-  async function handleEmptyCalendar(cal: CalendarRow) {
-    setEmptyingCal(true);
-    setCalFeedback(null);
-    try {
-      const supabase = createClient();
-      let query = supabase.from('events').delete().eq('calendar_id', cal.id);
-      if (!cal.organization_id) {
-        query = query.eq('user_id', userId);
-      }
-      const { error } = await query;
-      if (error) {
-        setCalFeedback({ type: 'error', text: 'No se pudieron borrar los eventos del calendario.' });
-        return;
-      }
-      setConfirmEmptyCal(false);
-      setCalFeedback({ type: 'success', text: 'Calendario vaciado correctamente.' });
-      router.refresh();
-    } catch {
-      setCalFeedback({ type: 'error', text: 'Error de conexión al vaciar el calendario.' });
-    } finally {
-      setEmptyingCal(false);
-    }
-  }
-
-  async function handleDeleteCalendar(cal: CalendarRow) {
-    const parsedId = calendarIdSchema.safeParse(cal.id);
-    if (!parsedId.success) {
-      setCalFeedback({
-        type: 'error',
-        text: parsedId.error.issues[0]?.message ?? 'Calendario no válido.',
-      });
-      return;
-    }
-
-    setDeletingCalendar(true);
-    setCalFeedback(null);
-    const linkedEmp = employees.find(
-      (e) => e.legacy_calendar_id === cal.id && e.user_id === null && e.is_active,
-    );
-    try {
-      const supabase = createClient();
-      let query = supabase.from('calendars').delete().eq('id', parsedId.data);
-      if (!cal.organization_id) {
-        query = query.eq('user_id', userId);
-      }
-      const { data, error } = await query.select('id');
-
-      if (!error && data && data.length > 0) {
-        if (linkedEmp && deactivateLinkedEmployee) {
-          await updateEmployee(supabase, linkedEmp.id, { isActive: false });
-        }
-        await recordAuditEvent(supabase, {
-          organizationId: cal.organization_id ?? null,
-          actorId: userId,
-          action: 'calendar_deleted',
-          entityType: 'calendar',
-          entityId: parsedId.data,
-          metadata: { name: cal.name },
-        });
-        setConfirmDeleteCal(false);
-        setEditingCalendar(null);
-        router.refresh();
-        return;
-      }
-
-      const isCoworkerGroup = Boolean(
-        cal.organization_id &&
-          organizations.some(
-            (org) => org.id === cal.organization_id && org.mode === 'coworker_group',
-          ),
-      );
-
-      if (!error && (!data || data.length === 0) && isCoworkerGroup) {
-        const { error: evError } = await supabase
-          .from('events')
-          .delete()
-          .eq('calendar_id', parsedId.data);
-        if (evError) {
-          setCalFeedback({
-            type: 'error',
-            text: 'No se pudieron eliminar los eventos del calendario.',
-          });
-          return;
-        }
-
-        const { data: softData, error: softError } = await supabase
-          .from('calendars')
-          .update({ deleted_at: new Date().toISOString() })
-          .eq('id', parsedId.data)
-          .select('id');
-
-        if (!softError && softData && softData.length > 0) {
-          if (linkedEmp && deactivateLinkedEmployee) {
-            await updateEmployee(supabase, linkedEmp.id, { isActive: false });
-          }
-          await recordAuditEvent(supabase, {
-            organizationId: cal.organization_id ?? null,
-            actorId: userId,
-            action: 'calendar_deleted',
-            entityType: 'calendar',
-            entityId: parsedId.data,
-            metadata: { name: cal.name, fallback: 'soft_delete' },
-          });
-          setConfirmDeleteCal(false);
-          setEditingCalendar(null);
-          router.refresh();
-          return;
-        }
-      }
-
-      setCalFeedback({
-        type: 'error',
-        text: 'No se pudo eliminar el calendario. Comprueba tus permisos o inténtalo de nuevo.',
-      });
-    } catch {
-      setCalFeedback({ type: 'error', text: 'Error de conexión al eliminar el calendario.' });
-    } finally {
-      setDeletingCalendar(false);
-    }
   }
 
   const calendarMap = useMemo(() => {
@@ -428,25 +229,6 @@ export function CalendarView({
   const bulkMoveTargetCalendars = useMemo(
     () => (canManage ? [...workCalendars, ...ownPersonalCalendars] : [...ownWorkCalendars, ...ownPersonalCalendars]),
     [canManage, workCalendars, ownWorkCalendars, ownPersonalCalendars],
-  );
-  const editingCalendarEventCount = useMemo(
-    () =>
-      editingCalendar
-        ? events.filter((ev) => ev.calendar_id === editingCalendar.id).length
-        : 0,
-    [editingCalendar, events],
-  );
-  const editingCalendarLinkedEmployee = useMemo(
-    () =>
-      editingCalendar
-        ? (employees.find(
-            (e) =>
-              e.legacy_calendar_id === editingCalendar.id &&
-              e.user_id === null &&
-              e.is_active,
-          ) ?? null)
-        : null,
-    [editingCalendar, employees],
   );
   const filteredOrgEmployees = useMemo(() => {
     return employees.filter((emp) => {
@@ -607,26 +389,37 @@ export function CalendarView({
     syncWindowIfNeeded(nextMonthDate);
   }
 
-  function openNewEventModal(defaultDate = selectedDate) {
-    setEditingEvent(null);
-    setModalEmployeeId(null);
+  function openNewEventModal(
+    defaultDate = selectedDate,
+    overrides?: {
+      calendarId?: string;
+      employeeId?: string | null;
+      title?: string;
+    },
+  ) {
     const defaultCalId =
-      scope === 'personal'
-        ? (ownPersonalCalendars[0]?.id ?? '')
-        : scope === 'org'
-          ? canManage
-            ? (orgCalendars[0]?.id ?? ownWorkCalendars[0]?.id ?? '')
-            : (ownWorkCalendars[0]?.id ?? '')
-          : canManage
-            ? (orgCalendars[0]?.id ?? ownWorkCalendars[0]?.id ?? ownPersonalCalendars[0]?.id ?? '')
-            : (ownWorkCalendars[0]?.id ?? ownPersonalCalendars[0]?.id ?? '');
-    setCalendarId(defaultCalId);
-    setTitle('');
-    setNotes('');
-    setStartInput(`${defaultDate}T09:00`);
-    setEndInput(`${defaultDate}T10:00`);
-    setFormError(null);
-    setModalOpen(true);
+      overrides?.calendarId !== undefined
+        ? overrides.calendarId
+        : scope === 'personal'
+          ? (ownPersonalCalendars[0]?.id ?? '')
+          : scope === 'org'
+            ? canManage
+              ? (orgCalendars[0]?.id ?? ownWorkCalendars[0]?.id ?? '')
+              : (ownWorkCalendars[0]?.id ?? '')
+            : canManage
+              ? (orgCalendars[0]?.id ?? ownWorkCalendars[0]?.id ?? ownPersonalCalendars[0]?.id ?? '')
+              : (ownWorkCalendars[0]?.id ?? ownPersonalCalendars[0]?.id ?? '');
+
+    draftSeqRef.current += 1;
+    setEventModal({
+      open: true,
+      editingEvent: null,
+      defaultDate,
+      initialCalendarId: defaultCalId,
+      initialEmployeeId: overrides?.employeeId ?? null,
+      initialTitle: overrides?.title ?? '',
+      draftKey: `new-${draftSeqRef.current}`,
+    });
   }
 
   function toggleEventSelection(id: string) {
@@ -791,188 +584,16 @@ export function CalendarView({
   }
 
   function openEditEventModal(event: EventRow) {
-    setEditingEvent(event);
-    setModalEmployeeId(event.employee_id ?? null);
-    setCalendarId(event.calendar_id);
-    setTitle(event.title);
-    setNotes(event.notes ?? '');
-    setStartInput(toLocalDateTimeInput(event.start_time, timeZone));
-    setEndInput(toLocalDateTimeInput(event.end_time, timeZone));
-    setFormError(null);
-    setModalOpen(true);
-  }
-
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setFormError(null);
-
-    const [startDatePart, startTimePart] = startInput.split('T');
-    const [endDatePart, endTimePart] = endInput.split('T');
-    let normalizedEndInput = endInput;
-    if (startDatePart && endDatePart && startTimePart && endTimePart && endDatePart === startDatePart && endTimePart <= startTimePart) {
-      normalizedEndInput = `${addDaysToIsoDate(endDatePart, 1)}T${endTimePart}`;
-    }
-
-    let targetCalendarId = calendarId;
-    let selectedCal = calendars.find((c) => c.id === targetCalendarId);
-
-    setSaving(true);
-    try {
-      const supabase = createClient();
-
-      if (
-        !editingEvent &&
-        activeOrgId &&
-        modalEmployeeId &&
-        (!selectedCal || !selectedCal.organization_id) &&
-        orgCalendars.length === 0
-      ) {
-        const emp = employees.find((item) => item.id === modalEmployeeId);
-        if (!emp) {
-          setFormError('No se encontró el empleado seleccionado.');
-          setSaving(false);
-          return;
-        }
-        const { data: createdOrgCal, error: createCalError } = await supabase
-          .from('calendars')
-          .insert({
-            user_id: userId,
-            organization_id: activeOrgId,
-            name: emp.full_name,
-            category: 'work',
-            color: emp.color,
-            is_visible: true,
-          })
-          .select('*')
-          .single();
-
-        if (createCalError || !createdOrgCal) {
-          setFormError('No se pudo crear el calendario del equipo para este empleado.');
-          setSaving(false);
-          return;
-        }
-        targetCalendarId = createdOrgCal.id;
-        selectedCal = createdOrgCal;
-        setCalendarId(createdOrgCal.id);
-      }
-
-      const isOwnTarget = !selectedCal?.organization_id;
-      const calendarChanged = Boolean(editingEvent && editingEvent.calendar_id !== targetCalendarId);
-      const candidateEmployeeId = isOwnTarget
-        ? null
-        : calendarChanged
-          ? modalEmployeeId
-          : (modalEmployeeId ?? editingEvent?.employee_id ?? null);
-      const resolvedEmployee =
-        !isOwnTarget && selectedCal?.organization_id
-          ? resolveEventEmployee({
-              event: {
-                calendar_id: targetCalendarId,
-                employee_id: candidateEmployeeId,
-                title,
-                organization_id: selectedCal.organization_id,
-              },
-              employees,
-              calendars: orgCalendars,
-            })
-          : null;
-      const finalEmployeeId = isOwnTarget
-        ? null
-        : (resolvedEmployee?.id ?? candidateEmployeeId ?? null);
-      const resolvedDepartmentId = isOwnTarget
-        ? null
-        : resolvedEmployee
-          ? (resolvedEmployee.department_id ?? null)
-          : calendarChanged
-            ? null
-            : (editingEvent?.department_id ?? null);
-
-      const parsed = eventFormSchema.safeParse({
-        calendar_id: targetCalendarId,
-        employee_id: finalEmployeeId,
-        department_id: resolvedDepartmentId,
-        title,
-        notes: notes || undefined,
-        start_time: localInputToIso(startInput),
-        end_time: localInputToIso(normalizedEndInput),
-      });
-
-      if (!parsed.success) {
-        setFormError(parsed.error.issues[0]?.message ?? 'Revisa los datos del evento.');
-        setSaving(false);
-        return;
-      }
-
-      const payload = isOwnTarget || !selectedCal?.organization_id
-        ? {
-            calendar_id: parsed.data.calendar_id,
-            organization_id: null,
-            employee_id: null,
-            department_id: null,
-            split_group_id: null,
-            title: parsed.data.title,
-            notes: parsed.data.notes ?? null,
-            start_time: parsed.data.start_time,
-            end_time: parsed.data.end_time,
-          }
-        : {
-            calendar_id: parsed.data.calendar_id,
-            organization_id: selectedCal.organization_id,
-            employee_id: parsed.data.employee_id ?? null,
-            department_id: parsed.data.department_id ?? null,
-            title: parsed.data.title,
-            notes: parsed.data.notes ?? null,
-            start_time: parsed.data.start_time,
-            end_time: parsed.data.end_time,
-          };
-
-      const { error } = editingEvent
-        ? await supabase
-            .from('events')
-            .update(payload)
-            .eq('id', editingEvent.id)
-        : await supabase.from('events').insert({ ...payload, user_id: userId });
-
-      if (error) {
-        setFormError('No se pudo guardar el evento. Inténtalo de nuevo.');
-        setSaving(false);
-        return;
-      }
-
-      setModalOpen(false);
-      router.refresh();
-    } catch {
-      setFormError('Error de conexión al guardar el evento.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete() {
-    if (!editingEvent) return;
-    setFormError(null);
-    setDeleting(true);
-
-    try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('events')
-        .delete()
-        .eq('id', editingEvent.id);
-
-      if (error) {
-        setFormError('No se pudo borrar el evento. Inténtalo de nuevo.');
-        setDeleting(false);
-        return;
-      }
-
-      setModalOpen(false);
-      router.refresh();
-    } catch {
-      setFormError('Error de conexión al borrar el evento.');
-    } finally {
-      setDeleting(false);
-    }
+    draftSeqRef.current += 1;
+    setEventModal({
+      open: true,
+      editingEvent: event,
+      defaultDate: selectedDate,
+      initialCalendarId: event.calendar_id,
+      initialEmployeeId: event.employee_id ?? null,
+      initialTitle: event.title,
+      draftKey: `edit-${event.id}-${draftSeqRef.current}`,
+    });
   }
 
   const displayedEvents =
@@ -1413,7 +1034,6 @@ export function CalendarView({
                 return;
               }
             }
-            openNewEventModal(dateStr);
             const matchedOrgCal =
               (employee.legacy_calendar_id
                 ? orgCalendars.find((c) => c.id === employee.legacy_calendar_id)
@@ -1421,13 +1041,16 @@ export function CalendarView({
               orgCalendars.find(
                 (c) => normalizeRosterKey(c.name) === normalizeRosterKey(employee.full_name),
               );
-            if (matchedOrgCal) {
-              setCalendarId(matchedOrgCal.id);
-            } else if (activeOrgId) {
-              setCalendarId(orgCalendars[0]?.id ?? '');
-            }
-            setModalEmployeeId(employee.id);
-            setTitle(`Turno ${employee.full_name}`);
+            const resolvedCalId = matchedOrgCal
+              ? matchedOrgCal.id
+              : activeOrgId
+                ? (orgCalendars[0]?.id ?? '')
+                : undefined;
+            openNewEventModal(dateStr, {
+              calendarId: resolvedCalId,
+              employeeId: employee.id,
+              title: `Turno ${employee.full_name}`,
+            });
           }}
         />
       ) : null}
@@ -1853,453 +1476,36 @@ export function CalendarView({
         </div>
       )}
 
-      {/* Modal crear / editar evento (Bottom Sheet en móvil) */}
-      {modalOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="event-modal-title"
-          className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 backdrop-blur-xs sm:items-center sm:p-4"
-        >
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
-            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 sm:hidden" />
-            <div className="mb-4 flex items-center justify-between">
-              <h2 id="event-modal-title" className="text-base font-bold text-[#0F172A]">
-                {editingEvent ? 'Editar turno' : 'Nuevo turno'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                aria-label="Cerrar"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      {/* Modales de turno y gestión de calendarios */}
+      <CalendarEventModal
+        open={eventModal.open}
+        onClose={() => setEventModal((prev) => ({ ...prev, open: false }))}
+        userId={userId}
+        timeZone={timeZone}
+        activeOrgId={activeOrgId}
+        calendars={calendars}
+        orgCalendars={orgCalendars}
+        selectableCalendars={selectableModalCalendars}
+        employees={employees}
+        editingEvent={eventModal.editingEvent}
+        defaultDate={eventModal.defaultDate}
+        initialCalendarId={eventModal.initialCalendarId}
+        initialEmployeeId={eventModal.initialEmployeeId}
+        initialTitle={eventModal.initialTitle}
+        draftKey={eventModal.draftKey}
+      />
 
-            <form onSubmit={handleSubmit} className="space-y-3.5">
-              <div>
-                <label htmlFor="ev-calendar" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Calendario
-                </label>
-                <select
-                  id="ev-calendar"
-                  value={calendarId}
-                  onChange={(e) => {
-                    setCalendarId(e.target.value);
-                    setModalEmployeeId(null);
-                  }}
-                  required={!(activeOrgId && modalEmployeeId && orgCalendars.length === 0)}
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
-                >
-                  {activeOrgId && modalEmployeeId && orgCalendars.length === 0 ? (
-                    <option value="">
-                      Se creará calendario de equipo para{' '}
-                      {employees.find((emp) => emp.id === modalEmployeeId)?.full_name ?? 'el empleado'}
-                    </option>
-                  ) : null}
-                  {selectableModalCalendars.map((cal) => (
-                    <option key={cal.id} value={cal.id}>
-                      {cal.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="ev-title" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Título
-                </label>
-                <input
-                  id="ev-title"
-                  type="text"
-                  required
-                  maxLength={160}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ej. Turno mañana - Cocina"
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="ev-start" className="mb-1 block text-xs font-semibold text-slate-700">
-                    Inicio
-                  </label>
-                  <input
-                    id="ev-start"
-                    type="datetime-local"
-                    required
-                    value={startInput}
-                    onChange={(e) => setStartInput(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ev-end" className="mb-1 block text-xs font-semibold text-slate-700">
-                    Fin
-                  </label>
-                  <input
-                    id="ev-end"
-                    type="datetime-local"
-                    required
-                    value={endInput}
-                    onChange={(e) => setEndInput(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Notas (opcional)
-                </label>
-                <textarea
-                  id="ev-notes"
-                  rows={2}
-                  maxLength={1000}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Detalles adicionales..."
-                  className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
-                />
-              </div>
-
-              {formError ? (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-                >
-                  {formError}
-                </div>
-              ) : null}
-
-              <div className="flex items-center gap-2 pt-1">
-                {editingEvent ? (
-                  <button
-                    type="button"
-                    onClick={handleDelete}
-                    disabled={deleting || saving}
-                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 text-sm font-semibold text-red-700 transition active:scale-[0.98] hover:bg-red-100 disabled:opacity-50"
-                  >
-                    {deleting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
-                    )}
-                    Borrar
-                  </button>
-                ) : null}
-                <button
-                  type="submit"
-                  disabled={saving || deleting}
-                  className="inline-flex min-h-11 flex-1 select-none items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
-                >
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {editingEvent ? 'Guardar cambios' : 'Crear turno'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Modal para editar nombre y color de un calendario/empleado */}
-      {editingCalendar ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#0F172A]">Editar calendario</h2>
-              <button
-                type="button"
-                aria-label="Cerrar"
-                onClick={() => setEditingCalendar(null)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#64748B] hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveCalendar} className="space-y-4">
-              <div>
-                <label htmlFor="edit-cal-name" className="mb-1 block text-xs font-semibold text-[#64748B]">
-                  Nombre
-                </label>
-                <input
-                  id="edit-cal-name"
-                  type="text"
-                  required
-                  value={calName}
-                  onChange={(e) => setCalName(e.target.value)}
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label htmlFor="edit-cal-color" className="mb-1 block text-xs font-semibold text-[#64748B]">
-                  Color
-                </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    id="edit-cal-color"
-                    type="color"
-                    value={calColor}
-                    onChange={(e) => setCalColor(e.target.value)}
-                    className="h-11 w-14 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
-                  />
-                  <span className="font-mono text-xs text-[#64748B]">{calColor}</span>
-                </div>
-              </div>
-              {!editingCalendar.organization_id ? (
-                <div>
-                  <label htmlFor="edit-cal-category" className="mb-1 block text-xs font-semibold text-[#64748B]">
-                    Apartado / Tipo
-                  </label>
-                  <select
-                    id="edit-cal-category"
-                    value={calCategory}
-                    onChange={(e) => setCalCategory(e.target.value as 'work' | 'other')}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
-                  >
-                    <option value="work">Trabajo</option>
-                    <option value="other">Personal</option>
-                  </select>
-                </div>
-              ) : null}
-              {calFeedback ? (
-                <div
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-                    calFeedback.type === 'success'
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                      : 'border-rose-200 bg-rose-50 text-rose-700'
-                  }`}
-                >
-                  {calFeedback.text}
-                </div>
-              ) : null}
-              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-                {!confirmEmptyCal ? (
-                  <button
-                    type="button"
-                    disabled={emptyingCal || savingCalendar || deletingCalendar || editingCalendarEventCount === 0}
-                    onClick={() => {
-                      setConfirmDeleteCal(false);
-                      setConfirmEmptyCal(true);
-                    }}
-                    className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Vaciar eventos ({editingCalendarEventCount})
-                  </button>
-                ) : (
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-amber-950">
-                      ¿Borrar los {editingCalendarEventCount} eventos de este calendario?
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={emptyingCal}
-                        onClick={() => handleEmptyCalendar(editingCalendar)}
-                        className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                      >
-                        {emptyingCal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                        Confirmar vaciado
-                      </button>
-                      <button
-                        type="button"
-                        disabled={emptyingCal}
-                        onClick={() => setConfirmEmptyCal(false)}
-                        className="min-h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B]"
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              {confirmDeleteCal ? (
-                <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/70 p-3">
-                  <p className="text-xs font-medium text-rose-950">
-                    ¿Eliminar definitivamente «{editingCalendar.name}» y sus{' '}
-                    {editingCalendarEventCount} eventos?
-                  </p>
-                  {editingCalendarLinkedEmployee ? (
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-rose-950 select-none">
-                      <input
-                        type="checkbox"
-                        checked={deactivateLinkedEmployee}
-                        onChange={(e) => setDeactivateLinkedEmployee(e.target.checked)}
-                        className="h-4 w-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500"
-                      />
-                      <span>
-                        Dar de baja también la ficha de {editingCalendarLinkedEmployee.full_name} en el cuadrante
-                      </span>
-                    </label>
-                  ) : null}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={deletingCalendar}
-                      onClick={() => handleDeleteCalendar(editingCalendar)}
-                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                    >
-                      {deletingCalendar ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                      Confirmar eliminación
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deletingCalendar}
-                      onClick={() => setConfirmDeleteCal(false)}
-                      className="min-h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B]"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={savingCalendar || emptyingCal || deletingCalendar || confirmDeleteCal}
-                  onClick={() => {
-                    setConfirmEmptyCal(false);
-                    setConfirmDeleteCal(true);
-                  }}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Eliminar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingCalendar || emptyingCal || deletingCalendar || !calName.trim()}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-sm font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
-                >
-                  {savingCalendar ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Guardar
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Modal para crear calendario personal */}
-      {personalModalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#0F172A]">
-                {personalCalCategory === 'work' ? 'Nuevo calendario de trabajo' : 'Nuevo calendario personal'}
-              </h2>
-              <button
-                type="button"
-                aria-label="Cerrar"
-                onClick={() => setPersonalModalOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const parsed = personalCalendarInputSchema.safeParse({
-                  name: personalCalName,
-                  color: personalCalColor,
-                  category: personalCalCategory,
-                });
-                if (!parsed.success) return;
-                setSavingPersonalCal(true);
-                try {
-                  const supabase = createClient();
-                  const { error } = await supabase.from('calendars').insert({
-                    user_id: userId,
-                    organization_id: null,
-                    name: parsed.data.name,
-                    color: parsed.data.color,
-                    category: parsed.data.category,
-                    is_visible: true,
-                  });
-                  if (!error) {
-                    setPersonalCalName('');
-                    setPersonalModalOpen(false);
-                    router.refresh();
-                  }
-                } finally {
-                  setSavingPersonalCal(false);
-                }
-              }}
-              className="space-y-4"
-            >
-              <div>
-                <label htmlFor="personal-cal-category" className="mb-1 block text-xs font-semibold text-[#64748B]">
-                  Tipo
-                </label>
-                <select
-                  id="personal-cal-category"
-                  value={personalCalCategory}
-                  onChange={(e) => {
-                    const nextCat = e.target.value as 'work' | 'other';
-                    setPersonalCalCategory(nextCat);
-                    setPersonalCalColor(nextCat === 'work' ? '#1E3A8A' : '#059669');
-                  }}
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
-                >
-                  <option value="work">Trabajo</option>
-                  <option value="other">Personal</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="personal-cal-name" className="mb-1 block text-xs font-semibold text-[#64748B]">
-                  Nombre
-                </label>
-                <input
-                  id="personal-cal-name"
-                  type="text"
-                  required
-                  value={personalCalName}
-                  onChange={(e) => setPersonalCalName(e.target.value)}
-                  placeholder="Ej. Boxeo, Médico, Clases..."
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label htmlFor="personal-cal-color" className="mb-1 block text-xs font-semibold text-[#64748B]">
-                  Color
-                </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    id="personal-cal-color"
-                    type="color"
-                    value={personalCalColor}
-                    onChange={(e) => setPersonalCalColor(e.target.value)}
-                    className="h-11 w-14 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
-                  />
-                  <span className="font-mono text-xs text-slate-500">{personalCalColor}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setPersonalModalOpen(false)}
-                  className="min-h-11 flex-1 rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-slate-700 hover:bg-[#F8FAFC]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingPersonalCal || !personalCalName.trim()}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-sm font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
-                >
-                  {savingPersonalCal ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Crear
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
+      <CalendarManageModals
+        userId={userId}
+        editingCalendar={editingCalendar}
+        onCloseEdit={() => setEditingCalendar(null)}
+        createOpen={createCalOpen}
+        initialCreateCategory={createCalCategory}
+        onCloseCreate={() => setCreateCalOpen(false)}
+        events={events}
+        employees={employees}
+        organizations={organizations}
+      />
 
       <ScreenshotImporter
         open={importOpen}
