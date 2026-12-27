@@ -22,7 +22,7 @@ export async function createClient() {
             cookieStore.set(name, value, options);
           }
         } catch {
-          // En Server Components las cookies son de solo lectura; el middleware refresca la sesión.
+          // En Server Components las cookies son de solo lectura; el proxy (src/proxy.ts) refresca la sesión.
         }
       },
     },
