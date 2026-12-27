@@ -31,3 +31,81 @@ export const medicationSchema = z.object({
 });
 
 export type MedicationInput = z.infer<typeof medicationSchema>;
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_YYYY_MM_DD_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export interface QuickMedLogInput {
+  userId: string;
+  medicationId: string;
+  logDate: string;
+  scheduledTime: string;
+}
+
+/**
+ * Valida los datos mínimos necesarios para registrar una toma rápida desde el panel principal.
+ */
+export function validateQuickMedLogInput(
+  input: QuickMedLogInput,
+): { ok: true; data: QuickMedLogInput } | { ok: false; error: string } {
+  const userId = input.userId.trim();
+  const medicationId = input.medicationId.trim();
+  const logDate = input.logDate.trim();
+  const scheduledTime = input.scheduledTime.trim();
+
+  if (!UUID_REGEX.test(userId) || !UUID_REGEX.test(medicationId)) {
+    return { ok: false, error: 'Identificador de usuario o medicación no válido.' };
+  }
+
+  const dateMatch = DATE_YYYY_MM_DD_REGEX.exec(logDate);
+  if (!dateMatch) {
+    return { ok: false, error: 'La fecha de la toma no tiene formato válido (AAAA-MM-DD).' };
+  }
+
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
+    return { ok: false, error: 'La fecha de la toma no es una fecha de calendario válida.' };
+  }
+
+  if (!TIME_HH_MM_REGEX.test(scheduledTime)) {
+    return { ok: false, error: 'La hora programada no tiene formato válido (HH:MM).' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      userId,
+      medicationId,
+      logDate,
+      scheduledTime,
+    },
+  };
+}
+
+/**
+ * Traduce errores de Supabase/RLS al guardar una toma rápida a un mensaje claro en español.
+ */
+export function mapMedLogErrorMessage(
+  error: { code?: string | null; message?: string | null } | null | undefined,
+): string {
+  const code = error?.code ?? '';
+  const message = (error?.message ?? '').toLowerCase();
+
+  if (
+    code === '42501' ||
+    message.includes('row-level security') ||
+    message.includes('aal2') ||
+    message.includes('check_mfa_aal')
+  ) {
+    return 'Verifica tu sesión o código 2FA para actualizar tu medicación.';
+  }
+
+  return 'No se pudo actualizar la toma. Inténtalo de nuevo.';
+}

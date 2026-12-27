@@ -334,6 +334,33 @@ export interface TodayMedSummary {
 }
 
 /**
+ * Resume un listado de tomas de medicación del día, ordenándolas y seleccionando la próxima pendiente.
+ */
+export function summarizeMedSlots(
+  slots: TodayMedSlotSummary[],
+  nowTimeStr: string,
+): TodayMedSummary {
+  const sortedSlots = [...slots].sort((a, b) => {
+    const timeCmp = a.scheduledTime.localeCompare(b.scheduledTime);
+    if (timeCmp !== 0) return timeCmp;
+    return a.name.localeCompare(b.name);
+  });
+
+  const pendingSlots = sortedSlots.filter((s) => !s.taken);
+  const takenCount = sortedSlots.length - pendingSlots.length;
+  const nextPendingSlot =
+    pendingSlots.find((s) => s.scheduledTime >= nowTimeStr) ?? pendingSlots[0] ?? null;
+
+  return {
+    totalSlots: sortedSlots.length,
+    takenCount,
+    pendingCount: pendingSlots.length,
+    nextPendingSlot,
+    slots: sortedSlots,
+  };
+}
+
+/**
  * Resume el progreso diario de tomas de medicación activas y selecciona la próxima pendiente.
  */
 export function computeTodayMedSummary(params: {
@@ -373,24 +400,7 @@ export function computeTodayMedSummary(params: {
     }
   }
 
-  slots.sort((a, b) => {
-    const timeCmp = a.scheduledTime.localeCompare(b.scheduledTime);
-    if (timeCmp !== 0) return timeCmp;
-    return a.name.localeCompare(b.name);
-  });
-
-  const pendingSlots = slots.filter((s) => !s.taken);
-  const takenCount = slots.length - pendingSlots.length;
-  const nextPendingSlot =
-    pendingSlots.find((s) => s.scheduledTime >= nowTimeStr) ?? pendingSlots[0] ?? null;
-
-  return {
-    totalSlots: slots.length,
-    takenCount,
-    pendingCount: pendingSlots.length,
-    nextPendingSlot,
-    slots,
-  };
+  return summarizeMedSlots(slots, nowTimeStr);
 }
 
 /**
