@@ -579,3 +579,19 @@ export async function exportPersonalNotesPdf(params: {
   addPdfFooters(doc, 'Documento confidencial de uso personal');
   doc.save(params.fileName);
 }
+
+/**
+ * Filtra eventos para copias de seguridad dejando solo los pertenecientes a calendarios
+ * activos (no en papelera) y, si se indica `ownerUserId`, propios del usuario.
+ */
+export function filterActiveBackupEvents<T extends { calendar_id: string; user_id?: string | null }>(
+  events: T[],
+  activeCalendarIds: ReadonlySet<string>,
+  ownerUserId?: string,
+): T[] {
+  return events.filter((ev) => {
+    if (!activeCalendarIds.has(ev.calendar_id)) return false;
+    if (ownerUserId && ev.user_id && ev.user_id !== ownerUserId) return false;
+    return true;
+  });
+}

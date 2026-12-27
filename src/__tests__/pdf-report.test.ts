@@ -3,6 +3,7 @@ import {
   buildBackupEventRows,
   buildMedicationAdherencePdfRows,
   exportPersonalNotesPdf,
+  filterActiveBackupEvents,
   buildOvertimePdfRows,
   formatLoggedTimestampEs,
   formatOvertimeStatusLabel,
@@ -137,5 +138,21 @@ describe('pdfReport helpers', () => {
       ['Antibiótico', '500mg', 'Pausada', '2 reg.', 'Histórico'],
     ]);
     expect(typeof exportPersonalNotesPdf).toBe('function');
+  });
+
+  it('filtra eventos de papelera y de otros usuarios en filterActiveBackupEvents', () => {
+    const activeCalIds = new Set(['cal-activo']);
+    const filtered = filterActiveBackupEvents(
+      [
+        { calendar_id: 'cal-activo', user_id: 'user-1', title: 'Propio activo' },
+        { calendar_id: 'cal-papelera', user_id: 'user-1', title: 'En papelera' },
+        { calendar_id: 'cal-activo', user_id: 'user-2', title: 'Ajeno' },
+        { calendar_id: 'cal-activo', user_id: null, title: 'Sin user_id' },
+      ],
+      activeCalIds,
+      'user-1',
+    );
+
+    expect(filtered.map((e) => e.title)).toEqual(['Propio activo', 'Sin user_id']);
   });
 });

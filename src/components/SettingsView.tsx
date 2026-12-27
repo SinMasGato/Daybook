@@ -8,7 +8,8 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, Bell, BellOff, Check, CheckCircle2, ChevronRight, Loader2, Send, ShieldCheck, Smartphone, Stethoscope, Users, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
-import { exportFullBackupPdf } from '@/lib/export/pdfReport';
+import { exportFullBackupPdf, filterActiveBackupEvents } from '@/lib/export/pdfReport';
+import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
 import {
   evaluateDiagnosticChecks,
   type DiagnosticCheckItem,
@@ -367,12 +368,13 @@ export function SettingsView({
         return;
       }
 
-      const [calendars, events, overtimeEntries, medications, medicationLogs] = await Promise.all([
-        supabase.from('calendars').select('*').eq('user_id', user.id),
-        supabase.from('events').select('*').eq('user_id', user.id),
-        supabase.from('overtime_entries').select('*').eq('user_id', user.id),
-        supabase.from('medications').select('*').eq('user_id', user.id),
-        supabase.from('medication_logs').select('*').eq('user_id', user.id),
+      const [calendars, events, overtimeEntries, medications, medicationLogs, personalNotesRes] = await Promise.all([
+        supabase.from('calendars').select('id, user_id, organization_id, name, category, color, is_visible, deleted_at, created_at').eq('user_id', user.id),
+        supabase.from('events').select('id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time, created_at').eq('user_id', user.id),
+        supabase.from('overtime_entries').select('id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at').eq('user_id', user.id),
+        supabase.from('medications').select('id, user_id, name, dosage, schedule_times, notes, active, created_at').eq('user_id', user.id),
+        supabase.from('medication_logs').select('id, user_id, medication_id, log_date, scheduled_time, taken, taken_at, created_at').eq('user_id', user.id),
+        listRecentPersonalNotes(supabase, user.id, 100).catch(() => ({ notes: [], totalCount: 0, schemaPending: true, error: null })),
       ]);
 
       const todayStr = new Date().toISOString().slice(0, 10);
@@ -383,6 +385,7 @@ export function SettingsView({
         overtime_entries: overtimeEntries.data ?? [],
         medications: medications.data ?? [],
         medication_logs: medicationLogs.data ?? [],
+        personal_notes: personalNotesRes.notes,
       };
 
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -417,20 +420,21 @@ export function SettingsView({
       }
 
       const [calendars, events, overtimeEntries] = await Promise.all([
-        supabase.from('calendars').select('id, name, category, organization_id, deleted_at'),
-        supabase.from('events').select('calendar_id, title, start_time, end_time, notes').order('start_time', { ascending: false }).limit(250),
-        supabase.from('overtime_entries').select('entry_date, entry_type, minutes, status, notes').order('entry_date', { ascending: false }),
+        supabase.from('calendars').select('id, name, category, organization_id, deleted_at').eq('user_id', user.id),
+        supabase.from('events').select('calendar_id, user_id, title, start_time, end_time, notes').eq('user_id', user.id).order('start_time', { ascending: false }).limit(250),
+        supabase.from('overtime_entries').select('entry_date, entry_type, minutes, status, notes').eq('user_id', user.id).order('entry_date', { ascending: false }),
       ]);
 
       const todayStr = new Date().toISOString().slice(0, 10);
       const fileName = `daybook-informe-${todayStr}.pdf`;
       const activeCalendars = (calendars.data ?? []).filter((c) => !c.deleted_at);
+      const activeCalIdSet = new Set(activeCalendars.map((c) => c.id));
 
       await exportFullBackupPdf({
         userEmail: user.email ?? 'Usuario',
         timeZone: timezone.trim() || 'Europe/Madrid',
         calendars: activeCalendars,
-        events: events.data ?? [],
+        events: filterActiveBackupEvents(events.data ?? [], activeCalIdSet, user.id),
         overtimeEntries: overtimeEntries.data ?? [],
         fileName,
       });
