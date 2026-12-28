@@ -11,6 +11,8 @@ import {
   type EditableOvertimeRow,
   type EditableScheduleRow,
   type ParsedTargetBucket,
+  type ScheduleImportDiffResult,
+  type ScheduleSaveStrategy,
 } from '@/components/importer/importerUtils';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
@@ -23,8 +25,11 @@ export interface ImporterPreviewListsProps {
   targetDestinationLabel: string;
   compatibleCalendars: CalendarRow[];
   existingScheduleCount: number;
-  scheduleSaveStrategy: 'skip_duplicates' | 'replace';
-  setScheduleSaveStrategy: Dispatch<SetStateAction<'skip_duplicates' | 'replace'>>;
+  scheduleSaveStrategy: ScheduleSaveStrategy;
+  setScheduleSaveStrategy: Dispatch<SetStateAction<ScheduleSaveStrategy>>;
+  scheduleDiff: ScheduleImportDiffResult;
+  deleteRemovedCandidates: boolean;
+  setDeleteRemovedCandidates: Dispatch<SetStateAction<boolean>>;
   detectedPersons: string[];
   overtimeRows: EditableOvertimeRow[];
   setOvertimeRows: Dispatch<SetStateAction<EditableOvertimeRow[]>>;
@@ -45,6 +50,9 @@ export function ImporterPreviewLists({
   existingScheduleCount,
   scheduleSaveStrategy,
   setScheduleSaveStrategy,
+  scheduleDiff,
+  deleteRemovedCandidates,
+  setDeleteRemovedCandidates,
   detectedPersons,
   overtimeRows,
   setOvertimeRows,
@@ -74,6 +82,23 @@ export function ImporterPreviewLists({
                       : `${compatibleCalendars.length} ${compatibleCalendars.length === 1 ? 'calendario compatible' : 'calendarios compatibles'}`}
                   </span>
                 </div>
+                {scheduleRows.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-emerald-800">
+                      +{scheduleDiff.counts.added} nuevos
+                    </span>
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-amber-800">
+                      ~{scheduleDiff.counts.changed} cambios
+                    </span>
+                    <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-slate-700">
+                      ={scheduleDiff.counts.unchanged} iguales
+                    </span>
+                    <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-rose-700">
+                      -{scheduleDiff.counts.removed} posibles bajas
+                    </span>
+                  </div>
+                ) : null}
+
                 {existingScheduleCount > 0 ? (
                   <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                     <p className="font-semibold">
@@ -82,6 +107,17 @@ export function ImporterPreviewLists({
                       cómo guardar
                     </p>
                     <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setScheduleSaveStrategy('apply_diff')}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          scheduleSaveStrategy === 'apply_diff'
+                            ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                            : 'border-amber-300 bg-white text-amber-900'
+                        }`}
+                      >
+                        Aplicar cambios (diff)
+                      </button>
                       <button
                         type="button"
                         onClick={() => setScheduleSaveStrategy('skip_duplicates')}
@@ -105,6 +141,33 @@ export function ImporterPreviewLists({
                         Reemplazar los de esos días
                       </button>
                     </div>
+                  </div>
+                ) : null}
+
+                {scheduleSaveStrategy === 'apply_diff' && scheduleDiff.removedCandidates.length > 0 ? (
+                  <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs text-rose-900">
+                    <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={deleteRemovedCandidates}
+                        onChange={(e) => setDeleteRemovedCandidates(e.target.checked)}
+                        className="h-4 w-4 rounded border-rose-300 text-rose-600"
+                      />
+                      Eliminar {scheduleDiff.removedCandidates.length}{' '}
+                      {scheduleDiff.removedCandidates.length === 1 ? 'baja detectada' : 'bajas detectadas'}
+                    </label>
+                    <ul className="max-h-28 space-y-0.5 overflow-y-auto pl-6 text-[11px] text-rose-800">
+                      {scheduleDiff.removedCandidates.slice(0, 6).map((item) => (
+                        <li key={item.id} className="truncate tabular-nums">
+                          {item.label}
+                        </li>
+                      ))}
+                      {scheduleDiff.removedCandidates.length > 6 ? (
+                        <li className="italic">
+                          y {scheduleDiff.removedCandidates.length - 6} más…
+                        </li>
+                      ) : null}
+                    </ul>
                   </div>
                 ) : null}
 
@@ -154,6 +217,7 @@ export function ImporterPreviewLists({
                 {scheduleRows.map((row) => {
                   const badge = CONFIDENCE_LABELS[row.confidence];
                   const isOvernight = row.endTime <= row.startTime;
+                  const diffEntry = scheduleDiff.byRowId[row.id];
                   return (
                     <div
                       key={row.id}
@@ -189,6 +253,23 @@ export function ImporterPreviewLists({
                           >
                             Confianza: {badge.label}
                           </span>
+                          {diffEntry ? (
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                diffEntry.status === 'added'
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                  : diffEntry.status === 'changed'
+                                    ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                    : 'border-slate-200 bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {diffEntry.status === 'added'
+                                ? 'Nuevo'
+                                : diffEntry.status === 'changed'
+                                  ? `Cambiado: antes ${diffEntry.previousLabel ?? ''}`
+                                  : 'Ya existe'}
+                            </span>
+                          ) : null}
                           {row.personName ? (
                             <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A]">
                               {row.personName}
