@@ -54,6 +54,40 @@ function diffCalendarDaysInclusive(startIso: string, endIso: string): number {
   return Math.floor((endUtc - startUtc) / 86_400_000) + 1;
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Valida y acota la fecha de registro de medicación procedente de `?date=`.
+ * Solo acepta fechas gregorianas reales dentro de `[today - maxLookbackDays .. today]`.
+ */
+export function resolveMedsLogDate(
+  rawDate: string | null | undefined,
+  todayDateStr: string,
+  maxLookbackDays = 14,
+): string {
+  if (!rawDate) return todayDateStr;
+  const trimmed = rawDate.trim();
+  if (!ISO_DATE_RE.test(trimmed)) return todayDateStr;
+
+  const [year, month, day] = trimmed.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utc.getUTCFullYear() !== year ||
+    utc.getUTCMonth() !== month - 1 ||
+    utc.getUTCDate() !== day
+  ) {
+    return todayDateStr;
+  }
+
+  const safeLookback = Math.max(0, Math.trunc(maxLookbackDays));
+  const minDateStr = addDaysToIsoDate(todayDateStr, -safeLookback);
+  if (trimmed < minDateStr || trimmed > todayDateStr) {
+    return todayDateStr;
+  }
+
+  return trimmed;
+}
+
 /**
  * Calcula el resumen de adherencia a medicación en una ventana móvil de días calendario
  * (por defecto 7 días hasta `todayDateStr` inclusive), usando la zona horaria del usuario.

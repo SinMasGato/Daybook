@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
-import { formatTimeInZone } from '@/lib/time';
+import { addDaysToIsoDate, formatShortDateEs, formatTimeInZone } from '@/lib/time';
 import { medicationSchema } from '@/lib/validation/medications';
 
 type MedicationRow = Database['public']['Tables']['medications']['Row'];
@@ -27,6 +27,7 @@ interface MedsChecklistProps {
   userId: string;
   timeZone: string;
   logDate: string;
+  todayDateStr?: string;
   medications: MedicationRow[];
   initialLogs: MedicationLogRow[];
 }
@@ -50,29 +51,51 @@ function slotKey(medicationId: string, scheduledTime: string): string {
   return `${medicationId}__${scheduledTime}`;
 }
 
+function buildSlotStateMap(logs: MedicationLogRow[]): Map<string, SlotState> {
+  const map = new Map<string, SlotState>();
+  for (const log of logs) {
+    map.set(slotKey(log.medication_id, log.scheduled_time), {
+      taken: log.taken,
+      takenAt: log.taken_at,
+    });
+  }
+  return map;
+}
+
 export function MedsChecklist({
   userId,
   timeZone,
   logDate,
+  todayDateStr,
   medications,
   initialLogs,
 }: MedsChecklistProps) {
   const router = useRouter();
+  const effectiveToday = todayDateStr ?? logDate;
+  const yesterdayDateStr = addDaysToIsoDate(effectiveToday, -1);
+  const minDateStr = addDaysToIsoDate(effectiveToday, -14);
+  const isToday = logDate === effectiveToday;
 
-  const [slotStates, setSlotStates] = useState<Map<string, SlotState>>(() => {
-    const map = new Map<string, SlotState>();
-    for (const log of initialLogs) {
-      map.set(slotKey(log.medication_id, log.scheduled_time), {
-        taken: log.taken,
-        takenAt: log.taken_at,
-      });
-    }
-    return map;
-  });
+  const [slotStates, setSlotStates] = useState<Map<string, SlotState>>(() =>
+    buildSlotStateMap(initialLogs),
+  );
+  const [prevLogDate, setPrevLogDate] = useState(logDate);
+  const [prevInitialLogs, setPrevInitialLogs] = useState(initialLogs);
 
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+
+  if (logDate !== prevLogDate || initialLogs !== prevInitialLogs) {
+    const dateChanged = logDate !== prevLogDate;
+    setPrevLogDate(logDate);
+    setPrevInitialLogs(initialLogs);
+    setSlotStates(buildSlotStateMap(initialLogs));
+    if (dateChanged) {
+      setUndoAction(null);
+      setStatusError(null);
+    }
+  }
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMed, setEditingMed] = useState<MedicationRow | null>(null);
@@ -320,7 +343,8 @@ export function MedsChecklist({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Medicinas</h1>
           <p className="text-xs tabular-nums text-[#6B7280]">
-            Hoy ({logDate}): {completedCount}/{dailySlots.length} tomas completadas
+            {isToday ? `Hoy (${logDate})` : formatShortDateEs(logDate)}: {completedCount}/
+            {dailySlots.length} tomas completadas
           </p>
         </div>
         <button
@@ -331,6 +355,49 @@ export function MedsChecklist({
           <Plus className="h-4 w-4" />
           Añadir medicina
         </button>
+      </div>
+
+      {/* Navegación rápida de fecha (hasta 14 días atrás) */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-900/[0.06] bg-white p-2.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => router.push('/meds')}
+          className={`min-h-9 rounded-xl px-3 text-xs font-semibold transition ${
+            isToday
+              ? 'bg-[#2D6A4F] text-white'
+              : 'border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Hoy
+        </button>
+        <button
+          type="button"
+          onClick={() => router.push(`/meds?date=${yesterdayDateStr}`)}
+          className={`min-h-9 rounded-xl px-3 text-xs font-semibold transition ${
+            logDate === yesterdayDateStr
+              ? 'bg-[#2D6A4F] text-white'
+              : 'border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+          }`}
+        >
+          Ayer
+        </button>
+        <label className="ml-auto flex items-center gap-2 text-xs font-medium text-stone-600">
+          <span>Fecha</span>
+          <input
+            type="date"
+            min={minDateStr}
+            max={effectiveToday}
+            value={logDate}
+            onChange={(e) => {
+              const nextDate = e.target.value;
+              if (nextDate && nextDate >= minDateStr && nextDate <= effectiveToday) {
+                router.push(nextDate === effectiveToday ? '/meds' : `/meds?date=${nextDate}`);
+              }
+            }}
+            aria-label="Seleccionar fecha de medicación"
+            className="min-h-9 rounded-xl border border-stone-200 bg-[#FAF8F5] px-2.5 text-xs tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F]"
+          />
+        </label>
       </div>
 
       {statusError ? (

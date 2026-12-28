@@ -6,17 +6,25 @@ import {
   requireAuthenticatedUser,
 } from '@/lib/services/requestContextService';
 import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
-import { computeMedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
+import {
+  computeMedicationAdherenceSummary,
+  resolveMedsLogDate,
+} from '@/lib/services/medicationAdherenceService';
 import { MedsChecklist } from '@/components/MedsChecklist';
 import { PersonalNotesCard } from '@/components/PersonalNotesCard';
 import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
 
 export const dynamic = 'force-dynamic';
 
-export default async function MedsPage() {
-  const [supabase, user] = await Promise.all([
+interface MedsPageProps {
+  searchParams?: Promise<{ date?: string | string[] }>;
+}
+
+export default async function MedsPage({ searchParams }: MedsPageProps) {
+  const [supabase, user, resolvedSearchParams] = await Promise.all([
     getRequestSupabase(),
     requireAuthenticatedUser(),
+    searchParams ?? Promise.resolve<{ date?: string | string[] }>({}),
   ]);
 
   const settings = await getCurrentUserSettings(user.id);
@@ -60,8 +68,13 @@ export default async function MedsPage() {
     );
   }
 
-  const logDate = getLocalDateParts(new Date(), timeZone).dateStr;
-  const adherenceStartDate = addDaysToIsoDate(logDate, -6);
+  const rawDate = Array.isArray(resolvedSearchParams.date)
+    ? resolvedSearchParams.date[0]
+    : resolvedSearchParams.date;
+  const logDateToday = getLocalDateParts(new Date(), timeZone).dateStr;
+  const selectedDate = resolveMedsLogDate(rawDate, logDateToday, 14);
+  const adherenceStartDate = addDaysToIsoDate(logDateToday, -6);
+  const queryStartDate = selectedDate < adherenceStartDate ? selectedDate : adherenceStartDate;
 
   const [{ data: meds, error: medsError }, { data: logs, error: logsError }, personalNotesResult] =
     await Promise.all([
@@ -75,8 +88,8 @@ export default async function MedsPage() {
         .from('medication_logs')
         .select('id, user_id, medication_id, log_date, scheduled_time, taken, taken_at, created_at')
         .eq('user_id', user.id)
-        .gte('log_date', adherenceStartDate)
-        .lte('log_date', logDate)
+        .gte('log_date', queryStartDate)
+        .lte('log_date', logDateToday)
         .limit(2000),
       listRecentPersonalNotes(supabase, user.id, 30),
     ]);
@@ -101,11 +114,11 @@ export default async function MedsPage() {
     );
   }
 
-  const todayLogs = (logs ?? []).filter((l) => l.log_date === logDate);
+  const selectedLogs = (logs ?? []).filter((l) => l.log_date === selectedDate);
   const adherenceSummary = computeMedicationAdherenceSummary({
     medications: meds ?? [],
     logs: logs ?? [],
-    todayDateStr: logDate,
+    todayDateStr: logDateToday,
     timeZone,
     windowDays: 7,
   });
@@ -132,14 +145,15 @@ export default async function MedsPage() {
       <MedsChecklist
         userId={user.id}
         timeZone={timeZone}
-        logDate={logDate}
+        logDate={selectedDate}
+        todayDateStr={logDateToday}
         medications={meds ?? []}
-        initialLogs={todayLogs}
+        initialLogs={selectedLogs}
       />
 
       <PersonalNotesCard
         userId={user.id}
-        todayDateStr={logDate}
+        todayDateStr={logDateToday}
         initialNotes={personalNotesResult.notes}
         schemaPending={personalNotesResult.schemaPending}
         loadError={personalNotesResult.error}

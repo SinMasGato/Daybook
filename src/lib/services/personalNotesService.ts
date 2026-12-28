@@ -18,6 +18,38 @@ export interface PersonalNotesLoadResult {
   error: string | null;
 }
 
+export interface PersonalNotesFilterOptions {
+  category?: 'all' | PersonalNoteCategory;
+  upcomingOnly?: boolean;
+  todayDateStr: string;
+  searchQuery?: string;
+}
+
+/**
+ * Filtra los apuntes privados en cliente por categoría, fecha futura/actual y texto libre.
+ */
+export function filterPersonalNotes(
+  notes: PersonalNoteRow[],
+  options: PersonalNotesFilterOptions,
+): PersonalNoteRow[] {
+  const normalizedQuery = (options.searchQuery ?? '').trim().toLowerCase();
+
+  return notes.filter((item) => {
+    if (options.category && options.category !== 'all' && item.category !== options.category) {
+      return false;
+    }
+    if (options.upcomingOnly && item.note_date < options.todayDateStr) {
+      return false;
+    }
+    if (normalizedQuery) {
+      const inTitle = item.title.toLowerCase().includes(normalizedQuery);
+      const inContent = (item.content ?? '').toLowerCase().includes(normalizedQuery);
+      if (!inTitle && !inContent) return false;
+    }
+    return true;
+  });
+}
+
 /**
  * Carga los apuntes privados más recientes del usuario de forma segura.
  * Si la migración 018 aún no se ha aplicado, devuelve `schemaPending: true` sin romper la vista.

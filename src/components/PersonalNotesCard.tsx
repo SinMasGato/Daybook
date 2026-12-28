@@ -1,16 +1,19 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   CalendarHeart,
+  CalendarPlus,
   FileText,
   Loader2,
   Lock,
   NotebookPen,
   Pencil,
   Plus,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -18,6 +21,7 @@ import { createClient } from '@/lib/supabase/client';
 import { exportPersonalNotesPdf } from '@/lib/export/pdfReport';
 import type { MedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
 import {
+  filterPersonalNotes,
   PERSONAL_NOTE_CATEGORY_LABELS,
   type PersonalNoteRow,
 } from '@/lib/services/personalNotesService';
@@ -61,6 +65,8 @@ export function PersonalNotesCard({
   }
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | PersonalNoteCategory>('all');
+  const [upcomingOnly, setUpcomingOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<PersonalNoteRow | null>(null);
   const [noteDate, setNoteDate] = useState(todayDateStr);
@@ -73,10 +79,16 @@ export function PersonalNotesCard({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
 
-  const filteredNotes = useMemo(() => {
-    if (categoryFilter === 'all') return notes;
-    return notes.filter((item) => item.category === categoryFilter);
-  }, [notes, categoryFilter]);
+  const filteredNotes = useMemo(
+    () =>
+      filterPersonalNotes(notes, {
+        category: categoryFilter,
+        upcomingOnly,
+        todayDateStr,
+        searchQuery,
+      }),
+    [notes, categoryFilter, upcomingOnly, todayDateStr, searchQuery],
+  );
 
   function openNewForm() {
     setEditingNote(null);
@@ -317,33 +329,68 @@ export function PersonalNotesCard({
         </div>
       ) : (
         <>
-          {/* Filtros por categoría */}
-          <div className="mt-4 flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setCategoryFilter('all')}
-              className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
-                categoryFilter === 'all'
-                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100'
-              }`}
-            >
-              Todas ({notes.length})
-            </button>
-            {CATEGORY_ORDER.map((cat) => (
+          {/* Filtros por categoría y búsqueda */}
+          <div className="mt-4 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
-                key={cat}
                 type="button"
-                onClick={() => setCategoryFilter(cat)}
+                onClick={() => setCategoryFilter('all')}
                 className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
-                  categoryFilter === cat
+                  categoryFilter === 'all'
                     ? 'border-[#0F172A] bg-[#0F172A] text-white'
                     : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100'
                 }`}
               >
-                {PERSONAL_NOTE_CATEGORY_LABELS[cat]}
+                Todas ({notes.length})
               </button>
-            ))}
+              {CATEGORY_ORDER.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
+                    categoryFilter === cat
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100'
+                  }`}
+                >
+                  {PERSONAL_NOTE_CATEGORY_LABELS[cat]}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setUpcomingOnly((prev) => !prev)}
+                className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
+                  upcomingOnly
+                    ? 'border-emerald-700 bg-emerald-700 text-white'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100'
+                }`}
+              >
+                Próximas
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar en títulos y detalles..."
+                aria-label="Buscar apuntes personales"
+                className="min-h-10 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pr-9 pl-9 text-xs text-[#0F172A] outline-none focus:border-[#0F172A] focus:bg-white"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-[#0F172A]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
           </div>
 
           {/* Formulario crear / editar */}
@@ -521,6 +568,11 @@ export function PersonalNotesCard({
                         <span className="text-xs font-medium tabular-nums text-[#64748B]">
                           {formatShortDateEs(note.note_date)}
                         </span>
+                        {note.note_date === todayDateStr ? (
+                          <span className="inline-flex items-center rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            Hoy
+                          </span>
+                        ) : null}
                       </div>
                       <p className="text-sm font-semibold text-[#0F172A] break-words">
                         {note.title}
@@ -529,6 +581,17 @@ export function PersonalNotesCard({
                         <p className="whitespace-pre-wrap break-words text-xs text-[#475569]">
                           {note.content}
                         </p>
+                      ) : null}
+                      {note.category === 'appointment' ? (
+                        <div className="pt-1">
+                          <Link
+                            href="/calendar?scope=personal&new=true"
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-800 transition hover:bg-blue-100"
+                          >
+                            <CalendarPlus className="h-3 w-3" />
+                            Añadir al calendario
+                          </Link>
+                        </div>
                       ) : null}
                     </div>
 

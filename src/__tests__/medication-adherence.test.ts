@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { computeMedicationAdherenceSummary } from '../lib/services/medicationAdherenceService';
+import {
+  computeMedicationAdherenceSummary,
+  resolveMedsLogDate,
+} from '../lib/services/medicationAdherenceService';
+
+describe('resolveMedsLogDate', () => {
+  const today = '2026-12-28';
+
+  it('acepta hoy, ayer y el límite exacto de -14 días', () => {
+    expect(resolveMedsLogDate('2026-12-28', today, 14)).toBe('2026-12-28');
+    expect(resolveMedsLogDate('2026-12-27', today, 14)).toBe('2026-12-27');
+    expect(resolveMedsLogDate('2026-12-14', today, 14)).toBe('2026-12-14');
+  });
+
+  it('rechaza fechas fuera de rango (-15d o futuras) devolviendo hoy', () => {
+    expect(resolveMedsLogDate('2026-12-13', today, 14)).toBe(today);
+    expect(resolveMedsLogDate('2026-12-29', today, 14)).toBe(today);
+  });
+
+  it('rechaza fechas imposibles y formatos inválidos devolviendo hoy', () => {
+    expect(resolveMedsLogDate('2026-02-30', today, 14)).toBe(today);
+    expect(resolveMedsLogDate('2026-13-01', today, 14)).toBe(today);
+    expect(resolveMedsLogDate('28-12-2026', today, 14)).toBe(today);
+    expect(resolveMedsLogDate('', today, 14)).toBe(today);
+    expect(resolveMedsLogDate(null, today, 14)).toBe(today);
+    expect(resolveMedsLogDate(undefined, today, 14)).toBe(today);
+  });
+});
 
 describe('computeMedicationAdherenceSummary', () => {
   it('calcula ventana de 7 días y adherencia global correctamente', () => {
