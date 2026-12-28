@@ -34,6 +34,7 @@ import {
   buildOvertimeCsv,
   computeOvertimeSummary,
   selectDefaultTodayWorkEvent,
+  type OvertimeQuickAction,
   type OvertimeSummary,
   type WorkEventOption,
 } from '@/lib/services/overtimeService';
@@ -52,6 +53,7 @@ interface OvertimeLedgerProps {
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
   openRequestOnLoad?: boolean;
+  quickActionOnLoad?: OvertimeQuickAction;
   organizations?: OrganizationWithRole[];
   clockEntries?: TimeClockEntryRow[];
   holidayBalance?: HolidayBalanceLoadResult | null;
@@ -70,6 +72,7 @@ export function OvertimeLedger({
   workEvents,
   openNewOnLoad,
   openRequestOnLoad = false,
+  quickActionOnLoad = null,
   organizations = [],
   clockEntries = [],
   holidayBalance = null,
@@ -117,6 +120,7 @@ export function OvertimeLedger({
       eventId: defaultShift?.id ?? '',
       selectedOrgId: defaultOrgId,
       notes: '',
+      initialQuickNow: quickActionOnLoad === 'now',
     };
   });
   const [importOpen, setImportOpen] = useState(false);

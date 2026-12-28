@@ -3,6 +3,7 @@ import { loadAnnualHolidayBalance } from '@/lib/services/holidayBalanceService';
 import {
   computeMonthlyOvertimeSummaries,
   computeOvertimeSummary,
+  parseOvertimeQuickParam,
   shouldLoadTimeClockForOvertime,
 } from '@/lib/services/overtimeService';
 import { getLocalDateParts } from '@/lib/time';
@@ -67,6 +68,7 @@ interface OvertimePageProps {
   searchParams: Promise<{
     new?: string | string[];
     kind?: string | string[];
+    quick?: string | string[];
   }>;
 }
 
@@ -77,10 +79,13 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   ]);
 
   const params = await searchParams;
+  const quickActionOnLoad = parseOvertimeQuickParam(params.quick);
   const openNewOnLoad =
-    params.new === 'true' || (Array.isArray(params.new) && params.new[0] === 'true');
+    params.new === 'true' ||
+    (Array.isArray(params.new) && params.new[0] === 'true') ||
+    quickActionOnLoad === 'now';
   const rawKind = Array.isArray(params.kind) ? params.kind[0] : params.kind;
-  const openRequestOnLoad = openNewOnLoad && rawKind === 'request';
+  const openRequestOnLoad = openNewOnLoad && rawKind === 'request' && quickActionOnLoad !== 'now';
 
   const [settings, orgsResult] = await Promise.all([
     getCurrentUserSettings(user.id),
@@ -167,6 +172,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       workEvents={workEvents}
       openNewOnLoad={openNewOnLoad}
       openRequestOnLoad={openRequestOnLoad}
+      quickActionOnLoad={quickActionOnLoad}
       organizations={organizations}
       clockEntries={clockEntries}
       initialYear={currentYear}

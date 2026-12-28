@@ -44,6 +44,99 @@ export interface MedicationAdherenceSummary {
   items: MedicationAdherenceItem[];
 }
 
+export type MedsFocusMode = 'next' | null;
+
+/**
+ * Valida con lista blanca estricta el parámetro `?focus=` de `/meds`.
+ */
+export function parseMedsFocusParam(
+  rawFocus: string | string[] | undefined,
+): MedsFocusMode {
+  const value = Array.isArray(rawFocus) ? rawFocus[0] : rawFocus;
+  return value === 'next' ? 'next' : null;
+}
+
+export interface NextPendingMedicationSlotInput {
+  medications: MedicationAdherenceInputMed[];
+  logs: Array<{
+    medication_id: string;
+    scheduled_time: string;
+    taken: boolean;
+  }>;
+  todayDateStr: string;
+  nowTimeStr: string;
+}
+
+export interface NextPendingMedicationSlot {
+  medicationId: string;
+  medicationName: string;
+  scheduledTime: string;
+  key: string;
+  status: 'upcoming' | 'overdue';
+}
+
+/**
+ * Encuentra la siguiente toma pendiente del día de forma determinista:
+ * prioriza `upcoming` (scheduledTime >= nowTimeStr) y si no hay, la primera `overdue`.
+ */
+export function findNextPendingMedicationSlot(
+  input: NextPendingMedicationSlotInput,
+): NextPendingMedicationSlot | null {
+  const takenSet = new Set<string>();
+  for (const log of input.logs) {
+    if (log.taken === true) {
+      takenSet.add(`${log.medication_id}__${log.scheduled_time}`);
+    }
+  }
+
+  const upcoming: NextPendingMedicationSlot[] = [];
+  const overdue: NextPendingMedicationSlot[] = [];
+
+  for (const med of input.medications) {
+    if (!med.active) continue;
+    if (!isMedicationScheduledOnDate(med.days_of_week, input.todayDateStr)) continue;
+    for (const scheduledTime of med.schedule_times) {
+      const key = `${med.id}__${scheduledTime}`;
+      if (takenSet.has(key)) continue;
+      if (scheduledTime >= input.nowTimeStr) {
+        upcoming.push({
+          medicationId: med.id,
+          medicationName: med.name,
+          scheduledTime,
+          key,
+          status: 'upcoming',
+        });
+      } else {
+        overdue.push({
+          medicationId: med.id,
+          medicationName: med.name,
+          scheduledTime,
+          key,
+          status: 'overdue',
+        });
+      }
+    }
+  }
+
+  const sortSlots = (a: NextPendingMedicationSlot, b: NextPendingMedicationSlot) => {
+    const timeCmp = a.scheduledTime.localeCompare(b.scheduledTime);
+    if (timeCmp !== 0) return timeCmp;
+    const nameCmp = a.medicationName.localeCompare(b.medicationName, 'es');
+    if (nameCmp !== 0) return nameCmp;
+    return a.medicationId.localeCompare(b.medicationId);
+  };
+
+  if (upcoming.length > 0) {
+    upcoming.sort(sortSlots);
+    return upcoming[0];
+  }
+  if (overdue.length > 0) {
+    overdue.sort(sortSlots);
+    return overdue[0];
+  }
+  return null;
+}
+
 function diffCalendarDaysInclusive(startIso: string, endIso: string): number {
   const [sy, sm, sd] = startIso.split('-').map(Number);
   const [ey, em, ed] = endIso.split('-').map(Number);

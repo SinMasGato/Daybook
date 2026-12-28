@@ -22,8 +22,10 @@ import {
   addDaysToIsoDate,
   formatShortDateEs,
   formatTimeInZone,
+  getLocalDateParts,
   isMedicationScheduledOnDate,
 } from '@/lib/time';
+import { findNextPendingMedicationSlot } from '@/lib/services/medicationAdherenceService';
 import { medicationSchema } from '@/lib/validation/medications';
 
 type MedicationRow = Database['public']['Tables']['medications']['Row'];
@@ -36,6 +38,8 @@ interface MedsChecklistProps {
   todayDateStr?: string;
   medications: MedicationRow[];
   initialLogs: MedicationLogRow[];
+  focusNext?: boolean;
+  initialNowTimeStr?: string;
 }
 
 interface SlotState {
@@ -101,12 +105,19 @@ export function MedsChecklist({
   todayDateStr,
   medications,
   initialLogs,
+  focusNext = false,
+  initialNowTimeStr,
 }: MedsChecklistProps) {
   const router = useRouter();
   const effectiveToday = todayDateStr ?? logDate;
   const yesterdayDateStr = addDaysToIsoDate(effectiveToday, -1);
   const minDateStr = addDaysToIsoDate(effectiveToday, -14);
   const isToday = logDate === effectiveToday;
+  const [nowTimeStr] = useState(
+    () => initialNowTimeStr ?? getLocalDateParts(new Date(), timeZone).timeStr,
+  );
+  const focusedSlotRef = useRef<HTMLLIElement | null>(null);
+  const hasScrolledToFocusRef = useRef(false);
 
   const [slotStates, setSlotStates] = useState<Map<string, SlotState>>(() =>
     buildSlotStateMap(initialLogs),
@@ -409,6 +420,28 @@ export function MedsChecklist({
   const pendingSlots = dailySlots.filter((s) => !slotStates.get(s.key)?.taken);
   const takenSlots = dailySlots.filter((s) => slotStates.get(s.key)?.taken);
 
+  const nextPendingSlot = useMemo(() => {
+    if (!focusNext || !isToday) return null;
+    const logsForNext = Array.from(slotStates.entries()).map(([key, state]) => {
+      const [medication_id, scheduled_time] = key.split('__');
+      return { medication_id, scheduled_time, taken: state.taken };
+    });
+    return findNextPendingMedicationSlot({
+      medications,
+      logs: logsForNext,
+      todayDateStr: logDate,
+      nowTimeStr,
+    });
+  }, [focusNext, isToday, slotStates, medications, logDate, nowTimeStr]);
+
+  useEffect(() => {
+    if (!focusNext || !nextPendingSlot || hasScrolledToFocusRef.current) return;
+    if (focusedSlotRef.current) {
+      hasScrolledToFocusRef.current = true;
+      focusedSlotRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusNext, nextPendingSlot]);
+
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -517,34 +550,49 @@ export function MedsChecklist({
           </div>
         ) : (
           <ul className="space-y-2.5">
-            {pendingSlots.map(({ key, medication, scheduledTime }) => (
-              <li
-                key={key}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-stone-900/[0.06] bg-white px-4 py-3.5 shadow-sm"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <Circle className="h-6 w-6 shrink-0 text-stone-300" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#1C1917]">
-                      {medication.name}
-                      {medication.dosage ? (
-                        <span className="font-normal text-[#6B7280]"> · {medication.dosage}</span>
-                      ) : null}
-                    </p>
-                    <p className="mt-0.5 text-xs tabular-nums text-[#6B7280]">
-                      Programada: {scheduledTime}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleSlot(medication, scheduledTime)}
-                  className="inline-flex min-h-11 shrink-0 select-none items-center justify-center rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
+            {pendingSlots.map(({ key, medication, scheduledTime }) => {
+              const isNextFocused = nextPendingSlot?.key === key;
+              return (
+                <li
+                  key={key}
+                  ref={isNextFocused ? focusedSlotRef : null}
+                  className={`flex items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3.5 shadow-sm ${
+                    isNextFocused
+                      ? 'border-[#2D6A4F]/40 ring-2 ring-[#2D6A4F] ring-offset-2'
+                      : 'border-stone-900/[0.06]'
+                  }`}
                 >
-                  Tomar
-                </button>
-              </li>
-            ))}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Circle className="h-6 w-6 shrink-0 text-stone-300" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#1C1917]">
+                        {medication.name}
+                        {medication.dosage ? (
+                          <span className="font-normal text-[#6B7280]"> · {medication.dosage}</span>
+                        ) : null}
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <p className="text-xs tabular-nums text-[#6B7280]">
+                          Programada: {scheduledTime}
+                        </p>
+                        {isNextFocused ? (
+                          <span className="inline-flex items-center rounded-full bg-[#2D6A4F]/10 px-2 py-0.5 text-[10px] font-semibold text-[#2D6A4F]">
+                            Siguiente toma
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSlot(medication, scheduledTime)}
+                    className="inline-flex min-h-11 shrink-0 select-none items-center justify-center rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
+                  >
+                    Tomar
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

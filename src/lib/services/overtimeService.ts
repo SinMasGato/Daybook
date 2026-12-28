@@ -40,6 +40,18 @@ export function resolveOvertimeInsertStatus(
   return 'pending';
 }
 
+export type OvertimeQuickAction = 'now' | null;
+
+/**
+ * Valida con lista blanca estricta el parámetro `?quick=` de `/overtime`.
+ */
+export function parseOvertimeQuickParam(
+  rawQuick: string | string[] | undefined,
+): OvertimeQuickAction {
+  const value = Array.isArray(rawQuick) ? rawQuick[0] : rawQuick;
+  return value === 'now' ? 'now' : null;
+}
+
 export interface OvertimeSummary {
   earnedMinutes: number;
   usedMinutes: number;

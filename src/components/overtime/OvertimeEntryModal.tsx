@@ -30,6 +30,7 @@ export interface OvertimeModalDraft {
   eventId: string;
   selectedOrgId: string;
   notes: string;
+  initialQuickNow?: boolean;
 }
 
 export interface OvertimeEntryModalProps {
@@ -51,6 +52,67 @@ interface OvertimeEntryFormProps {
   organizations: OrganizationWithRole[];
 }
 
+function buildInitialQuickNowState(
+  draft: OvertimeModalDraft,
+  workEvents: WorkEventOption[],
+  timeZone: string,
+): {
+  hoursInput: string;
+  minutesInput: string;
+  actualExitTime: string;
+  exitHelperInfo: string | null;
+  exitHelperError: string | null;
+} {
+  if (draft.initialQuickNow !== true || draft.entryType !== 'earned') {
+    return {
+      hoursInput: draft.hoursInput,
+      minutesInput: draft.minutesInput,
+      actualExitTime: '',
+      exitHelperInfo: null,
+      exitHelperError: null,
+    };
+  }
+
+  const selectedShift = draft.eventId
+    ? workEvents.find((ev) => ev.id === draft.eventId)
+    : undefined;
+
+  if (!selectedShift) {
+    return {
+      hoursInput: draft.hoursInput,
+      minutesInput: draft.minutesInput,
+      actualExitTime: '',
+      exitHelperInfo: null,
+      exitHelperError:
+        'No hay ningún turno programado para hoy para calcular tu salida automática. Puedes introducir las horas manualmente.',
+    };
+  }
+
+  const result = computeQuickExitOvertimeNow({
+    shiftEndIso: selectedShift.end_time,
+    shiftStartIso: selectedShift.start_time,
+    timeZone,
+  });
+
+  if (!result.ok) {
+    return {
+      hoursInput: draft.hoursInput,
+      minutesInput: draft.minutesInput,
+      actualExitTime: '',
+      exitHelperInfo: null,
+      exitHelperError: result.error,
+    };
+  }
+
+  return {
+    hoursInput: String(Math.floor(result.minutes / 60)),
+    minutesInput: String(result.minutes % 60),
+    actualExitTime: result.actualExitTime,
+    exitHelperInfo: `Calculado: ${formatMinutesToHoursMinutes(result.minutes)} (fin ${result.plannedEndTime} → salida ${result.actualExitTime}${result.crossedMidnight ? ', cruce de medianoche' : ''}).`,
+    exitHelperError: null,
+  };
+}
+
 function OvertimeEntryForm({
   draft,
   onClose,
@@ -60,20 +122,27 @@ function OvertimeEntryForm({
   organizations,
 }: OvertimeEntryFormProps) {
   const router = useRouter();
+  const [quickNowInit] = useState(() =>
+    buildInitialQuickNowState(draft, workEvents, timeZone),
+  );
 
   const [entryType, setEntryType] = useState<OvertimeEntryType>(draft.entryType);
   const [requestKind, setRequestKind] = useState<'standard' | 'time_off' | 'shift_change'>(
     draft.requestKind,
   );
   const [entryDate, setEntryDate] = useState(draft.entryDate);
-  const [hoursInput, setHoursInput] = useState(draft.hoursInput);
-  const [minutesInput, setMinutesInput] = useState(draft.minutesInput);
+  const [hoursInput, setHoursInput] = useState(quickNowInit.hoursInput);
+  const [minutesInput, setMinutesInput] = useState(quickNowInit.minutesInput);
   const [eventId, setEventId] = useState(draft.eventId);
   const [selectedOrgId, setSelectedOrgId] = useState(draft.selectedOrgId);
   const [notes, setNotes] = useState(draft.notes);
-  const [actualExitTime, setActualExitTime] = useState('');
-  const [exitHelperError, setExitHelperError] = useState<string | null>(null);
-  const [exitHelperInfo, setExitHelperInfo] = useState<string | null>(null);
+  const [actualExitTime, setActualExitTime] = useState(quickNowInit.actualExitTime);
+  const [exitHelperError, setExitHelperError] = useState<string | null>(
+    quickNowInit.exitHelperError,
+  );
+  const [exitHelperInfo, setExitHelperInfo] = useState<string | null>(
+    quickNowInit.exitHelperInfo,
+  );
   const [manualDurationEdited, setManualDurationEdited] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
