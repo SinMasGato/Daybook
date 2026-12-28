@@ -3,13 +3,16 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Info, Moon } from 'lucide-react';
 import {
+  ALLOWED_MIN_REST_HOURS,
   buildWeeklyScheduleMatrix,
   compareMatrixEmployeeRows,
   findUnmatchedWorkEventsInWeek,
   getShiftPeriodInfo,
+  isOvernightShiftInZone,
   isOwnMatrixEmployee,
   type DayShiftBlock,
   type MatrixEmployeeComparisonResult,
+  type MinRestHours,
   type RosterCalendarCandidate,
   type ScheduleEventItem,
   type WeeklyMatrixRow,
@@ -44,6 +47,19 @@ interface WeeklyScheduleMatrixProps {
 }
 
 const WEEKDAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;
+
+function formatCompactDayEs(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const raw = new Intl.DateTimeFormat('es-ES', {
+    weekday: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+    .format(dt)
+    .replace(/\.$/, '');
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
 
 export function WeeklyScheduleMatrix({
   employees,
@@ -114,6 +130,8 @@ export function WeeklyScheduleMatrix({
   );
 
   const [compareEmployeeId, setCompareEmployeeId] = useState('');
+  const [minRestHours, setMinRestHours] = useState<MinRestHours>(12);
+  const [onlyBothOff, setOnlyBothOff] = useState(false);
 
   const rows = useMemo(
     () =>
@@ -125,8 +143,18 @@ export function WeeklyScheduleMatrix({
         ownWorkCalendarIds,
         weekStartDate,
         timeZone,
+        minRestMinutes: minRestHours * 60,
       }),
-    [employees, departments, events, calendars, ownWorkCalendarIds, weekStartDate, timeZone],
+    [
+      employees,
+      departments,
+      events,
+      calendars,
+      ownWorkCalendarIds,
+      weekStartDate,
+      timeZone,
+      minRestHours,
+    ],
   );
 
   const ownRow = useMemo(
@@ -201,7 +229,7 @@ export function WeeklyScheduleMatrix({
         items.push({
           id: `rest-${row.employee.id}-${alert.previousDate}-${alert.nextDate}`,
           severity: alert.severity,
-          text: `${row.employee.full_name} · ${formatShortDateEs(alert.previousDate)} → ${formatShortDateEs(alert.nextDate)}: ${formatDurationMinutesCompact(alert.restMinutes)} de descanso (< 12h)`,
+          text: `${row.employee.full_name} · ${formatShortDateEs(alert.previousDate)} → ${formatShortDateEs(alert.nextDate)}: ${formatDurationMinutesCompact(alert.restMinutes)} de descanso (< ${minRestHours}h)`,
         });
       }
       if (row.weeklyAlert) {
@@ -213,7 +241,7 @@ export function WeeklyScheduleMatrix({
       }
     }
     return items;
-  }, [rows]);
+  }, [rows, minRestHours]);
 
   if (employees.length === 0) {
     return (
@@ -225,42 +253,81 @@ export function WeeklyScheduleMatrix({
 
   return (
     <div className="space-y-4">
-      {ownRow && comparableRows.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-xs">
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          {ownRow && comparableRows.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                htmlFor="matrix-compare-select"
+                className="text-xs font-semibold text-[#334155]"
+              >
+                Comparar con…
+              </label>
+              <select
+                id="matrix-compare-select"
+                aria-label="Comparar con"
+                value={compareEmployeeId}
+                onChange={(e) => {
+                  setCompareEmployeeId(e.target.value);
+                  if (!e.target.value) setOnlyBothOff(false);
+                }}
+                className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+              >
+                <option value="">Sin comparación</option>
+                {comparableRows.map((row) => (
+                  <option key={row.employee.id} value={row.employee.id}>
+                    {row.employee.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-2">
             <label
-              htmlFor="matrix-compare-select"
+              htmlFor="matrix-min-rest-select"
               className="text-xs font-semibold text-[#334155]"
             >
-              Comparar con…
+              Descanso mín.
             </label>
             <select
-              id="matrix-compare-select"
-              aria-label="Comparar con"
-              value={compareEmployeeId}
-              onChange={(e) => setCompareEmployeeId(e.target.value)}
-              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+              id="matrix-min-rest-select"
+              aria-label="Descanso mínimo entre turnos"
+              value={minRestHours}
+              onChange={(e) => setMinRestHours(Number(e.target.value) as MinRestHours)}
+              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-medium tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
             >
-              <option value="">Sin comparación</option>
-              {comparableRows.map((row) => (
-                <option key={row.employee.id} value={row.employee.id}>
-                  {row.employee.full_name}
+              {ALLOWED_MIN_REST_HOURS.map((hours) => (
+                <option key={hours} value={hours}>
+                  {hours} h
                 </option>
               ))}
             </select>
           </div>
-          {comparison ? (
+        </div>
+
+        {comparison ? (
+          <div className="flex flex-wrap items-center gap-3">
             <p className="text-xs font-medium tabular-nums text-[#475569]">
-              {comparison.bothOffDates.length === 1
-                ? '1 día libre en común'
-                : `${comparison.bothOffDates.length} días libres en común`}
+              {comparison.bothOffDates.length > 0
+                ? `Coincidís libres: ${comparison.bothOffDates.map(formatCompactDayEs).join(', ')}`
+                : 'Sin días libres en común'}
               {comparison.overlapDates.length > 0
                 ? ` · ${comparison.overlapDates.length} ${comparison.overlapDates.length === 1 ? 'día con coincidencia' : 'días con coincidencia'}`
                 : ''}
             </p>
-          ) : null}
-        </div>
-      ) : null}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#334155]">
+              <input
+                type="checkbox"
+                checked={onlyBothOff}
+                onChange={(e) => setOnlyBothOff(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600"
+              />
+              Solo libres en común
+            </label>
+          </div>
+        ) : null}
+      </div>
 
       <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
         <table className="w-full min-w-[720px] border-separate border-spacing-0 text-left text-xs">
@@ -271,10 +338,17 @@ export function WeeklyScheduleMatrix({
               </th>
               {weekDates.map((dateStr, idx) => {
                 const dayNum = Number(dateStr.slice(8, 10));
+                const isBothOffCol =
+                  comparison !== null && comparison.days[dateStr]?.kind === 'bothOff';
+                const dimCol = onlyBothOff && comparison !== null && !isBothOffCol;
                 return (
                   <th
                     key={dateStr}
-                    className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-2.5 text-center font-semibold"
+                    className={`border-b border-[#E2E8F0] px-1.5 py-2.5 text-center font-semibold transition-opacity ${
+                      isBothOffCol && onlyBothOff
+                        ? 'bg-emerald-50/60'
+                        : 'bg-[#F8FAFC]'
+                    } ${dimCol ? 'opacity-35' : ''}`}
                   >
                     <span className="block text-[11px] text-slate-500">{WEEKDAY_LETTERS[idx]}</span>
                     <span className="block tabular-nums text-xs text-[#0F172A]">{dayNum}</span>
@@ -300,6 +374,8 @@ export function WeeklyScheduleMatrix({
                 rosterName={rosterName}
                 calendarColorById={calendarColorById}
                 comparison={comparison}
+                minRestHours={minRestHours}
+                onlyBothOff={onlyBothOff}
                 onCellClick={onCellClick}
               />
             ))}
@@ -415,6 +491,8 @@ function SectionRows({
   rosterName,
   calendarColorById,
   comparison,
+  minRestHours,
+  onlyBothOff,
   onCellClick,
 }: {
   label: string;
@@ -427,6 +505,8 @@ function SectionRows({
   rosterName?: string | null;
   calendarColorById: Map<string, string>;
   comparison: MatrixEmployeeComparisonResult | null;
+  minRestHours: MinRestHours;
+  onlyBothOff: boolean;
   onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
 }) {
   return (
@@ -465,6 +545,15 @@ function SectionRows({
             {weekDates.map((dateStr) => {
               const block = row.days[dateStr] ?? null;
               const period = block ? getShiftPeriodInfo(block, timeZone) : null;
+              const isOvernight = block
+                ? block.segments.some((seg) =>
+                    isOvernightShiftInZone({
+                      startIso: seg.start_time,
+                      endIso: seg.end_time,
+                      timeZone,
+                    }),
+                  )
+                : false;
               const firstCalId = block?.segments[0]?.calendar_id ?? null;
               const accentColor =
                 (firstCalId ? calendarColorById.get(firstCalId) : undefined) ?? row.employee.color;
@@ -489,16 +578,25 @@ function SectionRows({
                       ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
                       : 'border-blue-200 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100';
 
+              const isBothOffCol =
+                comparison !== null && comparison.days[dateStr]?.kind === 'bothOff';
+              const dimCol = onlyBothOff && comparison !== null && !isBothOffCol;
               return (
                 <td
                   key={dateStr}
-                  className="border-b border-[#E2E8F0]/70 bg-white px-1 py-1.5 text-center align-middle"
+                  className={`border-b border-[#E2E8F0]/70 px-1 py-1.5 text-center align-middle transition-opacity ${
+                    isBothOffCol && onlyBothOff ? 'bg-emerald-50/40' : 'bg-white'
+                  } ${dimCol ? 'opacity-35' : ''}`}
                 >
                   <button
                     type="button"
                     disabled={!canManage}
                     onClick={() => onCellClick({ employee: row.employee, dateStr, block })}
-                    title={block ? block.displayLabel : 'Libre'}
+                    title={
+                      block
+                        ? `${block.displayLabel}${isOvernight ? ' · Nocturno (+1d)' : ''}`
+                        : 'Libre'
+                    }
                     style={period ? { borderLeftWidth: 4, borderLeftColor: accentColor } : undefined}
                     className={`inline-flex min-h-11 w-full min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition ${cellStyle} ${cellHighlightClass} ${
                       canManage ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'
@@ -509,13 +607,14 @@ function SectionRows({
                     ) : (
                       <>
                         <span className="inline-flex items-center gap-1 leading-tight">
-                          {period.label === 'Noche' ? (
+                          {period.label === 'Noche' || isOvernight ? (
                             <Moon className="h-3 w-3 shrink-0" />
                           ) : null}
                           <span>{period.label}</span>
                         </span>
                         <span className="text-[10px] leading-tight font-medium tabular-nums opacity-85">
                           {period.hoursText}
+                          {isOvernight ? ' (+1d)' : ''}
                         </span>
                       </>
                     )}
@@ -549,7 +648,7 @@ function SectionRows({
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
-                      &lt;12h
+                      &lt;{minRestHours}h
                     </span>
                   ) : null}
                 </div>
