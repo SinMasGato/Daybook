@@ -33,6 +33,7 @@ import {
 import {
   buildOvertimeCsv,
   computeOvertimeSummary,
+  selectDefaultTodayWorkEvent,
   type OvertimeSummary,
   type WorkEventOption,
 } from '@/lib/services/overtimeService';
@@ -75,22 +76,46 @@ export function OvertimeLedger({
   const defaultRequestOrgId = organizations[0]?.id ?? '';
 
   const [formOpen, setFormOpen] = useState(openNewOnLoad);
-  const [modalDraft, setModalDraft] = useState<OvertimeModalDraft | null>(() =>
-    openNewOnLoad
-      ? {
-          draftKey: 'initial',
-          editingEntry: null,
-          entryType: openRequestOnLoad ? 'used' : 'earned',
-          requestKind: openRequestOnLoad ? 'time_off' : 'standard',
-          entryDate: todayStr,
-          hoursInput: openRequestOnLoad ? '8' : '0',
-          minutesInput: openRequestOnLoad ? '0' : '30',
-          eventId: '',
-          selectedOrgId: openRequestOnLoad ? defaultRequestOrgId : '',
-          notes: '',
-        }
-      : null,
-  );
+  const [modalDraft, setModalDraft] = useState<OvertimeModalDraft | null>(() => {
+    if (!openNewOnLoad) return null;
+    if (openRequestOnLoad) {
+      return {
+        draftKey: 'initial',
+        editingEntry: null,
+        entryType: 'used',
+        requestKind: 'time_off',
+        entryDate: todayStr,
+        hoursInput: '8',
+        minutesInput: '0',
+        eventId: '',
+        selectedOrgId: defaultRequestOrgId,
+        notes: '',
+      };
+    }
+
+    const defaultShift = selectDefaultTodayWorkEvent({
+      workEvents,
+      todayStr,
+      timeZone,
+    });
+    const defaultOrgId =
+      defaultShift && organizations.some((o) => o.id === defaultShift.organization_id)
+        ? (defaultShift.organization_id ?? '')
+        : '';
+
+    return {
+      draftKey: 'initial',
+      editingEntry: null,
+      entryType: 'earned',
+      requestKind: 'standard',
+      entryDate: todayStr,
+      hoursInput: '0',
+      minutesInput: '30',
+      eventId: defaultShift?.id ?? '',
+      selectedOrgId: defaultOrgId,
+      notes: '',
+    };
+  });
   const [importOpen, setImportOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const draftSeqRef = useRef(0);
@@ -221,6 +246,18 @@ export function OvertimeLedger({
   function openNewForm(defaultType: OvertimeEntryType = 'earned') {
     draftSeqRef.current += 1;
     setActionError(null);
+    const defaultShift =
+      defaultType === 'earned'
+        ? selectDefaultTodayWorkEvent({
+            workEvents,
+            todayStr,
+            timeZone,
+          })
+        : null;
+    const defaultOrgId =
+      defaultShift && organizations.some((o) => o.id === defaultShift.organization_id)
+        ? (defaultShift.organization_id ?? '')
+        : '';
     setModalDraft({
       draftKey: `new-${defaultType}-${draftSeqRef.current}`,
       editingEntry: null,
@@ -229,8 +266,8 @@ export function OvertimeLedger({
       entryDate: todayStr,
       hoursInput: '0',
       minutesInput: '30',
-      eventId: '',
-      selectedOrgId: '',
+      eventId: defaultShift?.id ?? '',
+      selectedOrgId: defaultOrgId,
       notes: '',
     });
     setFormOpen(true);

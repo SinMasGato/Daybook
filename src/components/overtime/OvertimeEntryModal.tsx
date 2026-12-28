@@ -8,7 +8,9 @@ import type { Database, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes } from '@/lib/time';
 import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overtime';
 import {
+  computeExitTimeForOvertimeMinutes,
   computeOvertimeMinutesFromExitTime,
+  computeQuickExitOvertimeNow,
   partitionWorkEventsForDate,
   resolveOvertimeInsertStatus,
   type WorkEventOption,
@@ -165,6 +167,32 @@ function OvertimeEntryForm({
     applyExitTimeCalculation(actualExitTime, true);
   }
 
+  function handleQuickExitNow() {
+    const selectedShift = partitionedWorkEvents.selectedEvent;
+    if (!selectedShift || entryType !== 'earned') return;
+
+    const result = computeQuickExitOvertimeNow({
+      shiftEndIso: selectedShift.end_time,
+      shiftStartIso: selectedShift.start_time,
+      timeZone,
+    });
+
+    if (!result.ok) {
+      setExitHelperError(result.error);
+      setExitHelperInfo(null);
+      return;
+    }
+
+    setActualExitTime(result.actualExitTime);
+    setHoursInput(String(Math.floor(result.minutes / 60)));
+    setMinutesInput(String(result.minutes % 60));
+    setManualDurationEdited(false);
+    setExitHelperError(null);
+    setExitHelperInfo(
+      `Calculado: ${formatMinutesToHoursMinutes(result.minutes)} (fin ${result.plannedEndTime} → salida ${result.actualExitTime}${result.crossedMidnight ? ', cruce de medianoche' : ''}).`,
+    );
+  }
+
   function handleSelectWorkEvent(nextEventId: string) {
     if (nextEventId !== eventId) {
       resetExitHelper();
@@ -195,7 +223,20 @@ function OvertimeEntryForm({
     setHoursInput(String(Math.floor(totalMinutes / 60)));
     setMinutesInput(String(totalMinutes % 60));
     setManualDurationEdited(true);
+    setExitHelperError(null);
     setExitHelperInfo(null);
+
+    const selectedShift = partitionedWorkEvents.selectedEvent;
+    if (entryType === 'earned' && selectedShift !== null) {
+      const nextExit = computeExitTimeForOvertimeMinutes({
+        shiftEndIso: selectedShift.end_time,
+        extraMinutes: totalMinutes,
+        timeZone,
+      });
+      if (nextExit) {
+        setActualExitTime(nextExit);
+      }
+    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -538,6 +579,13 @@ function OvertimeEntryForm({
                 className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#0F172A] bg-[#0F172A] px-4 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98]"
               >
                 Calcular
+              </button>
+              <button
+                type="button"
+                onClick={handleQuickExitNow}
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+              >
+                Salí ahora
               </button>
             </div>
             {exitHelperInfo ? (

@@ -20,7 +20,9 @@ import {
   computeCoworkerTodayShifts,
   computeOnDutyNow,
   computePersonalRestAlerts,
+  computeShiftCountdown,
   computeTodayMedSummary,
+  computeTodaySplitShiftSummary,
   resolvePersonalDashboardEvents,
 } from '@/lib/services/dashboardService';
 import { getDailyFocusMessage } from '@/lib/daily-focus';
@@ -318,6 +320,17 @@ export default async function TodayPage() {
         ).size
       : 0;
 
+    const upcomingShiftCountdown = computeShiftCountdown({
+      shift: personalResolved.upcomingWorkShift,
+      nowMs,
+      todayStr,
+      timeZone,
+    });
+    const todaySplitShiftSummary = computeTodaySplitShiftSummary({
+      ownTodayWorkEvents: personalResolved.ownTodayWorkEvents,
+      timeZone,
+    });
+
     return (
       <PersonalDashboardView
         userId={user.id}
@@ -343,6 +356,8 @@ export default async function TodayPage() {
         weeklyWorkSummary={weeklyWorkSummary}
         personalRestAlerts={personalRestAlerts}
         myUpcomingWorkShift={personalResolved.upcomingWorkShift}
+        upcomingShiftCountdown={upcomingShiftCountdown}
+        todaySplitShiftSummary={todaySplitShiftSummary}
         myPersonalEvents={personalResolved.upcomingPersonalEvents}
         calendarMetaById={calendarMetaById}
         myTodayShifts={myTodayShifts}
