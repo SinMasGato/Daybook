@@ -677,3 +677,134 @@ export function computeTodaySplitShiftSummary(params: {
     label: `Turno partido hoy · descanso ${durationLabel} entre ${breakStartLabel} y ${breakEndLabel}`,
   };
 }
+
+export interface MedShiftOverlapMedication {
+  id: string;
+  name: string;
+  dosage?: string | null;
+  schedule_times: string[];
+  days_of_week?: number[] | null;
+  active?: boolean;
+  is_prn?: boolean;
+}
+
+export interface MedShiftOverlapAlert {
+  medicationId: string;
+  medicationName: string;
+  dosage: string | null;
+  scheduledTime: string;
+  shiftId: string;
+  shiftTitle: string;
+  shiftStartLabel: string;
+  shiftEndLabel: string;
+}
+
+export interface MedShiftOverlapAlertsResult {
+  alerts: MedShiftOverlapAlert[];
+  count: number;
+}
+
+function localDateTimeToUtcMs(dateStr: string, timeStr: string, timeZone: string): number | null {
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  const timeParts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(timeStr);
+  if (!dateParts || !timeParts) return null;
+
+  const targetYear = Number(dateParts[1]);
+  const targetMonth = Number(dateParts[2]);
+  const targetDay = Number(dateParts[3]);
+  const targetHour = Number(timeParts[1]);
+  const targetMinute = Number(timeParts[2]);
+
+  const targetAsUtc = Date.UTC(targetYear, targetMonth - 1, targetDay, targetHour, targetMinute, 0, 0);
+
+  // Doble pasada con getLocalDateParts para resolver con precisión el offset en cambios DST.
+  let guessMs = targetAsUtc;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const local = getLocalDateParts(new Date(guessMs), timeZone);
+    const [ly, lm, ld] = local.dateStr.split('-').map(Number);
+    const [lh, lmin] = local.timeStr.split(':').map(Number);
+    const localAsUtc = Date.UTC(ly, lm - 1, ld, lh, lmin, 0, 0);
+    const diffMs = targetAsUtc - localAsUtc;
+    guessMs += diffMs;
+    if (diffMs === 0) break;
+  }
+
+  return guessMs;
+}
+
+/**
+ * Detecta tomas fijas programadas hoy que caen dentro de un turno propio
+ * (desde 15 minutos antes de entrar hasta la hora de salida, incluyendo turnos nocturnos).
+ */
+export function computeMedShiftOverlapAlerts(params: {
+  medications: MedShiftOverlapMedication[];
+  ownTodayWorkEvents: Array<Pick<DashboardWindowEventItem, 'id' | 'title' | 'start_time' | 'end_time'>>;
+  todayDateStr: string;
+  timeZone: string;
+}): MedShiftOverlapAlertsResult {
+  const { medications, ownTodayWorkEvents, todayDateStr, timeZone } = params;
+
+  const validShifts = ownTodayWorkEvents
+    .map((ev) => ({
+      ev,
+      startMs: Date.parse(ev.start_time),
+      endMs: Date.parse(ev.end_time),
+    }))
+    .filter(
+      (item) =>
+        Number.isFinite(item.startMs) &&
+        Number.isFinite(item.endMs) &&
+        item.endMs > item.startMs,
+    )
+    .sort((a, b) => a.startMs - b.startMs);
+
+  if (validShifts.length === 0) {
+    return { alerts: [], count: 0 };
+  }
+
+  const seenSlots = new Set<string>();
+  const alerts: MedShiftOverlapAlert[] = [];
+
+  for (const med of medications) {
+    if (med.active === false || med.is_prn === true) continue;
+    if (!isMedicationScheduledOnDate(med.days_of_week, todayDateStr)) continue;
+
+    for (const scheduledTime of med.schedule_times) {
+      const slotKey = `${med.id}__${scheduledTime}`;
+      if (seenSlots.has(slotKey)) continue;
+
+      const doseMs = localDateTimeToUtcMs(todayDateStr, scheduledTime, timeZone);
+      if (doseMs === null) continue;
+
+      const matchingShift = validShifts.find(
+        (shift) => doseMs >= shift.startMs - 15 * 60_000 && doseMs <= shift.endMs,
+      );
+      if (!matchingShift) continue;
+
+      seenSlots.add(slotKey);
+      alerts.push({
+        medicationId: med.id,
+        medicationName: med.name,
+        dosage: med.dosage ?? null,
+        scheduledTime,
+        shiftId: matchingShift.ev.id,
+        shiftTitle: matchingShift.ev.title,
+        shiftStartLabel: formatTimeInZone(matchingShift.ev.start_time, timeZone),
+        shiftEndLabel: formatTimeInZone(matchingShift.ev.end_time, timeZone),
+      });
+    }
+  }
+
+  alerts.sort((a, b) => {
+    const timeCmp = a.scheduledTime.localeCompare(b.scheduledTime);
+    if (timeCmp !== 0) return timeCmp;
+    const nameCmp = a.medicationName.localeCompare(b.medicationName, 'es');
+    if (nameCmp !== 0) return nameCmp;
+    return a.medicationId.localeCompare(b.medicationId);
+  });
+
+  return {
+    alerts,
+    count: alerts.length,
+  };
+}

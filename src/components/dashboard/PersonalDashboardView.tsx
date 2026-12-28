@@ -15,6 +15,7 @@ import {
   shouldShowTimeClockWidget,
   type CoworkerTodayShift,
   type DashboardWindowEventItem,
+  type MedShiftOverlapAlertsResult,
   type ShiftCountdownInfo,
   type TodayMedSummary,
   type TodaySplitShiftSummary,
@@ -55,6 +56,7 @@ export interface PersonalDashboardViewProps {
   pendingCount: number;
   showMedications: boolean;
   todayMedSummary: TodayMedSummary | null;
+  medShiftOverlapAlerts?: MedShiftOverlapAlertsResult | null;
   weeklyWorkSummary: WeeklyWorkCardSummary | null;
   personalRestAlerts: RestViolationAlert[];
   myUpcomingWorkShift: DashboardWindowEventItem | null;
@@ -91,6 +93,7 @@ export function PersonalDashboardView({
   pendingCount,
   showMedications,
   todayMedSummary,
+  medShiftOverlapAlerts = null,
   weeklyWorkSummary,
   personalRestAlerts,
   myUpcomingWorkShift,
@@ -190,6 +193,33 @@ export function PersonalDashboardView({
               </ul>
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {showMedications && medShiftOverlapAlerts && medShiftOverlapAlerts.count > 0 ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 shadow-xs"
+        >
+          <div className="min-w-0 space-y-1">
+            <p className="font-semibold text-amber-900">Lleva tu medicación al turno</p>
+            <ul className="space-y-0.5 text-amber-800">
+              {medShiftOverlapAlerts.alerts.map((alert) => (
+                <li key={`${alert.medicationId}__${alert.scheduledTime}`} className="tabular-nums">
+                  {alert.scheduledTime} · {alert.medicationName}
+                  {alert.dosage ? ` (${alert.dosage})` : ''} · durante tu turno{' '}
+                  {alert.shiftStartLabel} - {alert.shiftEndLabel}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <Link
+            href="/meds?focus=next"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-amber-900 px-3 text-xs font-semibold text-white transition hover:bg-amber-800"
+          >
+            Ver tomas
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       ) : null}
 

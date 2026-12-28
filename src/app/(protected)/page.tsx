@@ -18,6 +18,7 @@ import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import { computeWeeklyWorkCardSummary } from '@/lib/services/scheduleService';
 import {
   computeCoworkerTodayShifts,
+  computeMedShiftOverlapAlerts,
   computeOnDutyNow,
   computePersonalRestAlerts,
   computeShiftCountdown,
@@ -131,7 +132,7 @@ export default async function TodayPage() {
     showMedications
       ? supabase
           .from('medications')
-          .select('id, name, dosage, schedule_times, days_of_week, active')
+          .select('id, name, dosage, schedule_times, days_of_week, is_prn, active')
           .eq('user_id', user.id)
           .eq('active', true)
       : emptyMedsPromise,
@@ -232,14 +233,35 @@ export default async function TodayPage() {
   const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(activeOvertimeRows);
   const pendingCount = activeOvertimeRows.filter((row) => row.status === 'pending').length;
 
-  let medsRows = medsResult.data ?? [];
+  let medsRows: Array<{
+    id: string;
+    name: string;
+    dosage: string | null;
+    schedule_times: string[];
+    days_of_week?: number[] | null;
+    is_prn?: boolean;
+    active: boolean;
+  }> = medsResult.data ?? [];
   if (showMedications && medsResult.error && isMissingSchemaError(medsResult.error)) {
-    const fallbackMeds = await supabase
+    const fallback020 = await supabase
       .from('medications')
-      .select('id, name, dosage, schedule_times, active')
+      .select('id, name, dosage, schedule_times, days_of_week, active')
       .eq('user_id', user.id)
       .eq('active', true);
-    medsRows = (fallbackMeds.data ?? []).map((row) => ({ ...row, days_of_week: null }));
+    if (fallback020.error && isMissingSchemaError(fallback020.error)) {
+      const fallbackBase = await supabase
+        .from('medications')
+        .select('id, name, dosage, schedule_times, active')
+        .eq('user_id', user.id)
+        .eq('active', true);
+      medsRows = (fallbackBase.data ?? []).map((row) => ({
+        ...row,
+        days_of_week: null,
+        is_prn: false,
+      }));
+    } else {
+      medsRows = (fallback020.data ?? []).map((row) => ({ ...row, is_prn: false }));
+    }
   }
 
   if (isPersonalFocusedView) {
@@ -331,6 +353,15 @@ export default async function TodayPage() {
       timeZone,
     });
 
+    const medShiftOverlapAlerts = showMedications
+      ? computeMedShiftOverlapAlerts({
+          medications: medsRows,
+          ownTodayWorkEvents: personalResolved.ownTodayWorkEvents,
+          todayDateStr: todayStr,
+          timeZone,
+        })
+      : null;
+
     return (
       <PersonalDashboardView
         userId={user.id}
@@ -353,6 +384,7 @@ export default async function TodayPage() {
         pendingCount={pendingCount}
         showMedications={showMedications}
         todayMedSummary={todayMedSummary}
+        medShiftOverlapAlerts={medShiftOverlapAlerts}
         weeklyWorkSummary={weeklyWorkSummary}
         personalRestAlerts={personalRestAlerts}
         myUpcomingWorkShift={personalResolved.upcomingWorkShift}
