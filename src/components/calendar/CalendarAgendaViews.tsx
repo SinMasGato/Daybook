@@ -3,10 +3,12 @@
 import {
   CalendarDays,
   Loader2,
+  Moon,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
+import { isOvernightShiftInZone } from '@/lib/services/scheduleService';
 import { formatShortDateEs, formatTimeInZone } from '@/lib/time';
 import type { Database } from '@/types/database';
 
@@ -275,6 +277,11 @@ export function CalendarAgendaViews({
                         const color = cal?.color ?? (isWorkEvent ? '#1E3A8A' : '#059669');
                         const startLabel = formatTimeInZone(event.start_time, timeZone);
                         const endLabel = formatTimeInZone(event.end_time, timeZone);
+                        const isOvernight = isOvernightShiftInZone({
+                          startIso: event.start_time,
+                          endIso: event.end_time,
+                          timeZone,
+                        });
                         const checked = selectedEventIds.has(event.id);
 
                         return (
@@ -318,9 +325,18 @@ export function CalendarAgendaViews({
                                       {isWorkEvent ? 'Trabajo' : 'Personal'}
                                     </span>
                                   ) : null}
+                                  {isOvernight ? (
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                      <Moon className="h-2.5 w-2.5" />
+                                      Nocturno (+1d)
+                                    </span>
+                                  ) : null}
                                 </div>
                                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#64748B]">
-                                  <span>{startLabel} - {endLabel}</span>
+                                  <span>
+                                    {startLabel} - {endLabel}
+                                    {isOvernight ? ' (+1d)' : ''}
+                                  </span>
                                   {cal ? (
                                     <span className="inline-flex items-center gap-1">
                                       <span>·</span>
@@ -392,6 +408,11 @@ export function CalendarAgendaViews({
                 const color = cal?.color ?? (isWorkEvent ? '#1E3A8A' : '#059669');
                 const startLabel = formatTimeInZone(event.start_time, timeZone);
                 const endLabel = formatTimeInZone(event.end_time, timeZone);
+                const isOvernight = isOvernightShiftInZone({
+                  startIso: event.start_time,
+                  endIso: event.end_time,
+                  timeZone,
+                });
                 const checked = selectedEventIds.has(event.id);
 
                 return (
@@ -436,9 +457,18 @@ export function CalendarAgendaViews({
                                 {isWorkEvent ? 'Trabajo' : 'Personal'}
                               </span>
                             ) : null}
+                            {isOvernight ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                <Moon className="h-2.5 w-2.5" />
+                                Nocturno (+1d)
+                              </span>
+                            ) : null}
                           </div>
                           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#64748B]">
-                            <span>{startLabel} - {endLabel}</span>
+                            <span>
+                              {startLabel} - {endLabel}
+                              {isOvernight ? ' (+1d)' : ''}
+                            </span>
                             {cal ? (
                               <span className="inline-flex items-center gap-1">
                                 <span>·</span>

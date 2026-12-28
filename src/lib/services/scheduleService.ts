@@ -259,6 +259,10 @@ export interface DayShiftBlock {
   displayLabel: string;
 }
 
+export const MIN_REST_MINUTES = 720;
+export const ALLOWED_MIN_REST_HOURS = [11, 12, 14] as const;
+export type MinRestHours = (typeof ALLOWED_MIN_REST_HOURS)[number];
+
 export interface RestViolationAlert {
   employeeId: string;
   previousDate: string;
@@ -266,6 +270,7 @@ export interface RestViolationAlert {
   restMinutes: number;
   deficitMinutes: number;
   severity: 'warning' | 'critical';
+  minRestHours?: number;
 }
 
 export interface WeeklyHoursAlert {
@@ -543,8 +548,15 @@ export function buildWeeklyScheduleMatrix(params: {
   ownWorkCalendarIds?: ReadonlySet<string>;
   weekStartDate: string;
   timeZone?: string;
+  minRestMinutes?: number;
 }): WeeklyMatrixRow[] {
   const timeZone = params.timeZone ?? 'Europe/Madrid';
+  const effectiveMinRest =
+    typeof params.minRestMinutes === 'number' &&
+    Number.isFinite(params.minRestMinutes) &&
+    params.minRestMinutes > 0
+      ? Math.trunc(params.minRestMinutes)
+      : MIN_REST_MINUTES;
   const weekDates = Array.from({ length: 7 }, (_, i) =>
     addDaysToIsoDate(params.weekStartDate, i),
   );
@@ -570,7 +582,7 @@ export function buildWeeklyScheduleMatrix(params: {
   }
 
   const blocks = groupEmployeeDayShifts(normalizedEvents, timeZone);
-  const restAlertsAll = evaluateRestCompliance(blocks);
+  const restAlertsAll = evaluateRestCompliance(blocks, effectiveMinRest);
   const weeklyAlertsAll = evaluateWeeklyHoursCompliance(blocks, params.weekStartDate);
 
   const restByEmp = new Map<string, RestViolationAlert[]>();
@@ -800,9 +812,29 @@ export function buildBulkMovePayload(targetCalendar: {
   };
 }
 
+/**
+ * Determina si un turno cruza la medianoche en la zona horaria indicada.
+ */
+export function isOvernightShiftInZone(params: {
+  startIso: string;
+  endIso: string;
+  timeZone?: string;
+}): boolean {
+  const { startIso, endIso, timeZone = 'Europe/Madrid' } = params;
+  const startMs = Date.parse(startIso);
+  const endMs = Date.parse(endIso);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return false;
+  }
+  const startDate = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+  const endDate = getLocalDateParts(new Date(endMs), timeZone).dateStr;
+  return endDate > startDate;
+}
+
 export interface ShiftPeriodInfo {
   label: 'Mañana' | 'Tarde' | 'Noche' | 'Partido';
   hoursText: string;
+  isOvernight?: boolean;
 }
 
 export type MatrixDayComparisonKind = 'bothOff' | 'overlap' | 'diff';
