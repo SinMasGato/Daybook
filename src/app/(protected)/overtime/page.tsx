@@ -1,9 +1,12 @@
 import { OvertimeLedger } from '@/components/OvertimeLedger';
+import { VacationHolidayCard } from '@/components/overtime/VacationHolidayCard';
+import { loadAnnualHolidayBalance } from '@/lib/services/holidayBalanceService';
 import {
   computeMonthlyOvertimeSummaries,
   computeOvertimeSummary,
   shouldLoadTimeClockForOvertime,
 } from '@/lib/services/overtimeService';
+import { getLocalDateParts } from '@/lib/time';
 import {
   fetchWorkEventsForUser,
   resolveUserWorkContext,
@@ -89,8 +92,10 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const rosterName = settings?.roster_name ?? null;
   const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
   const loadTimeClock = shouldLoadTimeClockForOvertime(organizations);
+  const currentYear = Number(getLocalDateParts(new Date(), timeZone).dateStr.slice(0, 4));
 
-  const [entriesResult, totalsResult, clockResult, workEvents] = await Promise.all([
+  const [entriesResult, totalsResult, clockResult, workEvents, initialHolidayBalance] =
+    await Promise.all([
     supabase
       .from('overtime_entries')
       .select(
@@ -112,6 +117,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
         }))
       : Promise.resolve({ ok: true as const, data: [] as TimeClockEntryRow[] }),
     loadRecentWorkEvents(supabase, user.id, rosterName),
+    loadAnnualHolidayBalance(supabase, user.id, currentYear),
   ]);
 
   let entriesData = entriesResult.data ?? [];
@@ -152,18 +158,25 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const initialTotalCount = entriesCount ?? entriesData.length;
 
   return (
-    <OvertimeLedger
-      userId={user.id}
-      timeZone={timeZone}
-      entries={entriesData}
-      initialTotalCount={initialTotalCount}
-      initialSummary={initialSummary}
-      initialMonthlySummaries={initialMonthlySummaries}
-      workEvents={workEvents}
-      openNewOnLoad={openNewOnLoad}
-      openRequestOnLoad={openRequestOnLoad}
-      organizations={organizations}
-      clockEntries={clockEntries}
-    />
+    <div className="space-y-6">
+      <OvertimeLedger
+        userId={user.id}
+        timeZone={timeZone}
+        entries={entriesData}
+        initialTotalCount={initialTotalCount}
+        initialSummary={initialSummary}
+        initialMonthlySummaries={initialMonthlySummaries}
+        workEvents={workEvents}
+        openNewOnLoad={openNewOnLoad}
+        openRequestOnLoad={openRequestOnLoad}
+        organizations={organizations}
+        clockEntries={clockEntries}
+      />
+      <VacationHolidayCard
+        userId={user.id}
+        initialYear={currentYear}
+        initialData={initialHolidayBalance}
+      />
+    </div>
   );
 }

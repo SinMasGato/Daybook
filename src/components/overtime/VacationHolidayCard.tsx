@@ -1,0 +1,446 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { CalendarDays, Loader2, Plus, Trash2 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import type { LeaveHolidayEntryType } from '@/types/database';
+import {
+  annualAllowanceInputSchema,
+  leaveHolidayEntryInputSchema,
+  loadAnnualHolidayBalance,
+  type HolidayBalanceLoadResult,
+  type LeaveHolidayEntryRow,
+} from '@/lib/services/holidayBalanceService';
+
+interface VacationHolidayCardProps {
+  userId: string;
+  initialYear: number;
+  initialData: HolidayBalanceLoadResult;
+}
+
+const ENTRY_TYPE_LABELS: Record<LeaveHolidayEntryType, string> = {
+  vacation: 'Vacaciones',
+  worked_holiday: 'Festivo trabajado',
+  compensated_holiday: 'Festivo compensado',
+};
+
+const ENTRY_TYPE_STYLES: Record<LeaveHolidayEntryType, string> = {
+  vacation: 'bg-blue-50 text-[#1E3A8A] border-blue-200',
+  worked_holiday: 'bg-amber-50 text-amber-800 border-amber-200',
+  compensated_holiday: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+};
+
+function formatDays(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+/**
+ * Tarjeta privada para gestionar el saldo anual de vacaciones
+ * y los festivos trabajados o compensados del usuario.
+ */
+export function VacationHolidayCard({
+  userId,
+  initialYear,
+  initialData,
+}: VacationHolidayCardProps) {
+  const [year, setYear] = useState(initialYear);
+  const [data, setData] = useState<HolidayBalanceLoadResult>(initialData);
+  const [allowanceInput, setAllowanceInput] = useState(
+    String(initialData.summary.annualAllowanceDays),
+  );
+  const [loadingYear, setLoadingYear] = useState(false);
+  const [savingAllowance, setSavingAllowance] = useState(false);
+  const [savingEntry, setSavingEntry] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+
+  const [entryDate, setEntryDate] = useState(`${initialYear}-01-01`);
+  const [entryType, setEntryType] = useState<LeaveHolidayEntryType>('vacation');
+  const [entryDays, setEntryDays] = useState<0.5 | 1>(1);
+  const [entryLabel, setEntryLabel] = useState('');
+
+  async function reloadYear(targetYear: number) {
+    setLoadingYear(true);
+    setFeedback(null);
+    try {
+      const supabase = createClient();
+      const next = await loadAnnualHolidayBalance(supabase, userId, targetYear);
+      setData(next);
+      setAllowanceInput(String(next.summary.annualAllowanceDays));
+      setEntryDate(`${targetYear}-01-01`);
+    } finally {
+      setLoadingYear(false);
+    }
+  }
+
+  async function handleYearChange(delta: -1 | 1) {
+    const nextYear = Math.min(2100, Math.max(2000, year + delta));
+    if (nextYear === year) return;
+    setYear(nextYear);
+    await reloadYear(nextYear);
+  }
+
+  async function handleSaveAllowance(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setFeedback(null);
+    const parsed = annualAllowanceInputSchema.safeParse({
+      year,
+      annual_allowance_days: Number(allowanceInput),
+    });
+    if (!parsed.success) {
+      setFeedback({
+        type: 'error',
+        text: parsed.error.issues[0]?.message ?? 'Revisa los días asignados.',
+      });
+      return;
+    }
+
+    setSavingAllowance(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from('annual_leave_balances').upsert(
+        {
+          user_id: userId,
+          year: parsed.data.year,
+          annual_allowance_days: parsed.data.annual_allowance_days,
+        },
+        { onConflict: 'user_id,year' },
+      );
+
+      if (error) {
+        setFeedback({ type: 'error', text: 'No se pudo guardar la asignación anual.' });
+        return;
+      }
+
+      await reloadYear(year);
+      setFeedback({ type: 'success', text: 'Asignación anual actualizada.' });
+    } catch {
+      setFeedback({ type: 'error', text: 'Error de conexión al guardar la asignación.' });
+    } finally {
+      setSavingAllowance(false);
+    }
+  }
+
+  async function handleAddEntry(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setFeedback(null);
+    const parsed = leaveHolidayEntryInputSchema.safeParse({
+      entry_date: entryDate,
+      entry_type: entryType,
+      days: entryDays,
+      label: entryLabel || undefined,
+    });
+    if (!parsed.success) {
+      setFeedback({
+        type: 'error',
+        text: parsed.error.issues[0]?.message ?? 'Revisa los datos del registro.',
+      });
+      return;
+    }
+
+    setSavingEntry(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from('leave_and_holiday_entries').insert({
+        user_id: userId,
+        entry_date: parsed.data.entry_date,
+        entry_type: parsed.data.entry_type,
+        days: parsed.data.days,
+        label: parsed.data.label || null,
+      });
+
+      if (error) {
+        if (error.code === '23505') {
+          setFeedback({
+            type: 'error',
+            text: 'Ya existe un registro de ese mismo tipo para esa fecha.',
+          });
+        } else {
+          setFeedback({ type: 'error', text: 'No se pudo guardar el registro.' });
+        }
+        return;
+      }
+
+      setEntryLabel('');
+      await reloadYear(year);
+      setFeedback({ type: 'success', text: 'Registro guardado.' });
+    } catch {
+      setFeedback({ type: 'error', text: 'Error de conexión al guardar el registro.' });
+    } finally {
+      setSavingEntry(false);
+    }
+  }
+
+  async function handleDeleteEntry(entry: LeaveHolidayEntryRow) {
+    setFeedback(null);
+    setDeletingId(entry.id);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('leave_and_holiday_entries')
+        .delete()
+        .eq('id', entry.id);
+
+      if (error) {
+        setFeedback({ type: 'error', text: 'No se pudo borrar el registro.' });
+        return;
+      }
+
+      await reloadYear(year);
+      setFeedback({ type: 'success', text: 'Registro eliminado.' });
+    } catch {
+      setFeedback({ type: 'error', text: 'Error de conexión al borrar el registro.' });
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#1E3A8A]">
+            <CalendarDays className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-[#0F172A]">Vacaciones y festivos</h2>
+            <p className="text-xs text-[#64748B]">Registro privado por año</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+          <button
+            type="button"
+            onClick={() => void handleYearChange(-1)}
+            disabled={loadingYear}
+            className="min-h-8 rounded-md px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-white disabled:opacity-50"
+          >
+            {year - 1}
+          </button>
+          <span className="min-w-14 text-center text-sm font-bold tabular-nums text-[#0F172A]">
+            {loadingYear ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : year}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleYearChange(1)}
+            disabled={loadingYear}
+            className="min-h-8 rounded-md px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-white disabled:opacity-50"
+          >
+            {year + 1}
+          </button>
+        </div>
+      </div>
+
+      {data.schemaPending ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+          Esta función necesita aplicar la migración{' '}
+          <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">
+            021_vacations_and_holidays.sql
+          </code>{' '}
+          en Supabase. El resto de la página de horas extras funciona con normalidad.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B]">Asignadas</p>
+              <p className="text-lg font-bold tabular-nums text-[#0F172A]">
+                {formatDays(data.summary.annualAllowanceDays)} d
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B]">Disfrutadas</p>
+              <p className="text-lg font-bold tabular-nums text-[#0F172A]">
+                {formatDays(data.summary.vacationUsedDays)} d
+              </p>
+            </div>
+            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3">
+              <p className="text-[11px] font-semibold text-[#1E3A8A]">Restantes</p>
+              <p className="text-lg font-bold tabular-nums text-[#1E3A8A]">
+                {formatDays(data.summary.vacationRemainingDays)} d
+              </p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+              <p className="text-[11px] font-semibold text-amber-800">Festivos pend.</p>
+              <p className="text-lg font-bold tabular-nums text-amber-900">
+                {formatDays(data.summary.pendingHolidayCompensationDays)} d
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleSaveAllowance}
+            className="flex flex-wrap items-end gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+          >
+            <div className="min-w-36 flex-1">
+              <label
+                htmlFor="vh-allowance"
+                className="mb-1 block text-xs font-semibold text-[#0F172A]"
+              >
+                Días de vacaciones ({year})
+              </label>
+              <input
+                id="vh-allowance"
+                type="number"
+                step="0.5"
+                min="0"
+                max="365"
+                value={allowanceInput}
+                onChange={(e) => setAllowanceInput(e.target.value)}
+                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingAllowance}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-50"
+            >
+              {savingAllowance ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              Guardar saldo
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleAddEntry}
+            className="grid grid-cols-1 gap-2.5 rounded-lg border border-[#E2E8F0] p-3 sm:grid-cols-12 sm:items-end"
+          >
+            <div className="sm:col-span-3">
+              <label htmlFor="vh-date" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+                Fecha
+              </label>
+              <input
+                id="vh-date"
+                type="date"
+                required
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value)}
+                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label htmlFor="vh-type" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+                Tipo
+              </label>
+              <select
+                id="vh-type"
+                value={entryType}
+                onChange={(e) => setEntryType(e.target.value as LeaveHolidayEntryType)}
+                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+              >
+                <option value="vacation">Vacaciones</option>
+                <option value="worked_holiday">Festivo trabajado</option>
+                <option value="compensated_holiday">Festivo compensado</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="vh-days" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+                Días
+              </label>
+              <select
+                id="vh-days"
+                value={entryDays}
+                onChange={(e) => setEntryDays(Number(e.target.value) === 0.5 ? 0.5 : 1)}
+                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+              >
+                <option value={1}>1 día</option>
+                <option value={0.5}>0.5 día</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="vh-label" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+                Nota (opc.)
+              </label>
+              <input
+                id="vh-label"
+                type="text"
+                maxLength={120}
+                placeholder="Ej. Navidad"
+                value={entryLabel}
+                onChange={(e) => setEntryLabel(e.target.value)}
+                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={savingEntry}
+                className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-50"
+              >
+                {savingEntry ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                Añadir
+              </button>
+            </div>
+          </form>
+
+          {feedback ? (
+            <p
+              role="status"
+              className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                feedback.type === 'error'
+                  ? 'border-red-200 bg-red-50 text-red-700'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              {feedback.text}
+            </p>
+          ) : null}
+
+          {data.error ? (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {data.error}
+            </p>
+          ) : null}
+
+          {data.entries.length > 0 ? (
+            <ul className="space-y-1.5">
+              {data.entries.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="font-semibold tabular-nums text-[#0F172A]">
+                      {entry.entry_date}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${ENTRY_TYPE_STYLES[entry.entry_type]}`}
+                    >
+                      {ENTRY_TYPE_LABELS[entry.entry_type]}
+                    </span>
+                    <span className="font-semibold tabular-nums text-[#0F172A]">
+                      {formatDays(entry.days)} d
+                    </span>
+                    {entry.label ? (
+                      <span className="truncate text-[#64748B]">{entry.label}</span>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteEntry(entry)}
+                    disabled={deletingId === entry.id}
+                    aria-label={`Borrar registro del ${entry.entry_date}`}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#64748B] hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                  >
+                    {deletingId === entry.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-[#64748B]">No hay registros guardados en {year}.</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
