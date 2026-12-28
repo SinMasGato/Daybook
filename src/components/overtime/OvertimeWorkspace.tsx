@@ -5,6 +5,7 @@ import { OvertimeLedger } from '@/components/OvertimeLedger';
 import { VacationHolidayCard } from '@/components/overtime/VacationHolidayCard';
 import type { HolidayBalanceLoadResult } from '@/lib/services/holidayBalanceService';
 import type {
+  OvertimeCompensationSummary,
   OvertimeQuickAction,
   OvertimeSummary,
   WorkEventOption,
@@ -21,7 +22,10 @@ interface OvertimeWorkspaceProps {
   entries: OvertimeRow[];
   initialTotalCount: number;
   initialSummary: OvertimeSummary;
+  initialCompensationSummary?: OvertimeCompensationSummary;
   initialMonthlySummaries: Record<string, OvertimeSummary>;
+  initialPayrollCutoffDay?: number;
+  initialHourlyRateCents?: number | null;
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
   openRequestOnLoad: boolean;
@@ -43,7 +47,10 @@ export function OvertimeWorkspace({
   entries,
   initialTotalCount,
   initialSummary,
+  initialCompensationSummary,
   initialMonthlySummaries,
+  initialPayrollCutoffDay = 1,
+  initialHourlyRateCents = null,
   workEvents,
   openNewOnLoad,
   openRequestOnLoad,
@@ -64,7 +71,10 @@ export function OvertimeWorkspace({
         entries={entries}
         initialTotalCount={initialTotalCount}
         initialSummary={initialSummary}
+        initialCompensationSummary={initialCompensationSummary}
         initialMonthlySummaries={initialMonthlySummaries}
+        initialPayrollCutoffDay={initialPayrollCutoffDay}
+        initialHourlyRateCents={initialHourlyRateCents}
         workEvents={workEvents}
         openNewOnLoad={openNewOnLoad}
         openRequestOnLoad={openRequestOnLoad}

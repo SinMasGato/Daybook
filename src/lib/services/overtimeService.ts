@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@/types/database';
+import type { Database, OvertimeCompensationMode } from '@/types/database';
 import type { Result } from '@/lib/types/result';
 import {
   formatMinutesToHoursMinutes,
+  formatMonthYearEs,
   formatShortDateEs,
   formatTimeInZone,
   getLocalDateParts,
@@ -56,6 +57,175 @@ export interface OvertimeSummary {
   earnedMinutes: number;
   usedMinutes: number;
   netMinutes: number;
+}
+
+export interface OvertimeCompensationSummary extends OvertimeSummary {
+  earnedTimeOffMinutes: number;
+  earnedPaidMinutes: number;
+  recoverableNetMinutes: number;
+  verifiedPaidMinutes: number;
+  unverifiedPaidMinutes: number;
+}
+
+export type OvertimeCompensationSummaryInput = Pick<
+  OvertimeEntry,
+  'entry_type' | 'minutes'
+> & {
+  status?: string;
+  voided_at?: string | null;
+  compensation_mode?: OvertimeCompensationMode | string | null;
+  payroll_verified?: boolean | null;
+};
+
+/**
+ * Calcula el desglose de compensación diferenciando bolsa recuperable (`time_off`)
+ * y horas abonadas en nómina (`paid`), excluyendo entradas anuladas o rechazadas.
+ */
+export function computeOvertimeCompensationSummary(
+  entries: OvertimeCompensationSummaryInput[],
+): OvertimeCompensationSummary {
+  let earnedMinutes = 0;
+  let usedMinutes = 0;
+  let earnedTimeOffMinutes = 0;
+  let earnedPaidMinutes = 0;
+  let verifiedPaidMinutes = 0;
+  let unverifiedPaidMinutes = 0;
+
+  for (const entry of entries) {
+    if (entry.voided_at || entry.status === 'rejected') continue;
+    if (entry.entry_type === 'earned') {
+      earnedMinutes += entry.minutes;
+      if (entry.compensation_mode === 'paid') {
+        earnedPaidMinutes += entry.minutes;
+        if (entry.payroll_verified === true) {
+          verifiedPaidMinutes += entry.minutes;
+        } else {
+          unverifiedPaidMinutes += entry.minutes;
+        }
+      } else {
+        earnedTimeOffMinutes += entry.minutes;
+      }
+    } else {
+      usedMinutes += entry.minutes;
+    }
+  }
+
+  return {
+    earnedMinutes,
+    usedMinutes,
+    netMinutes: earnedMinutes - usedMinutes,
+    earnedTimeOffMinutes,
+    earnedPaidMinutes,
+    recoverableNetMinutes: earnedTimeOffMinutes - usedMinutes,
+    verifiedPaidMinutes,
+    unverifiedPaidMinutes,
+  };
+}
+
+const ENTRY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const SHORT_MONTHS_ES = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+/**
+ * Normaliza el día de corte de nómina al rango entero seguro `[1, 28]` (por defecto `1`).
+ */
+export function normalizePayrollCutoffDay(cutoffDay?: number | null): number {
+  if (typeof cutoffDay !== 'number' || !Number.isFinite(cutoffDay)) return 1;
+  const truncated = Math.trunc(cutoffDay);
+  if (truncated < 1 || truncated > 28) return 1;
+  return truncated;
+}
+
+/**
+ * Resuelve la clave cronológica `YYYY-MM` correspondiente al mes de cierre de nómina.
+ */
+export function resolvePayrollPeriodKey(
+  entryDate: string,
+  cutoffDay?: number | null,
+): string | null {
+  const match = ENTRY_DATE_RE.exec(entryDate);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const safeCutoff = normalizePayrollCutoffDay(cutoffDay);
+
+  if (safeCutoff === 1) {
+    return `${match[1]}-${match[2]}`;
+  }
+
+  if (day < safeCutoff) {
+    return `${year}-${String(month).padStart(2, '0')}`;
+  }
+
+  if (month === 12) {
+    return `${year + 1}-01`;
+  }
+
+  return `${year}-${String(month + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Formatea en español una clave de periodo de nómina `YYYY-MM` según el día de corte.
+ */
+export function formatPayrollPeriodLabel(
+  periodKey: string,
+  cutoffDay?: number | null,
+): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(periodKey);
+  if (!match) return periodKey;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const safeCutoff = normalizePayrollCutoffDay(cutoffDay);
+
+  if (safeCutoff === 1) {
+    const label = formatMonthYearEs(year, month);
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }
+
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const startMonthLabel = SHORT_MONTHS_ES[prevMonth - 1] ?? '';
+  const endMonthLabel = SHORT_MONTHS_ES[month - 1] ?? '';
+  const endDay = safeCutoff - 1;
+
+  if (prevYear !== year) {
+    return `${safeCutoff} ${startMonthLabel} ${prevYear} – ${endDay} ${endMonthLabel} ${year}`;
+  }
+
+  return `${safeCutoff} ${startMonthLabel} – ${endDay} ${endMonthLabel} ${year}`;
+}
+
+/**
+ * Estima el importe bruto orientativo en céntimos enteros para los minutos indicados.
+ */
+export function estimateGrossPayCents(
+  minutes: number,
+  hourlyRateCents?: number | null,
+): number | null {
+  if (
+    hourlyRateCents == null ||
+    !Number.isFinite(hourlyRateCents) ||
+    hourlyRateCents < 0
+  ) {
+    return null;
+  }
+  if (minutes <= 0) return 0;
+  return Math.round((minutes * hourlyRateCents) / 60);
 }
 
 export interface OvertimeCsvEntry {

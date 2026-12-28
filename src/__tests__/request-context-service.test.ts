@@ -385,7 +385,7 @@ describe('requestContextService', () => {
     const midSettings = await getCurrentUserSettings(USER_1_ID);
     expect(midSettings?.show_medications).toBe(false);
     expect(midSettings?.roster_name).toBe('Lucía');
-    expect(dbA.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(3);
+    expect(dbA.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(4);
 
     const calFallback = await getCurrentUserCalendars();
     expect(calFallback.calendars).toHaveLength(1);
@@ -439,7 +439,7 @@ describe('requestContextService', () => {
 
     const baseSettings = await getCurrentUserSettings(USER_1_ID);
     expect(baseSettings?.timezone).toBe('Europe/London');
-    expect(dbB.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(4);
+    expect(dbB.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(5);
 
     const calSplit = await getCurrentUserCalendars();
     expect(calSplit.calendars.map((c) => c.id)).toEqual([CAL_ACTIVE_ID]);
@@ -465,5 +465,31 @@ describe('requestContextService', () => {
 
     // Fail-closed antes de consultar user_settings
     expect(selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(0);
+  });
+
+  it('aplica fallback pre-024 cuando faltan payroll_cutoff_day u overtime_hourly_rate_cents', async () => {
+    const { client, selectCalls } = createMockSupabase({
+      user: { id: USER_1_ID },
+      missingColsInSettings: ['payroll_cutoff_day', 'overtime_hourly_rate_cents'],
+      settingsErrorCode: 'PGRST204',
+      settingsRow: {
+        user_id: USER_1_ID,
+        timezone: 'Europe/Madrid',
+        overtime_reminder_enabled: true,
+        overtime_reminder_delay_minutes: 15,
+        shift_reminder_1h_enabled: true,
+        shift_reminder_30m_enabled: true,
+        push_discrete_mode: false,
+        show_medications: true,
+        roster_name: 'Elena',
+        created_at: '2026-01-01T00:00:00.000Z',
+      },
+    });
+    mockCreateClient.mockResolvedValue(client);
+
+    const settings = await getCurrentUserSettings(USER_1_ID);
+    expect(settings?.roster_name).toBe('Elena');
+    expect(settings).not.toHaveProperty('ical_token');
+    expect(selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(2);
   });
 });

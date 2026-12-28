@@ -4,9 +4,10 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import type { Database, OvertimeEntryType } from '@/types/database';
+import type { Database, OvertimeCompensationMode, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes } from '@/lib/time';
 import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overtime';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 import {
   computeExitTimeForOvertimeMinutes,
   computeOvertimeMinutesFromExitTime,
@@ -23,6 +24,7 @@ export interface OvertimeModalDraft {
   draftKey: string;
   editingEntry: OvertimeRow | null;
   entryType: OvertimeEntryType;
+  compensationMode?: OvertimeCompensationMode;
   requestKind: 'standard' | 'time_off' | 'shift_change';
   entryDate: string;
   hoursInput: string;
@@ -127,6 +129,9 @@ function OvertimeEntryForm({
   );
 
   const [entryType, setEntryType] = useState<OvertimeEntryType>(draft.entryType);
+  const [compensationMode, setCompensationMode] = useState<OvertimeCompensationMode>(
+    draft.compensationMode ?? draft.editingEntry?.compensation_mode ?? 'time_off',
+  );
   const [requestKind, setRequestKind] = useState<'standard' | 'time_off' | 'shift_change'>(
     draft.requestKind,
   );
@@ -145,6 +150,7 @@ function OvertimeEntryForm({
   );
   const [manualDurationEdited, setManualDurationEdited] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [schemaFallbackNotice, setSchemaFallbackNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const editingEntry = draft.editingEntry;
@@ -330,6 +336,7 @@ function OvertimeEntryForm({
       entry_date: entryDate,
       entry_type: entryType,
       minutes: totalMinutes,
+      compensation_mode: entryType === 'earned' ? compensationMode : 'time_off',
       event_id: eventId ? eventId : null,
       notes: finalNotes ? finalNotes : null,
     });
@@ -352,7 +359,7 @@ function OvertimeEntryForm({
       const supabase = createClient();
       const orgIdToSave = parsedOrgId.data;
       const resolvedStatus = resolveOvertimeInsertStatus(organizations, orgIdToSave);
-      const payload = {
+      const basePayload = {
         entry_date: parsed.data.entry_date,
         entry_type: parsed.data.entry_type,
         minutes: parsed.data.minutes,
@@ -362,14 +369,37 @@ function OvertimeEntryForm({
           ? { organization_id: orgIdToSave, status: resolvedStatus }
           : { organization_id: null, status: resolvedStatus }),
       };
+      const payload = {
+        ...basePayload,
+        compensation_mode: parsed.data.compensation_mode,
+      };
 
-      const { error } = editingEntry
+      let { error } = editingEntry
         ? await supabase
             .from('overtime_entries')
             .update(payload)
             .eq('id', editingEntry.id)
             .eq('user_id', userId)
         : await supabase.from('overtime_entries').insert({ ...payload, user_id: userId });
+
+      if (error && isMissingSchemaError(error)) {
+        const retryRes = editingEntry
+          ? await supabase
+              .from('overtime_entries')
+              .update(basePayload)
+              .eq('id', editingEntry.id)
+              .eq('user_id', userId)
+          : await supabase.from('overtime_entries').insert({ ...basePayload, user_id: userId });
+        error = retryRes.error;
+        if (!error) {
+          setSchemaFallbackNotice(
+            'Guardado en modo clásico: aplica la migración 024 para registrar horas abonadas.',
+          );
+          onClose();
+          router.refresh();
+          return;
+        }
+      }
 
       if (error) {
         setFormError('No se pudo guardar el registro. Inténtalo de nuevo.');
@@ -484,6 +514,26 @@ function OvertimeEntryForm({
             Disfrutadas (-)
           </button>
         </div>
+
+        {entryType === 'earned' ? (
+          <div>
+            <label
+              htmlFor="ot-compensation-mode"
+              className="mb-1 block text-xs font-semibold text-stone-700"
+            >
+              Compensación
+            </label>
+            <select
+              id="ot-compensation-mode"
+              value={compensationMode}
+              onChange={(e) => setCompensationMode(e.target.value as OvertimeCompensationMode)}
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+            >
+              <option value="time_off">Descanso (bolsa)</option>
+              <option value="paid">Abonada en nómina</option>
+            </select>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap gap-2">
           {[
@@ -680,6 +730,15 @@ function OvertimeEntryForm({
             className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
           />
         </div>
+
+        {schemaFallbackNotice ? (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+          >
+            {schemaFallbackNotice}
+          </div>
+        ) : null}
 
         {formError ? (
           <div
