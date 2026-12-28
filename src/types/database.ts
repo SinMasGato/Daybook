@@ -17,6 +17,12 @@ export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
 export type OrganizationMode = 'company' | 'coworker_group';
 export type MembershipStatus = 'active' | 'inactive';
 export type PersonalNoteCategory = 'appointment' | 'symptom' | 'reminder' | 'note';
+export type PersonalNoteTag =
+  | 'general'
+  | 'incident'
+  | 'verbal_agreement'
+  | 'health'
+  | 'schedule_change';
 export type NotificationType =
   | 'medication'
   | 'overtime_check'
@@ -982,6 +988,7 @@ export interface Database {
           user_id: string;
           note_date: string;
           category: PersonalNoteCategory;
+          note_tag: PersonalNoteTag;
           title: string;
           content: string | null;
           created_at: string;
@@ -992,6 +999,7 @@ export interface Database {
           user_id: string;
           note_date: string;
           category: PersonalNoteCategory;
+          note_tag?: PersonalNoteTag;
           title: string;
           content?: string | null;
           created_at?: string;
@@ -1002,6 +1010,7 @@ export interface Database {
           user_id?: string;
           note_date?: string;
           category?: PersonalNoteCategory;
+          note_tag?: PersonalNoteTag;
           title?: string;
           content?: string | null;
           created_at?: string;

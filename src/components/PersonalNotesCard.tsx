@@ -23,22 +23,36 @@ import type { MedicationAdherenceSummary } from '@/lib/services/medicationAdhere
 import {
   filterPersonalNotes,
   PERSONAL_NOTE_CATEGORY_LABELS,
+  PERSONAL_NOTE_TAG_LABELS,
   type PersonalNoteRow,
 } from '@/lib/services/personalNotesService';
-import { personalNoteIdSchema, personalNoteSchema } from '@/lib/validation/personalNotes';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
+import {
+  personalNoteIdSchema,
+  personalNoteSchema,
+  resolvePersonalNoteTag,
+} from '@/lib/validation/personalNotes';
 import { formatShortDateEs } from '@/lib/time';
-import type { PersonalNoteCategory } from '@/types/database';
+import type { PersonalNoteCategory, PersonalNoteTag } from '@/types/database';
 
 interface PersonalNotesCardProps {
   userId: string;
   todayDateStr: string;
   initialNotes: PersonalNoteRow[];
   schemaPending: boolean;
+  tagSchemaPending?: boolean;
   loadError: string | null;
   adherenceSummary?: MedicationAdherenceSummary;
 }
 
 const CATEGORY_ORDER: PersonalNoteCategory[] = ['appointment', 'symptom', 'reminder', 'note'];
+const TAG_ORDER: PersonalNoteTag[] = [
+  'general',
+  'incident',
+  'verbal_agreement',
+  'health',
+  'schedule_change',
+];
 
 const CATEGORY_BADGE_CLASS: Record<PersonalNoteCategory, string> = {
   appointment: 'bg-blue-50 text-blue-800 ring-1 ring-blue-200/80',
@@ -47,11 +61,20 @@ const CATEGORY_BADGE_CLASS: Record<PersonalNoteCategory, string> = {
   note: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80',
 };
 
+const TAG_BADGE_CLASS: Record<PersonalNoteTag, string> = {
+  general: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200/80',
+  incident: 'bg-rose-50 text-rose-800 ring-1 ring-rose-200/80',
+  verbal_agreement: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200/80',
+  health: 'bg-teal-50 text-teal-800 ring-1 ring-teal-200/80',
+  schedule_change: 'bg-orange-50 text-orange-800 ring-1 ring-orange-200/80',
+};
+
 export function PersonalNotesCard({
   userId,
   todayDateStr,
   initialNotes,
   schemaPending,
+  tagSchemaPending = false,
   loadError,
   adherenceSummary,
 }: PersonalNotesCardProps) {
@@ -65,12 +88,15 @@ export function PersonalNotesCard({
   }
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | PersonalNoteCategory>('all');
+  const [tagFilter, setTagFilter] = useState<'all' | PersonalNoteTag>('all');
   const [upcomingOnly, setUpcomingOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<PersonalNoteRow | null>(null);
   const [noteDate, setNoteDate] = useState(todayDateStr);
   const [category, setCategory] = useState<PersonalNoteCategory>('note');
+  const [noteTag, setNoteTag] = useState<PersonalNoteTag>('general');
+  const [tagSchemaWarning, setTagSchemaWarning] = useState(tagSchemaPending);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -83,17 +109,19 @@ export function PersonalNotesCard({
     () =>
       filterPersonalNotes(notes, {
         category: categoryFilter,
+        tag: tagFilter,
         upcomingOnly,
         todayDateStr,
         searchQuery,
       }),
-    [notes, categoryFilter, upcomingOnly, todayDateStr, searchQuery],
+    [notes, categoryFilter, tagFilter, upcomingOnly, todayDateStr, searchQuery],
   );
 
   function openNewForm() {
     setEditingNote(null);
     setNoteDate(todayDateStr);
     setCategory(categoryFilter === 'all' ? 'note' : categoryFilter);
+    setNoteTag(tagFilter === 'all' ? 'general' : tagFilter);
     setTitle('');
     setContent('');
     setFormError(null);
@@ -105,6 +133,7 @@ export function PersonalNotesCard({
     setEditingNote(note);
     setNoteDate(note.note_date);
     setCategory(note.category);
+    setNoteTag(note.note_tag ?? 'general');
     setTitle(note.title);
     setContent(note.content ?? '');
     setFormError(null);
@@ -120,6 +149,7 @@ export function PersonalNotesCard({
     const parsed = personalNoteSchema.safeParse({
       note_date: noteDate,
       category,
+      note_tag: noteTag,
       title,
       content: content.trim() ? content : null,
     });
@@ -143,20 +173,49 @@ export function PersonalNotesCard({
 
       if (editingNote) {
         const parsedId = personalNoteIdSchema.parse(editingNote.id);
+        const resolvedTag = resolvePersonalNoteTag(parsed.data.note_tag);
         const updatePayload = {
           note_date: parsed.data.note_date,
           category: parsed.data.category,
+          note_tag: resolvedTag,
           title: parsed.data.title,
           content: parsed.data.content,
         };
 
-        const { data: updated, error } = await supabase
+        let { data: updated, error } = await supabase
           .from('personal_notes')
           .update(updatePayload)
           .eq('id', parsedId)
           .eq('user_id', userId)
-          .select('id, user_id, note_date, category, title, content, created_at, updated_at')
+          .select('id, user_id, note_date, category, note_tag, title, content, created_at, updated_at')
           .single();
+
+        if (error && isMissingSchemaError(error)) {
+          const fallbackPayload = {
+            note_date: parsed.data.note_date,
+            category: parsed.data.category,
+            title: parsed.data.title,
+            content: parsed.data.content,
+          };
+          const retry = await supabase
+            .from('personal_notes')
+            .update(fallbackPayload)
+            .eq('id', parsedId)
+            .eq('user_id', userId)
+            .select('id, user_id, note_date, category, title, content, created_at, updated_at')
+            .single();
+
+          error = retry.error;
+          updated = retry.data
+            ? {
+                ...(retry.data as Omit<PersonalNoteRow, 'note_tag'>),
+                note_tag: 'general' as const,
+              }
+            : null;
+          if (!error && updated) {
+            setTagSchemaWarning(true);
+          }
+        }
 
         if (error || !updated) {
           setFormError('No se pudo guardar el apunte. Inténtalo de nuevo.');
@@ -169,19 +228,47 @@ export function PersonalNotesCard({
             .sort((a, b) => b.note_date.localeCompare(a.note_date)),
         );
       } else {
+        const resolvedTag = resolvePersonalNoteTag(parsed.data.note_tag);
         const insertPayload = {
           user_id: userId,
           note_date: parsed.data.note_date,
           category: parsed.data.category,
+          note_tag: resolvedTag,
           title: parsed.data.title,
           content: parsed.data.content,
         };
 
-        const { data: inserted, error } = await supabase
+        let { data: inserted, error } = await supabase
           .from('personal_notes')
           .insert(insertPayload)
-          .select('id, user_id, note_date, category, title, content, created_at, updated_at')
+          .select('id, user_id, note_date, category, note_tag, title, content, created_at, updated_at')
           .single();
+
+        if (error && isMissingSchemaError(error)) {
+          const fallbackPayload = {
+            user_id: userId,
+            note_date: parsed.data.note_date,
+            category: parsed.data.category,
+            title: parsed.data.title,
+            content: parsed.data.content,
+          };
+          const retry = await supabase
+            .from('personal_notes')
+            .insert(fallbackPayload)
+            .select('id, user_id, note_date, category, title, content, created_at, updated_at')
+            .single();
+
+          error = retry.error;
+          inserted = retry.data
+            ? {
+                ...(retry.data as Omit<PersonalNoteRow, 'note_tag'>),
+                note_tag: 'general' as const,
+              }
+            : null;
+          if (!error && inserted) {
+            setTagSchemaWarning(true);
+          }
+        }
 
         if (error || !inserted) {
           setFormError('No se pudo guardar el apunte. Inténtalo de nuevo.');
@@ -243,15 +330,31 @@ export function PersonalNotesCard({
     setActionError(null);
     setExportingPdf(true);
     try {
+      const filterParts: string[] = [];
+      if (categoryFilter !== 'all') {
+        filterParts.push(PERSONAL_NOTE_CATEGORY_LABELS[categoryFilter]);
+      }
+      if (tagFilter !== 'all') {
+        filterParts.push(`Etiqueta: ${PERSONAL_NOTE_TAG_LABELS[tagFilter]}`);
+      }
+      if (upcomingOnly) {
+        filterParts.push('Solo próximas');
+      }
+      if (searchQuery.trim()) {
+        filterParts.push(`Búsqueda: "${searchQuery.trim()}"`);
+      }
+
       await exportPersonalNotesPdf({
         notes: filteredNotes.map((item) => ({
           note_date: item.note_date,
           category: item.category,
+          note_tag: item.note_tag ?? 'general',
           title: item.title,
           content: item.content,
         })),
         fileName: `bitacora-privada-${todayDateStr}.pdf`,
         adherenceSummary,
+        filterSummaryLabel: filterParts.length > 0 ? filterParts.join(' · ') : undefined,
       });
     } catch {
       setActionError('No se pudo generar el PDF en este momento.');
@@ -370,6 +473,41 @@ export function PersonalNotesCard({
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTagFilter('all')}
+                className={`min-h-8 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                  tagFilter === 'all'
+                    ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                    : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-slate-50'
+                }`}
+              >
+                Todas las etiquetas
+              </button>
+              {TAG_ORDER.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setTagFilter(tag)}
+                  className={`min-h-8 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                    tagFilter === tag
+                      ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                      : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-slate-50'
+                  }`}
+                >
+                  {PERSONAL_NOTE_TAG_LABELS[tag]}
+                </button>
+              ))}
+            </div>
+
+            {tagSchemaWarning ? (
+              <p className="text-[11px] text-amber-700">
+                Las etiquetas rápidas requieren aplicar la migración 025; mientras tanto se guardan
+                como &ldquo;General&rdquo;.
+              </p>
+            ) : null}
+
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -452,6 +590,29 @@ export function PersonalNotesCard({
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold text-stone-700">
+                  Etiqueta rápida
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {TAG_ORDER.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setNoteTag(tag)}
+                      aria-pressed={noteTag === tag}
+                      className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
+                        noteTag === tag
+                          ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                          : 'border-stone-900/10 bg-white text-stone-700 hover:bg-stone-100'
+                      }`}
+                    >
+                      {PERSONAL_NOTE_TAG_LABELS[tag]}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -564,6 +725,13 @@ export function PersonalNotesCard({
                         >
                           <NotebookPen className="h-3 w-3" />
                           {PERSONAL_NOTE_CATEGORY_LABELS[note.category]}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            TAG_BADGE_CLASS[note.note_tag ?? 'general']
+                          }`}
+                        >
+                          {PERSONAL_NOTE_TAG_LABELS[note.note_tag ?? 'general']}
                         </span>
                         <span className="text-xs font-medium tabular-nums text-[#64748B]">
                           {formatShortDateEs(note.note_date)}

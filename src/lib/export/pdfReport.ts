@@ -1,7 +1,10 @@
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
-import { PERSONAL_NOTE_CATEGORY_LABELS } from '@/lib/services/personalNotesService';
+import {
+  PERSONAL_NOTE_CATEGORY_LABELS,
+  PERSONAL_NOTE_TAG_LABELS,
+} from '@/lib/services/personalNotesService';
 import type { MonthlyPayrollRow, PayrollExportMeta } from '@/lib/services/payrollExportService';
-import type { PersonalNoteCategory } from '@/types/database';
+import type { PersonalNoteCategory, PersonalNoteTag } from '@/types/database';
 import type { MedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
 import type {
   AnnualHolidaySummary,
@@ -45,6 +48,7 @@ export interface EventPdfRow {
 export interface PersonalNotePdfRow {
   note_date: string;
   category: PersonalNoteCategory;
+  note_tag?: PersonalNoteTag | null;
   title: string;
   content?: string | null;
 }
@@ -579,15 +583,32 @@ export async function exportPayrollMonthlyPdf(params: {
 /**
  * Construye las filas de la bitácora privada ordenadas por fecha descendente y sanitizadas para PDF.
  */
-export function buildPersonalNotesPdfRows(notes: PersonalNotePdfRow[]): string[][] {
+export function buildPersonalNotesPdfRows(
+  notes: PersonalNotePdfRow[],
+  options?: { includeTagColumn?: boolean },
+): string[][] {
+  const includeTagColumn = options?.includeTagColumn ?? false;
   return [...notes]
     .sort((a, b) => b.note_date.localeCompare(a.note_date))
-    .map((note) => [
-      note.note_date,
-      PERSONAL_NOTE_CATEGORY_LABELS[note.category] ?? 'Nota del día',
-      sanitizePdfText(note.title),
-      sanitizePdfText(note.content),
-    ]);
+    .map((note) => {
+      const categoryLabel = PERSONAL_NOTE_CATEGORY_LABELS[note.category] ?? 'Nota del día';
+      if (includeTagColumn) {
+        const tagLabel = PERSONAL_NOTE_TAG_LABELS[note.note_tag ?? 'general'] ?? 'General';
+        return [
+          note.note_date,
+          categoryLabel,
+          tagLabel,
+          sanitizePdfText(note.title),
+          sanitizePdfText(note.content),
+        ];
+      }
+      return [
+        note.note_date,
+        categoryLabel,
+        sanitizePdfText(note.title),
+        sanitizePdfText(note.content),
+      ];
+    });
 }
 
 /**
@@ -619,10 +640,15 @@ export async function exportPersonalNotesPdf(params: {
   notes: PersonalNotePdfRow[];
   fileName: string;
   adherenceSummary?: MedicationAdherenceSummary;
+  filterSummaryLabel?: string;
 }) {
+  const subtitle = params.filterSummaryLabel
+    ? `Documento confidencial de uso personal · ${sanitizePdfText(params.filterSummaryLabel)}`
+    : 'Documento confidencial de uso personal';
+
   const { doc, autoTable } = await createEnterprisePdf(
     'Daybook · Bitácora Privada Personal',
-    'Documento confidencial de uso personal',
+    subtitle,
   );
 
   const counts: Record<PersonalNoteCategory, number> = {
@@ -689,12 +715,12 @@ export async function exportPersonalNotesPdf(params: {
     tableStartY += 3;
   }
 
-  const rows = buildPersonalNotesPdfRows(params.notes);
+  const rows = buildPersonalNotesPdfRows(params.notes, { includeTagColumn: true });
 
   autoTable(doc, {
     startY: tableStartY,
-    head: [['Fecha', 'Tipo', 'Título', 'Detalle']],
-    body: rows.length > 0 ? rows : [['-', '-', 'Sin apuntes registrados', '-']],
+    head: [['Fecha', 'Tipo', 'Etiqueta', 'Título', 'Detalle']],
+    body: rows.length > 0 ? rows : [['-', '-', '-', 'Sin apuntes registrados', '-']],
     theme: 'striped',
     headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
     bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
