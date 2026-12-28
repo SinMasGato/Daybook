@@ -9,6 +9,31 @@ export type OrganizationInviteRow = Database['public']['Tables']['organization_i
 export type DepartmentRow = Database['public']['Tables']['departments']['Row'];
 export type EmployeeRow = Database['public']['Tables']['employees']['Row'];
 
+export const ORG_FULL_SELECT =
+  'id, name, slug, created_by, mode, min_rest_hours, clock_grace_minutes, overtime_alert_threshold_minutes, require_manager_2fa, created_at';
+export const ORG_BASE_SELECT = 'id, name, slug, created_by, created_at';
+
+export const MEMBERSHIP_FULL_SELECT =
+  'id, organization_id, user_id, role, department_id, job_title, weekly_contract_hours, status, deactivated_at, deactivated_by, created_at';
+export const MEMBERSHIP_BASE_SELECT = 'id, organization_id, user_id, role, created_at';
+
+export const OVERTIME_FULL_SELECT =
+  'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, multiplier, notes, status, reviewed_by, reviewed_at, voided_at, voided_by, void_reason, created_at';
+export const OVERTIME_BASE_SELECT =
+  'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, reviewed_by, reviewed_at, created_at';
+
+export const ORG_INVITE_SELECT =
+  'id, organization_id, invite_code, invited_email, role, created_by, used_by, used_at, created_at';
+
+export const DEPARTMENT_FULL_SELECT =
+  'id, organization_id, name, color, sort_order, manager_id, created_at';
+export const DEPARTMENT_BASE_SELECT = 'id, organization_id, name, color, sort_order, created_at';
+
+export const EMPLOYEE_FULL_SELECT =
+  'id, organization_id, department_id, user_id, legacy_calendar_id, full_name, color, is_active, external_provider, external_id, external_synced_at, created_at';
+export const EMPLOYEE_BASE_SELECT =
+  'id, organization_id, department_id, user_id, legacy_calendar_id, full_name, color, is_active, created_at';
+
 const DEFAULT_DEPARTMENTS: ReadonlyArray<{ name: string; color: string; sort_order: number }> = [
   { name: 'Cocina', color: '#DC2626', sort_order: 10 },
   { name: 'Sala', color: '#2563EB', sort_order: 20 },
@@ -127,11 +152,21 @@ export async function listUserOrganizations(
     roleByOrg.set(m.organization_id, m.role);
   }
 
-  const { data: organizations, error: orgError } = await supabase
+  let { data: organizations, error: orgError } = await supabase
     .from('organizations')
-    .select('*')
+    .select(ORG_FULL_SELECT)
     .in('id', orgIds)
     .order('created_at', { ascending: true });
+
+  if (orgError && isMissingSchemaError(orgError)) {
+    const fallback = await supabase
+      .from('organizations')
+      .select(ORG_BASE_SELECT)
+      .in('id', orgIds)
+      .order('created_at', { ascending: true });
+    organizations = fallback.data as typeof organizations;
+    orgError = fallback.error;
+  }
 
   if (orgError) {
     return {
@@ -197,11 +232,21 @@ export async function listOrgMembers(
   supabase: SupabaseClient<Database>,
   organizationId: string,
 ): Promise<Result<MembershipRow[]>> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('memberships')
-    .select('*')
+    .select(MEMBERSHIP_FULL_SELECT)
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: true });
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('memberships')
+      .select(MEMBERSHIP_BASE_SELECT)
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: true });
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     return { ok: false, error: 'No se pudieron cargar los miembros del equipo.' };
@@ -214,12 +259,23 @@ export async function listOrgOvertimeEntries(
   supabase: SupabaseClient<Database>,
   organizationId: string,
 ): Promise<Result<OvertimeEntryRow[]>> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('overtime_entries')
-    .select('*')
+    .select(OVERTIME_FULL_SELECT)
     .eq('organization_id', organizationId)
     .order('entry_date', { ascending: false })
     .order('created_at', { ascending: false });
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('overtime_entries')
+      .select(OVERTIME_BASE_SELECT)
+      .eq('organization_id', organizationId)
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false });
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     return { ok: false, error: 'No se pudieron cargar las horas extras de la empresa.' };
@@ -234,7 +290,7 @@ export async function listOrgInvites(
 ): Promise<Result<OrganizationInviteRow[]>> {
   const { data, error } = await supabase
     .from('organization_invites')
-    .select('*')
+    .select(ORG_INVITE_SELECT)
     .eq('organization_id', organizationId)
     .is('used_at', null)
     .order('created_at', { ascending: false });
@@ -267,7 +323,7 @@ export async function createOrgInvite(
       role: params.role,
       created_by: params.createdBy,
     })
-    .select('*')
+    .select(ORG_INVITE_SELECT)
     .single();
 
   if (error || !data) {
@@ -317,12 +373,23 @@ export async function listOrgDepartments(
   supabase: SupabaseClient<Database>,
   organizationId: string,
 ): Promise<Result<DepartmentRow[]>> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('departments')
-    .select('*')
+    .select(DEPARTMENT_FULL_SELECT)
     .eq('organization_id', organizationId)
     .order('sort_order', { ascending: true })
     .order('name', { ascending: true });
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('departments')
+      .select(DEPARTMENT_BASE_SELECT)
+      .eq('organization_id', organizationId)
+      .order('sort_order', { ascending: true })
+      .order('name', { ascending: true });
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingSchemaError(error)) {
@@ -363,11 +430,21 @@ export async function createDepartment(
     insertPayload.manager_id = params.managerId;
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('departments')
     .insert(insertPayload)
-    .select('*')
+    .select(DEPARTMENT_FULL_SELECT)
     .single();
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('departments')
+      .insert(insertPayload)
+      .select(DEPARTMENT_BASE_SELECT)
+      .single();
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return {
@@ -402,12 +479,23 @@ export async function updateDepartment(
   if (params.sortOrder !== undefined) updates.sort_order = params.sortOrder;
   if (params.managerId !== undefined) updates.manager_id = params.managerId;
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('departments')
     .update(updates)
     .eq('id', departmentId)
-    .select('*')
+    .select(DEPARTMENT_FULL_SELECT)
     .single();
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('departments')
+      .update(updates)
+      .eq('id', departmentId)
+      .select(DEPARTMENT_BASE_SELECT)
+      .single();
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return {
@@ -452,10 +540,19 @@ export async function ensureDefaultDepartments(
     sort_order: dept.sort_order,
   }));
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('departments')
     .insert(inserts)
-    .select('*');
+    .select(DEPARTMENT_FULL_SELECT);
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('departments')
+      .insert(inserts)
+      .select(DEPARTMENT_BASE_SELECT);
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingSchemaError(error)) {
@@ -478,16 +575,31 @@ export async function listOrgEmployees(
 ): Promise<Result<EmployeeRow[]>> {
   let query = supabase
     .from('employees')
-    .select('*')
+    .select(EMPLOYEE_FULL_SELECT)
     .eq('organization_id', organizationId);
 
   if (options?.activeOnly === true) {
     query = query.eq('is_active', true);
   }
 
-  const { data, error } = await query
+  let { data, error } = await query
     .order('is_active', { ascending: false })
     .order('full_name', { ascending: true });
+
+  if (error && isMissingSchemaError(error)) {
+    let fallbackQuery = supabase
+      .from('employees')
+      .select(EMPLOYEE_BASE_SELECT)
+      .eq('organization_id', organizationId);
+    if (options?.activeOnly === true) {
+      fallbackQuery = fallbackQuery.eq('is_active', true);
+    }
+    const fallback = await fallbackQuery
+      .order('is_active', { ascending: false })
+      .order('full_name', { ascending: true });
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingSchemaError(error)) {
@@ -545,7 +657,7 @@ export async function createEmployee(
     }
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('employees')
     .insert({
       organization_id: params.organizationId,
@@ -556,8 +668,26 @@ export async function createEmployee(
       color,
       is_active: true,
     })
-    .select('*')
+    .select(EMPLOYEE_FULL_SELECT)
     .single();
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('employees')
+      .insert({
+        organization_id: params.organizationId,
+        full_name: trimmedName,
+        department_id: params.departmentId ?? null,
+        user_id: params.userId ?? null,
+        legacy_calendar_id: legacyCalendarId,
+        color,
+        is_active: true,
+      })
+      .select(EMPLOYEE_BASE_SELECT)
+      .single();
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return {
@@ -595,12 +725,23 @@ export async function updateEmployee(
   if (params.color !== undefined) updates.color = params.color;
   if (params.isActive !== undefined) updates.is_active = params.isActive;
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('employees')
     .update(updates)
     .eq('id', employeeId)
-    .select('*')
+    .select(EMPLOYEE_FULL_SELECT)
     .single();
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('employees')
+      .update(updates)
+      .eq('id', employeeId)
+      .select(EMPLOYEE_BASE_SELECT)
+      .single();
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return {
