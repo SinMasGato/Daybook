@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PersonalNoteTag } from '@/types/database';
 
 function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -22,6 +23,24 @@ export const personalNoteCategorySchema = z.enum([
 ]);
 
 /**
+ * Etiquetas rápidas válidas para clasificar apuntes de la bitácora privada.
+ */
+export const personalNoteTagSchema = z.enum([
+  'general',
+  'incident',
+  'verbal_agreement',
+  'health',
+  'schedule_change',
+]);
+
+/**
+ * Normaliza la etiqueta de un apunte privado a 'general' cuando no se especifica.
+ */
+export function resolvePersonalNoteTag(tag?: PersonalNoteTag | null): PersonalNoteTag {
+  return tag ?? 'general';
+}
+
+/**
  * Esquema Zod estricto para crear o editar un apunte privado de salud, cita o nota del día.
  */
 export const personalNoteSchema = z
@@ -31,6 +50,7 @@ export const personalNoteSchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato AAAA-MM-DD.')
       .refine(isValidIsoDate, 'La fecha seleccionada no es válida.'),
     category: personalNoteCategorySchema,
+    note_tag: personalNoteTagSchema.optional(),
     title: z
       .string()
       .trim()
