@@ -3,6 +3,12 @@ import { PERSONAL_NOTE_CATEGORY_LABELS } from '@/lib/services/personalNotesServi
 import type { MonthlyPayrollRow, PayrollExportMeta } from '@/lib/services/payrollExportService';
 import type { PersonalNoteCategory } from '@/types/database';
 import type { MedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
+import type {
+  AnnualHolidaySummary,
+  HolidayBalanceLoadResult,
+  LeaveHolidayEntryRow,
+} from '@/lib/services/holidayBalanceService';
+import type { LeaveHolidayEntryType } from '@/types/database';
 import {
   formatMinutesToHoursMinutes,
   formatShortDateEs,
@@ -201,17 +207,74 @@ function drawSummaryBox(
   return startY + 22;
 }
 
+/**
+ * Formatea una cantidad de días para el PDF conservando medios días (p. ej. 0.5, 21.5).
+ */
+export function formatHolidayDaysPdf(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+/**
+ * Traduce el tipo de registro de vacaciones/festivos a etiqueta legible en español.
+ */
+export function formatHolidayEntryTypeLabel(entryType: LeaveHolidayEntryType): string {
+  if (entryType === 'worked_holiday') return 'Festivo trabajado';
+  if (entryType === 'compensated_holiday') return 'Festivo compensado';
+  return 'Vacaciones';
+}
+
+/**
+ * Construye las 6 filas clave del resumen anual de vacaciones y festivos para el PDF.
+ */
+export function buildHolidaySummaryPdfRows(summary: AnnualHolidaySummary): string[][] {
+  return [
+    ['Vacaciones asignadas', `${formatHolidayDaysPdf(summary.annualAllowanceDays)} d`],
+    ['Vacaciones disfrutadas', `${formatHolidayDaysPdf(summary.vacationUsedDays)} d`],
+    ['Vacaciones disponibles', `${formatHolidayDaysPdf(summary.vacationRemainingDays)} d`],
+    ['Festivos trabajados', `${formatHolidayDaysPdf(summary.workedHolidayDays)} d`],
+    ['Festivos compensados', `${formatHolidayDaysPdf(summary.compensatedHolidayDays)} d`],
+    [
+      'Festivos pendientes de compensar',
+      `${formatHolidayDaysPdf(summary.pendingHolidayCompensationDays)} d`,
+    ],
+  ];
+}
+
+/**
+ * Construye las filas de registros de vacaciones y festivos ordenadas por fecha descendente
+ * y sanitizadas antes de escribir en el PDF.
+ */
+export function buildHolidayEntriesPdfRows(
+  entries: Array<Pick<LeaveHolidayEntryRow, 'entry_date' | 'entry_type' | 'days' | 'label'>>,
+): string[][] {
+  return [...entries]
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+    .map((entry) => [
+      sanitizePdfText(entry.entry_date),
+      formatHolidayEntryTypeLabel(entry.entry_type),
+      `${formatHolidayDaysPdf(entry.days)} d`,
+      sanitizePdfText(entry.label),
+    ]);
+}
+
 export async function exportOvertimePdf(params: {
   title: string;
   subtitle: string;
   fileName: string;
   entries: OvertimePdfRow[];
   timeZone?: string;
+  holidayBalance?: HolidayBalanceLoadResult | null;
 }) {
   const { doc, autoTable } = await createEnterprisePdf(params.title, params.subtitle);
   const activeEntries = params.entries.filter((entry) => !entry.voided_at);
   const summary = computeOvertimeSummary(activeEntries);
   const netSign = summary.netMinutes > 0 ? '+' : '';
+  const hasValidHolidaySection = Boolean(
+    params.holidayBalance &&
+      !params.holidayBalance.schemaPending &&
+      !params.holidayBalance.error,
+  );
 
   const nextY = drawSummaryBox(doc, 32, [
     { label: 'SALDO NETO', value: `${netSign}${formatMinutesToHoursMinutes(summary.netMinutes)}` },
@@ -220,10 +283,15 @@ export async function exportOvertimePdf(params: {
     { label: 'REGISTROS', value: String(activeEntries.length) },
   ]);
 
+  const overtimeBody =
+    activeEntries.length === 0 && hasValidHolidaySection
+      ? [['-', '-', '0h 00m', '-', 'Sin registros de horas extras']]
+      : buildOvertimePdfRows(activeEntries, params.timeZone ?? 'Europe/Madrid');
+
   autoTable(doc, {
     startY: nextY,
     head: [['Fecha', 'Tipo', 'Duración', 'Estado', 'Notas y registro']],
-    body: buildOvertimePdfRows(activeEntries, params.timeZone ?? 'Europe/Madrid'),
+    body: overtimeBody,
     theme: 'striped',
     headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
     bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
@@ -231,6 +299,65 @@ export async function exportOvertimePdf(params: {
     styles: { cellPadding: 2.5, overflow: 'linebreak' },
     margin: { left: 14, right: 14, bottom: 16 },
   });
+
+  if (hasValidHolidaySection && params.holidayBalance) {
+    const holidaySummary = params.holidayBalance.summary;
+    let holidaySectionY = getLastTableEndY(doc, nextY + 18) + 10;
+    const pageHeight = doc.internal.pageSize.getHeight();
+    if (holidaySectionY > pageHeight - 58) {
+      doc.addPage();
+      holidaySectionY = 20;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(...SLATE_TEXT);
+    doc.text(`Vacaciones y festivos (${holidaySummary.year})`, 14, holidaySectionY);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...MUTED_TEXT);
+    doc.text(
+      'Resumen anual independiente · No se suma ni convierte a horas extras',
+      14,
+      holidaySectionY + 4.5,
+    );
+
+    const afterHolidayBoxY = drawSummaryBox(doc, holidaySectionY + 8, [
+      {
+        label: 'VAC. DISPONIBLES',
+        value: `${formatHolidayDaysPdf(holidaySummary.vacationRemainingDays)} d`,
+      },
+      {
+        label: 'VAC. USADAS / ASIG.',
+        value: `${formatHolidayDaysPdf(holidaySummary.vacationUsedDays)} / ${formatHolidayDaysPdf(holidaySummary.annualAllowanceDays)} d`,
+      },
+      {
+        label: 'FEST. TRABAJADOS',
+        value: `${formatHolidayDaysPdf(holidaySummary.workedHolidayDays)} d`,
+      },
+      {
+        label: 'FEST. PENDIENTES',
+        value: `${formatHolidayDaysPdf(holidaySummary.pendingHolidayCompensationDays)} d`,
+      },
+    ]);
+
+    const holidayRows = buildHolidayEntriesPdfRows(params.holidayBalance.entries);
+    autoTable(doc, {
+      startY: afterHolidayBoxY,
+      head: [['Fecha', 'Tipo', 'Días', 'Nota']],
+      body:
+        holidayRows.length > 0
+          ? holidayRows
+          : [['-', '-', '-', `Sin registros de vacaciones o festivos en ${holidaySummary.year}`]],
+      theme: 'striped',
+      headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+      bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+      alternateRowStyles: { fillColor: SURFACE_BG },
+      styles: { cellPadding: 2.5, overflow: 'linebreak' },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+  }
 
   addPdfFooters(doc);
   doc.save(params.fileName);

@@ -16,6 +16,7 @@ interface VacationHolidayCardProps {
   userId: string;
   initialYear: number;
   initialData: HolidayBalanceLoadResult;
+  onDataChange?: (next: HolidayBalanceLoadResult) => void;
 }
 
 const ENTRY_TYPE_LABELS: Record<LeaveHolidayEntryType, string> = {
@@ -42,6 +43,7 @@ export function VacationHolidayCard({
   userId,
   initialYear,
   initialData,
+  onDataChange,
 }: VacationHolidayCardProps) {
   const [year, setYear] = useState(initialYear);
   const [data, setData] = useState<HolidayBalanceLoadResult>(initialData);
@@ -68,6 +70,7 @@ export function VacationHolidayCard({
       const supabase = createClient();
       const next = await loadAnnualHolidayBalance(supabase, userId, targetYear);
       setData(next);
+      onDataChange?.(next);
       setAllowanceInput(String(next.summary.annualAllowanceDays));
       setEntryDate(`${targetYear}-01-01`);
     } finally {

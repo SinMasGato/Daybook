@@ -38,6 +38,7 @@ import {
   type WorkEventOption,
 } from '@/lib/services/overtimeService';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
+import type { HolidayBalanceLoadResult } from '@/lib/services/holidayBalanceService';
 
 type OvertimeRow = Database['public']['Tables']['overtime_entries']['Row'];
 
@@ -53,6 +54,7 @@ interface OvertimeLedgerProps {
   openRequestOnLoad?: boolean;
   organizations?: OrganizationWithRole[];
   clockEntries?: TimeClockEntryRow[];
+  holidayBalance?: HolidayBalanceLoadResult | null;
 }
 
 const UNDO_TIMEOUT_MS = 6000;
@@ -70,6 +72,7 @@ export function OvertimeLedger({
   openRequestOnLoad = false,
   organizations = [],
   clockEntries = [],
+  holidayBalance = null,
 }: OvertimeLedgerProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
@@ -564,9 +567,14 @@ export function OvertimeLedger({
     URL.revokeObjectURL(url);
   }
 
+  const hasValidHolidayBalance = Boolean(
+    holidayBalance && !holidayBalance.schemaPending && !holidayBalance.error,
+  );
+  const canExportPdf = entries.some((e) => !e.voided_at) || hasValidHolidayBalance;
+
   async function handleExportPdf() {
     const activeEntries = entries.filter((e) => !e.voided_at);
-    if (activeEntries.length === 0) return;
+    if (activeEntries.length === 0 && !hasValidHolidayBalance) return;
     setExportMenuOpen(false);
     setExportingPdf(true);
     try {
@@ -585,6 +593,7 @@ export function OvertimeLedger({
           planned_vs_actual: clockSummaryByDate.get(entry.entry_date) ?? null,
           voided_at: entry.voided_at,
         })),
+        holidayBalance,
       });
     } finally {
       setExportingPdf(false);
@@ -602,7 +611,7 @@ export function OvertimeLedger({
           <p className="text-xs text-[#64748B]">Registro de horas ganadas y compensadas</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {entries.length > 0 ? (
+          {entries.length > 0 || hasValidHolidayBalance ? (
             <div ref={exportMenuRef} className="relative">
               <button
                 type="button"
@@ -625,33 +634,39 @@ export function OvertimeLedger({
                   role="menu"
                   className="absolute right-0 z-20 mt-1.5 w-52 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-lg"
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleExportPdf}
-                    className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                  >
-                    <FileText className="h-4 w-4 text-[#1E3A8A]" />
-                    Exportar PDF
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleExportCsv}
-                    className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                  >
-                    <Download className="h-4 w-4 text-[#64748B]" />
-                    Excel (CSV)
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleCopyMonthSummary}
-                    className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                  >
-                    <Copy className="h-4 w-4 text-[#64748B]" />
-                    Copiar resumen
-                  </button>
+                  {canExportPdf ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportPdf}
+                      className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                    >
+                      <FileText className="h-4 w-4 text-[#1E3A8A]" />
+                      Exportar PDF
+                    </button>
+                  ) : null}
+                  {entries.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleExportCsv}
+                        className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                      >
+                        <Download className="h-4 w-4 text-[#64748B]" />
+                        Excel (CSV)
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleCopyMonthSummary}
+                        className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                      >
+                        <Copy className="h-4 w-4 text-[#64748B]" />
+                        Copiar resumen
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
             </div>
