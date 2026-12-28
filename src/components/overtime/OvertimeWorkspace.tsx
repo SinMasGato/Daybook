@@ -4,7 +4,11 @@ import { useState } from 'react';
 import { OvertimeLedger } from '@/components/OvertimeLedger';
 import { VacationHolidayCard } from '@/components/overtime/VacationHolidayCard';
 import type { HolidayBalanceLoadResult } from '@/lib/services/holidayBalanceService';
-import type { OvertimeSummary, WorkEventOption } from '@/lib/services/overtimeService';
+import type {
+  OvertimeQuickAction,
+  OvertimeSummary,
+  WorkEventOption,
+} from '@/lib/services/overtimeService';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
 import type { TimeClockEntryRow } from '@/lib/services/timeClockService';
 import type { Database } from '@/types/database';
@@ -21,6 +25,7 @@ interface OvertimeWorkspaceProps {
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
   openRequestOnLoad: boolean;
+  quickActionOnLoad?: OvertimeQuickAction;
   organizations: OrganizationWithRole[];
   clockEntries: TimeClockEntryRow[];
   initialYear: number;
@@ -42,6 +47,7 @@ export function OvertimeWorkspace({
   workEvents,
   openNewOnLoad,
   openRequestOnLoad,
+  quickActionOnLoad = null,
   organizations,
   clockEntries,
   initialYear,
@@ -62,6 +68,7 @@ export function OvertimeWorkspace({
         workEvents={workEvents}
         openNewOnLoad={openNewOnLoad}
         openRequestOnLoad={openRequestOnLoad}
+        quickActionOnLoad={quickActionOnLoad}
         organizations={organizations}
         clockEntries={clockEntries}
         holidayBalance={holidayBalance}

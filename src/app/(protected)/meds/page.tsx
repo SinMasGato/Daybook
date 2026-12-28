@@ -8,6 +8,7 @@ import {
 import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
 import {
   computeMedicationAdherenceSummary,
+  parseMedsFocusParam,
   resolveMedsLogDate,
 } from '@/lib/services/medicationAdherenceService';
 import { MedsChecklist } from '@/components/MedsChecklist';
@@ -18,14 +19,17 @@ import { isMissingSchemaError } from '@/lib/services/organizationService';
 export const dynamic = 'force-dynamic';
 
 interface MedsPageProps {
-  searchParams?: Promise<{ date?: string | string[] }>;
+  searchParams?: Promise<{
+    date?: string | string[];
+    focus?: string | string[];
+  }>;
 }
 
 export default async function MedsPage({ searchParams }: MedsPageProps) {
   const [supabase, user, resolvedSearchParams] = await Promise.all([
     getRequestSupabase(),
     requireAuthenticatedUser(),
-    searchParams ?? Promise.resolve<{ date?: string | string[] }>({}),
+    searchParams ?? Promise.resolve<{ date?: string | string[]; focus?: string | string[] }>({}),
   ]);
 
   const settings = await getCurrentUserSettings(user.id);
@@ -72,7 +76,9 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
   const rawDate = Array.isArray(resolvedSearchParams.date)
     ? resolvedSearchParams.date[0]
     : resolvedSearchParams.date;
-  const logDateToday = getLocalDateParts(new Date(), timeZone).dateStr;
+  const focusMode = parseMedsFocusParam(resolvedSearchParams.focus);
+  const nowParts = getLocalDateParts(new Date(), timeZone);
+  const logDateToday = nowParts.dateStr;
   const selectedDate = resolveMedsLogDate(rawDate, logDateToday, 14);
   const adherenceStartDate = addDaysToIsoDate(logDateToday, -6);
   const queryStartDate = selectedDate < adherenceStartDate ? selectedDate : adherenceStartDate;
@@ -164,6 +170,8 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
         todayDateStr={logDateToday}
         medications={meds ?? []}
         initialLogs={selectedLogs}
+        focusNext={focusMode === 'next'}
+        initialNowTimeStr={nowParts.timeStr}
       />
 
       <PersonalNotesCard
