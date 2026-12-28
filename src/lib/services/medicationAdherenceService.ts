@@ -1,10 +1,11 @@
-import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
+import { addDaysToIsoDate, getLocalDateParts, isMedicationScheduledOnDate } from '@/lib/time';
 
 export interface MedicationAdherenceInputMed {
   id: string;
   name: string;
   dosage?: string | null;
   schedule_times: string[];
+  days_of_week?: number[] | null;
   active: boolean;
   created_at: string;
 }
@@ -124,18 +125,22 @@ export function computeMedicationAdherenceSummary(
       : getLocalDateParts(parsedCreated, input.timeZone).dateStr;
 
     const effectiveStart = createdLocalDate > startDateStr ? createdLocalDate : startDateStr;
-    const activeDaysInWindow =
-      effectiveStart > endDateStr ? 0 : diffCalendarDaysInclusive(effectiveStart, endDateStr);
-
     const byDate = logsByMedDate.get(med.id);
+    let scheduledDays = 0;
     let takenCount = 0;
-    if (byDate && effectiveStart <= endDateStr) {
-      for (const [dateStr, countOnDay] of byDate.entries()) {
-        if (dateStr < effectiveStart || dateStr > endDateStr) continue;
-        if (med.schedule_times.length > 0) {
-          takenCount += Math.min(countOnDay, med.schedule_times.length);
-        } else {
-          takenCount += countOnDay;
+
+    if (effectiveStart <= endDateStr) {
+      const totalDays = diffCalendarDaysInclusive(effectiveStart, endDateStr);
+      for (let offset = 0; offset < totalDays; offset += 1) {
+        const dayStr = addDaysToIsoDate(effectiveStart, offset);
+        if (!isMedicationScheduledOnDate(med.days_of_week, dayStr)) continue;
+        scheduledDays += 1;
+        const countOnDay = byDate?.get(dayStr) ?? 0;
+        if (countOnDay > 0) {
+          takenCount +=
+            med.schedule_times.length > 0
+              ? Math.min(countOnDay, med.schedule_times.length)
+              : countOnDay;
         }
       }
     }
@@ -154,7 +159,7 @@ export function computeMedicationAdherenceSummary(
       continue;
     }
 
-    const scheduledSlots = activeDaysInWindow * med.schedule_times.length;
+    const scheduledSlots = scheduledDays * med.schedule_times.length;
     const takenSlots = Math.min(takenCount, scheduledSlots);
     const adherencePct =
       scheduledSlots > 0 ? Math.round((takenSlots / scheduledSlots) * 100) : null;

@@ -104,3 +104,38 @@ export function addDaysToIsoDate(dateStr: string, days: number): string {
   const d = String(utc.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+
+/**
+ * Devuelve el día de la semana ISO (1 = Lunes .. 7 = Domingo) para una fecha `YYYY-MM-DD`.
+ * Devuelve 0 si la cadena no representa una fecha gregoriana válida.
+ */
+export function getIsoWeekdayFromDateStr(dateStr: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return 0;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utc.getUTCFullYear() !== year ||
+    utc.getUTCMonth() !== month - 1 ||
+    utc.getUTCDate() !== day
+  ) {
+    return 0;
+  }
+  const jsDay = utc.getUTCDay(); // 0 = Domingo .. 6 = Sábado
+  return jsDay === 0 ? 7 : jsDay;
+}
+
+/**
+ * Indica si una medicación está pautada para la fecha ISO `YYYY-MM-DD`.
+ * `null`, `undefined` o array vacío significan "todos los días" por retrocompatibilidad.
+ */
+export function isMedicationScheduledOnDate(
+  daysOfWeek: number[] | null | undefined,
+  dateStr: string,
+): boolean {
+  if (!daysOfWeek || daysOfWeek.length === 0) return true;
+  const isoDay = getIsoWeekdayFromDateStr(dateStr);
+  return isoDay >= 1 && daysOfWeek.includes(isoDay);
+}

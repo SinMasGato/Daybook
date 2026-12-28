@@ -372,6 +372,51 @@ describe('medicationSchema', () => {
     });
     expect(badHour.success).toBe(false);
   });
+
+  it('normaliza days_of_week, convierte [1..7] a null y rechaza [] o valores fuera de 1..7', () => {
+    const omitted = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      schedule_times: ['08:00'],
+    });
+    expect(omitted.success).toBe(true);
+    if (omitted.success) {
+      expect(omitted.data.days_of_week).toBeNull();
+    }
+
+    const allDays = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      schedule_times: ['08:00'],
+      days_of_week: [7, 1, 3, 2, 4, 5, 6, 1],
+    });
+    expect(allDays.success).toBe(true);
+    if (allDays.success) {
+      expect(allDays.data.days_of_week).toBeNull();
+    }
+
+    const mwf = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      schedule_times: ['08:00'],
+      days_of_week: [5, 1, 3, 1],
+    });
+    expect(mwf.success).toBe(true);
+    if (mwf.success) {
+      expect(mwf.data.days_of_week).toEqual([1, 3, 5]);
+    }
+
+    const emptyDays = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      schedule_times: ['08:00'],
+      days_of_week: [],
+    });
+    expect(emptyDays.success).toBe(false);
+
+    const outOfRange = medicationSchema.safeParse({
+      name: 'Vitamina D',
+      schedule_times: ['08:00'],
+      days_of_week: [0, 8],
+    });
+    expect(outOfRange.success).toBe(false);
+  });
 });
 
 describe('overtimeParseResponseSchema', () => {

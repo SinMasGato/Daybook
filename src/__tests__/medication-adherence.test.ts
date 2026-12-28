@@ -276,4 +276,39 @@ describe('computeMedicationAdherenceSummary', () => {
       items: [],
     });
   });
+
+  it('respeta days_of_week L-X-V sin penalizar días no pautados e ignora tomas fuera de pauta', () => {
+    // Ventana 2026-12-21 (Lunes) .. 2026-12-27 (Domingo): L=21, X=23, V=25 -> 3 días pautados.
+    const summary = computeMedicationAdherenceSummary({
+      medications: [
+        {
+          id: 'med-lxv',
+          name: 'Vitamina D semanal',
+          dosage: '1 cápsula',
+          schedule_times: ['09:00'],
+          days_of_week: [1, 3, 5],
+          active: true,
+          created_at: '2026-12-01T10:00:00Z',
+        },
+      ],
+      logs: [
+        { medication_id: 'med-lxv', log_date: '2026-12-21', taken: true }, // Lunes (pautado)
+        { medication_id: 'med-lxv', log_date: '2026-12-22', taken: true }, // Martes (NO pautado -> ignorado)
+        { medication_id: 'med-lxv', log_date: '2026-12-23', taken: true }, // Miércoles (pautado)
+        { medication_id: 'med-lxv', log_date: '2026-12-25', taken: true }, // Viernes (pautado)
+      ],
+      todayDateStr: '2026-12-27',
+      timeZone: 'Europe/Madrid',
+      windowDays: 7,
+    });
+
+    expect(summary.totalScheduled).toBe(3);
+    expect(summary.totalTaken).toBe(3);
+    expect(summary.overallPct).toBe(100);
+    expect(summary.items[0]).toMatchObject({
+      scheduledSlots: 3,
+      takenSlots: 3,
+      adherencePct: 100,
+    });
+  });
 });

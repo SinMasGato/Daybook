@@ -21,6 +21,29 @@ export const medicationSchema = z.object({
     .array(z.string().regex(TIME_HH_MM_REGEX, 'Usa formato de hora HH:MM (ej. 08:30).'))
     .min(1, 'Añade al menos un horario de toma.')
     .transform((times) => Array.from(new Set(times)).sort()),
+  days_of_week: z
+    .array(
+      z
+        .number()
+        .int('Cada día de la semana debe ser un número entero.')
+        .min(1, 'Los días de la semana deben estar entre 1 (Lunes) y 7 (Domingo).')
+        .max(7, 'Los días de la semana deben estar entre 1 (Lunes) y 7 (Domingo).'),
+    )
+    .nullable()
+    .optional()
+    .superRefine((days, ctx) => {
+      if (days && days.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Selecciona al menos un día de la semana o marca "Todos los días".',
+        });
+      }
+    })
+    .transform((days) => {
+      if (!days) return null;
+      const uniqueSorted = Array.from(new Set(days)).sort((a, b) => a - b);
+      return uniqueSorted.length === 7 ? null : uniqueSorted;
+    }),
   notes: z
     .string()
     .trim()

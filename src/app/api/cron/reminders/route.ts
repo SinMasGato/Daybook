@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as webpush from 'web-push';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getLocalDateParts } from '@/lib/time';
+import { getLocalDateParts, isMedicationScheduledOnDate } from '@/lib/time';
 import {
   PERSONAL_24H_MAX_MINUTES,
   PERSONAL_NOTE_REMINDER_CATEGORIES,
@@ -180,10 +180,10 @@ export async function GET(request: Request) {
       medsEnabled
         ? supabase
             .from('medications')
-            .select('id, name, dosage, schedule_times')
+            .select('id, name, dosage, schedule_times, days_of_week')
             .eq('user_id', userId)
             .eq('active', true)
-        : Promise.resolve({ data: null }),
+        : Promise.resolve({ data: null, error: null }),
       medsEnabled
         ? supabase
             .from('medication_logs')
@@ -276,13 +276,34 @@ export async function GET(request: Request) {
     }
 
     // 1. Recordatorios de medicación
-    const meds = medsRes.data;
+    let meds: Array<{
+      id: string;
+      name: string;
+      dosage: string | null;
+      schedule_times: string[];
+      days_of_week?: number[] | null;
+    }> | null = medsRes.data as Array<{
+      id: string;
+      name: string;
+      dosage: string | null;
+      schedule_times: string[];
+      days_of_week?: number[] | null;
+    }> | null;
+    if (medsEnabled && medsRes.error && isMissingSchemaError(medsRes.error)) {
+      const fallbackMedsRes = await supabase
+        .from('medications')
+        .select('id, name, dosage, schedule_times')
+        .eq('user_id', userId)
+        .eq('active', true);
+      meds = (fallbackMedsRes.data ?? []).map((row) => ({ ...row, days_of_week: null }));
+    }
     if (medsEnabled && meds && meds.length > 0) {
       const takenSet = new Set(
         (takenLogsRes.data ?? []).map((log) => `${log.medication_id}|${log.scheduled_time}`),
       );
 
       for (const med of meds) {
+        if (!isMedicationScheduledOnDate(med.days_of_week, localNow.dateStr)) continue;
         for (const time of med.schedule_times) {
           if (!isTimeInWindow(time, localNow.timeStr, 10)) continue;
           if (takenSet.has(`${med.id}|${time}`)) continue;

@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
-import { addDaysToIsoDate, formatShortDateEs, formatTimeInZone } from '@/lib/time';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
+import {
+  addDaysToIsoDate,
+  formatShortDateEs,
+  formatTimeInZone,
+  isMedicationScheduledOnDate,
+} from '@/lib/time';
 import { medicationSchema } from '@/lib/validation/medications';
 
 type MedicationRow = Database['public']['Tables']['medications']['Row'];
@@ -46,6 +52,32 @@ interface UndoAction {
 }
 
 const UNDO_TIMEOUT_MS = 6000;
+
+const WEEKDAY_OPTIONS: Array<{ isoDay: number; label: string; fullName: string }> = [
+  { isoDay: 1, label: 'L', fullName: 'Lunes' },
+  { isoDay: 2, label: 'M', fullName: 'Martes' },
+  { isoDay: 3, label: 'X', fullName: 'Miércoles' },
+  { isoDay: 4, label: 'J', fullName: 'Jueves' },
+  { isoDay: 5, label: 'V', fullName: 'Viernes' },
+  { isoDay: 6, label: 'S', fullName: 'Sábado' },
+  { isoDay: 7, label: 'D', fullName: 'Domingo' },
+];
+
+function formatDaysOfWeekBadge(daysOfWeek: number[] | null | undefined): string {
+  if (!daysOfWeek || daysOfWeek.length === 0 || daysOfWeek.length === 7) {
+    return 'Todos los días';
+  }
+  const uniqueSorted = Array.from(new Set(daysOfWeek))
+    .filter((d) => d >= 1 && d <= 7)
+    .sort((a, b) => a - b);
+  if (uniqueSorted.length === 0 || uniqueSorted.length === 7) {
+    return 'Todos los días';
+  }
+  return uniqueSorted
+    .map((d) => WEEKDAY_OPTIONS.find((opt) => opt.isoDay === d)?.label ?? '')
+    .filter(Boolean)
+    .join(' · ');
+}
 
 function slotKey(medicationId: string, scheduledTime: string): string {
   return `${medicationId}__${scheduledTime}`;
@@ -103,6 +135,7 @@ export function MedsChecklist({
   const [dosage, setDosage] = useState('');
   const [times, setTimes] = useState<string[]>(['08:00']);
   const [newTimeInput, setNewTimeInput] = useState('20:00');
+  const [daysOfWeek, setDaysOfWeek] = useState<number[] | null>(null);
   const [notes, setNotes] = useState('');
   const [active, setActive] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
@@ -123,6 +156,7 @@ export function MedsChecklist({
 
     for (const med of medications) {
       if (!med.active) continue;
+      if (!isMedicationScheduledOnDate(med.days_of_week, logDate)) continue;
       for (const scheduledTime of med.schedule_times) {
         list.push({
           key: slotKey(med.id, scheduledTime),
@@ -133,7 +167,7 @@ export function MedsChecklist({
     }
 
     return list.sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime));
-  }, [medications]);
+  }, [medications, logDate]);
 
   async function persistSlot(
     medicationId: string,
@@ -221,6 +255,7 @@ export function MedsChecklist({
     setDosage('');
     setTimes(['08:00']);
     setNewTimeInput('20:00');
+    setDaysOfWeek(null);
     setNotes('');
     setActive(true);
     setFormError(null);
@@ -233,10 +268,24 @@ export function MedsChecklist({
     setDosage(med.dosage ?? '');
     setTimes([...med.schedule_times]);
     setNewTimeInput('20:00');
+    setDaysOfWeek(med.days_of_week && med.days_of_week.length > 0 ? [...med.days_of_week] : null);
     setNotes(med.notes ?? '');
     setActive(med.active);
     setFormError(null);
     setModalOpen(true);
+  }
+
+  function toggleWeekday(isoDay: number) {
+    setFormError(null);
+    setDaysOfWeek((prev) => {
+      const current = prev ?? WEEKDAY_OPTIONS.map((o) => o.isoDay);
+      const exists = current.includes(isoDay);
+      const next = exists
+        ? current.filter((d) => d !== isoDay)
+        : [...current, isoDay].sort((a, b) => a - b);
+      if (next.length === 7) return null;
+      return next;
+    });
   }
 
   function addTimeSlot() {
@@ -260,6 +309,7 @@ export function MedsChecklist({
       name,
       dosage: dosage.trim() ? dosage.trim() : null,
       schedule_times: times,
+      days_of_week: daysOfWeek,
       notes: notes.trim() ? notes.trim() : null,
       active,
     });
@@ -272,21 +322,43 @@ export function MedsChecklist({
     setSaving(true);
     try {
       const supabase = createClient();
-      const payload = {
+      const basePayload = {
         name: parsed.data.name,
         dosage: parsed.data.dosage ?? null,
         schedule_times: parsed.data.schedule_times,
         notes: parsed.data.notes ?? null,
         active: parsed.data.active,
       };
+      const payload = {
+        ...basePayload,
+        days_of_week: parsed.data.days_of_week,
+      };
 
-      const { error } = editingMed
+      let { error } = editingMed
         ? await supabase
             .from('medications')
             .update(payload)
             .eq('id', editingMed.id)
             .eq('user_id', userId)
         : await supabase.from('medications').insert({ ...payload, user_id: userId });
+
+      if (error && isMissingSchemaError(error)) {
+        if (parsed.data.days_of_week !== null) {
+          setFormError(
+            'Falta aplicar la migración 020 para guardar pautas por días concretos. Selecciona "Todos los días" mientras tanto.',
+          );
+          setSaving(false);
+          return;
+        }
+        const retryRes = editingMed
+          ? await supabase
+              .from('medications')
+              .update(basePayload)
+              .eq('id', editingMed.id)
+              .eq('user_id', userId)
+          : await supabase.from('medications').insert({ ...basePayload, user_id: userId });
+        error = retryRes.error;
+      }
 
       if (error) {
         setFormError('No se pudo guardar el medicamento.');
@@ -550,6 +622,9 @@ export function MedsChecklist({
                     <p className="text-xs text-[#6B7280]">{med.dosage}</p>
                   ) : null}
                   <div className="flex flex-wrap gap-1.5">
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200/70">
+                      {formatDaysOfWeekBadge(med.days_of_week)}
+                    </span>
                     {med.schedule_times.map((t) => (
                       <span
                         key={t}
@@ -685,6 +760,48 @@ export function MedsChecklist({
                   >
                     Añadir
                   </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-stone-700">Días de la semana</span>
+                  <button
+                    type="button"
+                    aria-pressed={daysOfWeek === null}
+                    onClick={() => {
+                      setFormError(null);
+                      setDaysOfWeek(null);
+                    }}
+                    className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
+                      daysOfWeek === null
+                        ? 'bg-[#2D6A4F] text-white'
+                        : 'border border-stone-200 bg-[#FAF8F5] text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    Todos los días
+                  </button>
+                </div>
+                <div className="grid grid-cols-7 gap-1.5">
+                  {WEEKDAY_OPTIONS.map((opt) => {
+                    const selected = daysOfWeek === null || daysOfWeek.includes(opt.isoDay);
+                    return (
+                      <button
+                        key={opt.isoDay}
+                        type="button"
+                        aria-label={opt.fullName}
+                        aria-pressed={selected}
+                        onClick={() => toggleWeekday(opt.isoDay)}
+                        className={`min-h-11 rounded-xl text-xs font-semibold transition active:scale-[0.98] ${
+                          selected
+                            ? 'bg-[#2D6A4F] text-white shadow-xs'
+                            : 'border border-stone-200 bg-[#FAF8F5] text-stone-600 hover:bg-stone-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
