@@ -154,3 +154,39 @@ export const splitShiftInputSchema = z
   );
 
 export type SplitShiftInput = z.infer<typeof splitShiftInputSchema>;
+
+export const MAX_DUPLICATE_WEEK_EVENTS = 100;
+export const MAX_WEEKLY_RECURRENCE_WEEKS = 12;
+
+export const isoDateStringSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato YYYY-MM-DD.');
+
+/**
+ * Validación para duplicar los turnos/eventos de la semana anterior.
+ */
+export const duplicateWeekInputSchema = z.object({
+  targetWeekStartDate: isoDateStringSchema,
+  maxEvents: z
+    .number()
+    .int('El límite debe ser un número entero.')
+    .min(1, 'El límite mínimo es 1 evento.')
+    .max(MAX_DUPLICATE_WEEK_EVENTS, `Máximo ${MAX_DUPLICATE_WEEK_EVENTS} eventos por operación.`)
+    .default(MAX_DUPLICATE_WEEK_EVENTS),
+});
+
+export type DuplicateWeekInput = z.infer<typeof duplicateWeekInputSchema>;
+
+/**
+ * Validación para repetición semanal simple en calendarios personales.
+ */
+export const weeklyRecurrenceSchema = z.object({
+  enabled: z.boolean().default(false),
+  repeatWeeks: z
+    .number()
+    .int('El número de semanas debe ser un entero.')
+    .min(1, 'Mínimo 1 semana.')
+    .max(MAX_WEEKLY_RECURRENCE_WEEKS, `Máximo ${MAX_WEEKLY_RECURRENCE_WEEKS} semanas.`),
+});
+
+export type WeeklyRecurrenceInput = z.infer<typeof weeklyRecurrenceSchema>;

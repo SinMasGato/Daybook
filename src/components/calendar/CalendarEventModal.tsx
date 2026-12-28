@@ -6,9 +6,9 @@ import { Loader2, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@/types/database';
 import type { EmployeeRow } from '@/lib/services/organizationService';
-import { resolveEventEmployee } from '@/lib/services/scheduleService';
+import { resolveEventEmployee, buildWeeklyRecurringEventPayloads } from '@/lib/services/scheduleService';
 import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
-import { eventFormSchema } from '@/lib/validation/calendar';
+import { MAX_WEEKLY_RECURRENCE_WEEKS, eventFormSchema } from '@/lib/validation/calendar';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 type EventRow = Omit<Database['public']['Tables']['events']['Row'], 'created_at' | 'external_shift_id'> & {
@@ -78,9 +78,14 @@ function CalendarEventModalForm({
   const [endInput, setEndInput] = useState(
     editingEvent ? toLocalDateTimeInput(editingEvent.end_time, timeZone) : `${defaultDate}T10:00`,
   );
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
+  const [repeatWeeks, setRepeatWeeks] = useState(4);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const currentSelectedCal = calendars.find((c) => c.id === calendarId);
+  const canRepeatWeekly = Boolean(!editingEvent && currentSelectedCal && !currentSelectedCal.organization_id);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -214,9 +219,21 @@ function CalendarEventModalForm({
               end_time: parsed.data.end_time,
             };
 
+      const shouldRepeatWeekly =
+        !editingEvent && repeatWeekly && (isOwnTarget || !selectedCal?.organization_id);
+
       const { error } = editingEvent
         ? await supabase.from('events').update(payload).eq('id', editingEvent.id)
-        : await supabase.from('events').insert({ ...payload, user_id: userId });
+        : shouldRepeatWeekly
+          ? await supabase.from('events').insert(
+              buildWeeklyRecurringEventPayloads({
+                baseEvent: parsed.data,
+                userId,
+                repeatWeeks,
+                timeZone,
+              }),
+            )
+          : await supabase.from('events').insert({ ...payload, user_id: userId });
 
       if (error) {
         setFormError('No se pudo guardar el evento. Inténtalo de nuevo.');
@@ -353,6 +370,48 @@ function CalendarEventModalForm({
               />
             </div>
           </div>
+
+          {canRepeatWeekly ? (
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div className="flex items-center justify-between gap-3">
+                <label
+                  htmlFor="ev-repeat-weekly"
+                  className="text-xs font-semibold text-[#0F172A]"
+                >
+                  Repetir cada semana
+                </label>
+                <input
+                  id="ev-repeat-weekly"
+                  type="checkbox"
+                  checked={repeatWeekly}
+                  onChange={(e) => setRepeatWeekly(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                />
+              </div>
+              {repeatWeekly ? (
+                <div className="mt-2.5 flex items-center gap-2">
+                  <label htmlFor="ev-repeat-weeks" className="text-xs text-[#64748B]">
+                    Número de semanas:
+                  </label>
+                  <input
+                    id="ev-repeat-weeks"
+                    type="number"
+                    min={2}
+                    max={MAX_WEEKLY_RECURRENCE_WEEKS}
+                    value={repeatWeeks}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      if (Number.isFinite(next)) {
+                        setRepeatWeeks(Math.min(MAX_WEEKLY_RECURRENCE_WEEKS, Math.max(2, Math.trunc(next))));
+                      }
+                    }}
+                    className="h-9 w-20 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                  />
+                  <span className="text-xs text-[#64748B]">(máx. {MAX_WEEKLY_RECURRENCE_WEEKS})</span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div>
             <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700">
