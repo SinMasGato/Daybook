@@ -113,6 +113,49 @@ export function computeOvertimeSummary(
   };
 }
 
+export type MonthlyOvertimeSummaryInput = Pick<
+  OvertimeEntry,
+  'entry_date' | 'entry_type' | 'minutes'
+> & {
+  status?: string;
+  voided_at?: string | null;
+};
+
+const YEAR_MONTH_RE = /^\d{4}-\d{2}$/;
+
+/**
+ * Agrupa los totales de horas extras por mes (`YYYY-MM`), excluyendo entradas anuladas o rechazadas.
+ */
+export function computeMonthlyOvertimeSummaries(
+  entries: MonthlyOvertimeSummaryInput[],
+): Record<string, OvertimeSummary> {
+  const buckets: Record<string, OvertimeSummary> = {};
+
+  for (const entry of entries) {
+    if (entry.voided_at || entry.status === 'rejected') continue;
+    const monthKey = entry.entry_date.slice(0, 7);
+    if (!YEAR_MONTH_RE.test(monthKey)) continue;
+
+    if (!buckets[monthKey]) {
+      buckets[monthKey] = {
+        earnedMinutes: 0,
+        usedMinutes: 0,
+        netMinutes: 0,
+      };
+    }
+
+    if (entry.entry_type === 'earned') {
+      buckets[monthKey].earnedMinutes += entry.minutes;
+    } else {
+      buckets[monthKey].usedMinutes += entry.minutes;
+    }
+    buckets[monthKey].netMinutes =
+      buckets[monthKey].earnedMinutes - buckets[monthKey].usedMinutes;
+  }
+
+  return buckets;
+}
+
 export interface WorkEventOption {
   id: string;
   title: string;

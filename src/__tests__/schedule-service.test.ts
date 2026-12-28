@@ -9,6 +9,7 @@ import {
   evaluateWeeklyHoursCompliance,
   getShiftPeriodInfo,
   groupEmployeeDayShifts,
+  isOwnMatrixEmployee,
   matchRosterEmployee,
   resolveEventEmployee,
   resolveEventEmployeeId,
@@ -17,6 +18,34 @@ import {
   type ScheduleEventItem,
 } from '@/lib/services/scheduleService';
 import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationService';
+
+describe('isOwnMatrixEmployee', () => {
+  it('detecta al usuario por user_id o por rosterName', () => {
+    expect(
+      isOwnMatrixEmployee({
+        employee: { user_id: 'u-1', full_name: 'Carlos Ruiz' },
+        userId: 'u-1',
+        rosterName: 'Otro',
+      }),
+    ).toBe(true);
+
+    expect(
+      isOwnMatrixEmployee({
+        employee: { user_id: null, full_name: 'Ana García' },
+        userId: 'u-2',
+        rosterName: 'Ana',
+      }),
+    ).toBe(true);
+
+    expect(
+      isOwnMatrixEmployee({
+        employee: { user_id: 'u-3', full_name: 'Luis Pérez' },
+        userId: 'u-2',
+        rosterName: 'Ana',
+      }),
+    ).toBe(false);
+  });
+});
 
 describe('calculateNightMinutes', () => {
   it('calcula minutos nocturnos en turnos de noche 22:00-06:00 y 20:00-04:00', () => {

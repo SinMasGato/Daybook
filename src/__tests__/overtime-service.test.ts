@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 import {
   buildOvertimeCsv,
+  computeMonthlyOvertimeSummaries,
   computeOvertimeSummary,
   partitionWorkEventsForDate,
   reviewOvertimeEntry,
@@ -91,6 +92,30 @@ describe('computeOvertimeSummary', () => {
       earnedMinutes: 60,
       usedMinutes: 15,
       netMinutes: 45,
+    });
+  });
+});
+
+describe('computeMonthlyOvertimeSummaries', () => {
+  it('agrupa por YYYY-MM y excluye anuladas, rechazadas o fechas inválidas', () => {
+    const result = computeMonthlyOvertimeSummaries([
+      { entry_date: '2026-12-20', entry_type: 'earned', minutes: 90, status: 'approved' },
+      { entry_date: '2026-12-21', entry_type: 'used', minutes: 30, status: 'pending' },
+      { entry_date: '2026-12-22', entry_type: 'earned', minutes: 120, status: 'rejected' },
+      {
+        entry_date: '2026-12-23',
+        entry_type: 'earned',
+        minutes: 60,
+        status: 'approved',
+        voided_at: '2026-12-23T12:00:00Z',
+      },
+      { entry_date: '2026-11-10', entry_type: 'used', minutes: 45, status: 'approved' },
+      { entry_date: 'invalid', entry_type: 'earned', minutes: 100, status: 'approved' },
+    ]);
+
+    expect(result).toEqual({
+      '2026-12': { earnedMinutes: 90, usedMinutes: 30, netMinutes: 60 },
+      '2026-11': { earnedMinutes: 0, usedMinutes: 45, netMinutes: -45 },
     });
   });
 });

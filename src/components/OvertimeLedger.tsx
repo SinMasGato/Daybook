@@ -46,6 +46,7 @@ interface OvertimeLedgerProps {
   entries: OvertimeRow[];
   initialTotalCount?: number;
   initialSummary?: OvertimeSummary;
+  initialMonthlySummaries?: Record<string, OvertimeSummary>;
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
   openRequestOnLoad?: boolean;
@@ -62,6 +63,7 @@ export function OvertimeLedger({
   entries,
   initialTotalCount,
   initialSummary,
+  initialMonthlySummaries,
   workEvents,
   openNewOnLoad,
   openRequestOnLoad = false,
@@ -142,12 +144,26 @@ export function OvertimeLedger({
   }, [entries, extraEntries, monthFilter, statusFilter]);
 
   const availableMonths = useMemo(() => {
-    const months = new Set<string>();
+    const months = new Set<string>(Object.keys(initialMonthlySummaries ?? {}));
     for (const entry of [...entries, ...extraEntries]) {
       months.add(entry.entry_date.slice(0, 7));
     }
     return Array.from(months).sort((a, b) => b.localeCompare(a));
-  }, [entries, extraEntries]);
+  }, [entries, extraEntries, initialMonthlySummaries]);
+
+  const filteredMonthTotals = useMemo(() => {
+    if (!monthFilter || !initialMonthlySummaries) return null;
+    const summary = initialMonthlySummaries[monthFilter] ?? {
+      earnedMinutes: 0,
+      usedMinutes: 0,
+      netMinutes: 0,
+    };
+    return {
+      earned: summary.earnedMinutes,
+      used: summary.usedMinutes,
+      net: summary.netMinutes,
+    };
+  }, [monthFilter, initialMonthlySummaries]);
 
   const loadedCount = useMemo(() => {
     const seen = new Set(entries.map((e) => e.id));
@@ -663,6 +679,30 @@ export function OvertimeLedger({
               </p>
             </div>
           </div>
+          {filteredMonthTotals ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200/80 bg-blue-50/60 px-3 py-2 text-xs text-[#1E3A8A]">
+              <span className="font-semibold">
+                Mes seleccionado (
+                {(() => {
+                  const [y, m] = monthFilter.split('-').map(Number);
+                  return formatMonthYearEs(y, m);
+                })()}
+                ):
+              </span>
+              <span className="flex flex-wrap items-center gap-3 tabular-nums">
+                <span className="font-bold">
+                  Neto: {filteredMonthTotals.net > 0 ? '+' : ''}
+                  {formatMinutesToHoursMinutes(filteredMonthTotals.net)}
+                </span>
+                <span className="text-emerald-700">
+                  +{formatMinutesToHoursMinutes(filteredMonthTotals.earned)}
+                </span>
+                <span className="text-amber-700">
+                  -{formatMinutesToHoursMinutes(filteredMonthTotals.used)}
+                </span>
+              </span>
+            </div>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-2">
             <button
