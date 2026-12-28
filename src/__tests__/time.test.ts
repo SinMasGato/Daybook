@@ -6,7 +6,9 @@ import {
   formatMonthYearEs,
   formatShortDateEs,
   formatTimeInZone,
+  getIsoWeekdayFromDateStr,
   getLocalDateParts,
+  isMedicationScheduledOnDate,
 } from '../lib/time';
 
 describe('formatMinutesToHoursMinutes', () => {
@@ -67,5 +69,28 @@ describe('formatShortDateEs y formatMonthYearEs', () => {
     expect(formatShortDateEs('invalid')).toBe('invalid');
     expect(formatMonthYearEs(2026, 12)).toBe('Diciembre de 2026');
     expect(formatMonthYearEs(2026, 1)).toBe('Enero de 2026');
+  });
+});
+
+describe('getIsoWeekdayFromDateStr e isMedicationScheduledOnDate', () => {
+  it('calcula el día de la semana ISO (1=Lunes .. 7=Domingo) y devuelve 0 en fechas inválidas', () => {
+    expect(getIsoWeekdayFromDateStr('2026-12-21')).toBe(1); // Lunes
+    expect(getIsoWeekdayFromDateStr('2026-12-23')).toBe(3); // Miércoles
+    expect(getIsoWeekdayFromDateStr('2026-12-25')).toBe(5); // Viernes
+    expect(getIsoWeekdayFromDateStr('2026-12-27')).toBe(7); // Domingo
+    expect(getIsoWeekdayFromDateStr('2026-02-30')).toBe(0);
+    expect(getIsoWeekdayFromDateStr('invalid')).toBe(0);
+  });
+
+  it('evalúa correctamente pautas L-X-V y retrocompatibilidad con null/undefined/[]', () => {
+    expect(isMedicationScheduledOnDate(null, '2026-12-22')).toBe(true);
+    expect(isMedicationScheduledOnDate(undefined, '2026-12-22')).toBe(true);
+    expect(isMedicationScheduledOnDate([], '2026-12-22')).toBe(true);
+    expect(isMedicationScheduledOnDate([1, 3, 5], '2026-12-21')).toBe(true); // Lunes
+    expect(isMedicationScheduledOnDate([1, 3, 5], '2026-12-22')).toBe(false); // Martes
+    expect(isMedicationScheduledOnDate([1, 3, 5], '2026-12-23')).toBe(true); // Miércoles
+    expect(isMedicationScheduledOnDate([1, 3, 5], '2026-12-25')).toBe(true); // Viernes
+    expect(isMedicationScheduledOnDate([1, 3, 5], '2026-12-27')).toBe(false); // Domingo
+    expect(isMedicationScheduledOnDate([1, 3, 5], '2026-02-30')).toBe(false);
   });
 });

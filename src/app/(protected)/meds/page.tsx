@@ -13,6 +13,7 @@ import {
 import { MedsChecklist } from '@/components/MedsChecklist';
 import { PersonalNotesCard } from '@/components/PersonalNotesCard';
 import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,11 +77,11 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
   const adherenceStartDate = addDaysToIsoDate(logDateToday, -6);
   const queryStartDate = selectedDate < adherenceStartDate ? selectedDate : adherenceStartDate;
 
-  const [{ data: meds, error: medsError }, { data: logs, error: logsError }, personalNotesResult] =
+  const [medsResInitial, { data: logs, error: logsError }, personalNotesResult] =
     await Promise.all([
       supabase
         .from('medications')
-        .select('id, user_id, name, dosage, schedule_times, notes, active, created_at')
+        .select('id, user_id, name, dosage, schedule_times, days_of_week, notes, active, created_at')
         .eq('user_id', user.id)
         .order('active', { ascending: false })
         .order('created_at', { ascending: true }),
@@ -93,6 +94,20 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
         .limit(2000),
       listRecentPersonalNotes(supabase, user.id, 30),
     ]);
+
+  let meds = medsResInitial.data;
+  let medsError = medsResInitial.error;
+
+  if (medsError && isMissingSchemaError(medsError)) {
+    const fallbackMedsRes = await supabase
+      .from('medications')
+      .select('id, user_id, name, dosage, schedule_times, notes, active, created_at')
+      .eq('user_id', user.id)
+      .order('active', { ascending: false })
+      .order('created_at', { ascending: true });
+    meds = (fallbackMedsRes.data ?? []).map((row) => ({ ...row, days_of_week: null }));
+    medsError = fallbackMedsRes.error;
+  }
 
   if (medsError || logsError) {
     return (

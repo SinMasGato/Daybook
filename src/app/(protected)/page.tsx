@@ -1,6 +1,7 @@
 import { computeOvertimeSummary } from '@/lib/services/overtimeService';
 import {
   isCoworkerGroupOnlyView,
+  isMissingSchemaError,
   listOrgDepartments,
   listOrgEmployees,
   type DepartmentRow,
@@ -72,6 +73,7 @@ export default async function TodayPage() {
       name: string;
       dosage: string | null;
       schedule_times: string[];
+      days_of_week?: number[] | null;
       active: boolean;
     }>,
     error: null,
@@ -127,7 +129,7 @@ export default async function TodayPage() {
     showMedications
       ? supabase
           .from('medications')
-          .select('id, name, dosage, schedule_times, active')
+          .select('id, name, dosage, schedule_times, days_of_week, active')
           .eq('user_id', user.id)
           .eq('active', true)
       : emptyMedsPromise,
@@ -228,12 +230,23 @@ export default async function TodayPage() {
   const { netMinutes, earnedMinutes, usedMinutes } = computeOvertimeSummary(activeOvertimeRows);
   const pendingCount = activeOvertimeRows.filter((row) => row.status === 'pending').length;
 
+  let medsRows = medsResult.data ?? [];
+  if (showMedications && medsResult.error && isMissingSchemaError(medsResult.error)) {
+    const fallbackMeds = await supabase
+      .from('medications')
+      .select('id, name, dosage, schedule_times, active')
+      .eq('user_id', user.id)
+      .eq('active', true);
+    medsRows = (fallbackMeds.data ?? []).map((row) => ({ ...row, days_of_week: null }));
+  }
+
   if (isPersonalFocusedView) {
     const todayMedSummary = showMedications
       ? computeTodayMedSummary({
-          medications: medsResult.data ?? [],
+          medications: medsRows,
           logs: medLogsResult.data ?? [],
           nowTimeStr: localNow.timeStr,
+          todayDateStr: todayStr,
         })
       : null;
 

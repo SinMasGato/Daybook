@@ -9,7 +9,7 @@ import {
   type RosterEmployeeCandidate,
   type ScheduleEventItem,
 } from '@/lib/services/scheduleService';
-import { formatTimeInZone, getLocalDateParts } from '@/lib/time';
+import { formatTimeInZone, getLocalDateParts, isMedicationScheduledOnDate } from '@/lib/time';
 
 export interface DashboardEventItem {
   id: string;
@@ -369,6 +369,7 @@ export function computeTodayMedSummary(params: {
     name: string;
     dosage?: string | null;
     schedule_times: string[];
+    days_of_week?: number[] | null;
     active?: boolean;
   }>;
   logs: Array<{
@@ -377,8 +378,9 @@ export function computeTodayMedSummary(params: {
     taken: boolean;
   }>;
   nowTimeStr: string;
+  todayDateStr?: string;
 }): TodayMedSummary {
-  const { medications, logs, nowTimeStr } = params;
+  const { medications, logs, nowTimeStr, todayDateStr } = params;
   const takenSet = new Set<string>();
   for (const log of logs) {
     if (log.taken) {
@@ -389,6 +391,7 @@ export function computeTodayMedSummary(params: {
   const slots: TodayMedSlotSummary[] = [];
   for (const med of medications) {
     if (med.active === false) continue;
+    if (todayDateStr && !isMedicationScheduledOnDate(med.days_of_week, todayDateStr)) continue;
     for (const scheduledTime of med.schedule_times) {
       slots.push({
         medicationId: med.id,

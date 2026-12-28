@@ -355,6 +355,32 @@ describe('computeTodayMedSummary', () => {
     expect(summary.pendingCount).toBe(0);
     expect(summary.nextPendingSlot).toBeNull();
   });
+
+  it('filtra medicaciones según days_of_week cuando se pasa todayDateStr', () => {
+    const medications = [
+      { id: 'm-lxv', name: 'Vitamina D', schedule_times: ['09:00'], days_of_week: [1, 3, 5], active: true },
+      { id: 'm-all', name: 'Omega 3', schedule_times: ['10:00'], days_of_week: null, active: true },
+    ];
+
+    // 2026-12-21 es Lunes (1) -> ambas pautadas
+    const monday = computeTodayMedSummary({
+      medications,
+      logs: [],
+      nowTimeStr: '08:00',
+      todayDateStr: '2026-12-21',
+    });
+    expect(monday.totalSlots).toBe(2);
+
+    // 2026-12-22 es Martes (2) -> solo la diaria
+    const tuesday = computeTodayMedSummary({
+      medications,
+      logs: [],
+      nowTimeStr: '08:00',
+      todayDateStr: '2026-12-22',
+    });
+    expect(tuesday.totalSlots).toBe(1);
+    expect(tuesday.slots[0]?.medicationId).toBe('m-all');
+  });
 });
 
 describe('computePersonalRestAlerts', () => {

@@ -826,6 +826,7 @@ export interface Database {
           name: string;
           dosage: string | null;
           schedule_times: string[];
+          days_of_week?: number[] | null;
           notes: string | null;
           active: boolean;
           created_at: string;
@@ -836,6 +837,7 @@ export interface Database {
           name: string;
           dosage?: string | null;
           schedule_times: string[];
+          days_of_week?: number[] | null;
           notes?: string | null;
           active?: boolean;
           created_at?: string;
@@ -846,6 +848,7 @@ export interface Database {
           name?: string;
           dosage?: string | null;
           schedule_times?: string[];
+          days_of_week?: number[] | null;
           notes?: string | null;
           active?: boolean;
           created_at?: string;
