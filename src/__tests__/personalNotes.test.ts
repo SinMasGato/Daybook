@@ -7,6 +7,7 @@ import {
   personalNoteSchema,
 } from '../lib/validation/personalNotes';
 import {
+  filterPersonalNotes,
   listRecentPersonalNotes,
   PERSONAL_NOTE_CATEGORY_LABELS,
 } from '../lib/services/personalNotesService';
@@ -220,5 +221,74 @@ describe('buildPersonalNotesPdfRows', () => {
     ]);
     // No muta el array de entrada
     expect(input[0].note_date).toBe('2026-12-20');
+  });
+});
+
+describe('filterPersonalNotes', () => {
+  const sampleNotes = [
+    {
+      id: 'n1',
+      user_id: 'u1',
+      note_date: '2026-12-29',
+      category: 'appointment' as const,
+      title: 'Traumatología',
+      content: 'Llevar resonancia',
+      created_at: '2026-12-28T09:00:00Z',
+      updated_at: '2026-12-28T09:00:00Z',
+    },
+    {
+      id: 'n2',
+      user_id: 'u1',
+      note_date: '2026-12-28',
+      category: 'symptom' as const,
+      title: 'Cefalea leve',
+      content: 'Después del turno',
+      created_at: '2026-12-28T08:00:00Z',
+      updated_at: '2026-12-28T08:00:00Z',
+    },
+    {
+      id: 'n3',
+      user_id: 'u1',
+      note_date: '2026-12-20',
+      category: 'reminder' as const,
+      title: 'Renovar receta',
+      content: null,
+      created_at: '2026-12-20T08:00:00Z',
+      updated_at: '2026-12-20T08:00:00Z',
+    },
+  ];
+
+  it('filtra por categoría', () => {
+    expect(
+      filterPersonalNotes(sampleNotes, {
+        category: 'appointment',
+        todayDateStr: '2026-12-28',
+      }).map((n) => n.id),
+    ).toEqual(['n1']);
+  });
+
+  it('filtra por próximas (>= todayDateStr)', () => {
+    expect(
+      filterPersonalNotes(sampleNotes, {
+        upcomingOnly: true,
+        todayDateStr: '2026-12-28',
+      }).map((n) => n.id),
+    ).toEqual(['n1', 'n2']);
+  });
+
+  it('busca sin distinguir mayúsculas en título y contenido', () => {
+    expect(
+      filterPersonalNotes(sampleNotes, {
+        searchQuery: 'RESONANCIA',
+        todayDateStr: '2026-12-28',
+      }).map((n) => n.id),
+    ).toEqual(['n1']);
+
+    expect(
+      filterPersonalNotes(sampleNotes, {
+        searchQuery: 'cefalea',
+        todayDateStr: '2026-12-28',
+      }).map((n) => n.id),
+    ).toEqual(['n2']);
   });
 });
