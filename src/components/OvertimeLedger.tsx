@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   Ban,
+  CheckCircle2,
   ChevronDown,
   Clock,
   Copy,
@@ -14,6 +15,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Settings2,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -32,13 +34,25 @@ import {
 } from '@/lib/time';
 import {
   buildOvertimeCsv,
+  computeOvertimeCompensationSummary,
   computeOvertimeSummary,
+  estimateGrossPayCents,
+  formatPayrollPeriodLabel,
+  resolvePayrollPeriodKey,
   selectDefaultTodayWorkEvent,
+  type OvertimeCompensationSummary,
   type OvertimeQuickAction,
   type OvertimeSummary,
   type WorkEventOption,
 } from '@/lib/services/overtimeService';
-import type { OrganizationWithRole } from '@/lib/services/organizationService';
+import {
+  isMissingSchemaError,
+  type OrganizationWithRole,
+} from '@/lib/services/organizationService';
+import {
+  overtimePayrollVerifySchema,
+  payrollSettingsSchema,
+} from '@/lib/validation/overtime';
 import type { HolidayBalanceLoadResult } from '@/lib/services/holidayBalanceService';
 
 type OvertimeRow = Database['public']['Tables']['overtime_entries']['Row'];
@@ -49,7 +63,10 @@ interface OvertimeLedgerProps {
   entries: OvertimeRow[];
   initialTotalCount?: number;
   initialSummary?: OvertimeSummary;
+  initialCompensationSummary?: OvertimeCompensationSummary;
   initialMonthlySummaries?: Record<string, OvertimeSummary>;
+  initialPayrollCutoffDay?: number;
+  initialHourlyRateCents?: number | null;
   workEvents: WorkEventOption[];
   openNewOnLoad: boolean;
   openRequestOnLoad?: boolean;
@@ -68,7 +85,10 @@ export function OvertimeLedger({
   entries,
   initialTotalCount,
   initialSummary,
+  initialCompensationSummary,
   initialMonthlySummaries,
+  initialPayrollCutoffDay = 1,
+  initialHourlyRateCents = null,
   workEvents,
   openNewOnLoad,
   openRequestOnLoad = false,
@@ -145,6 +165,16 @@ export function OvertimeLedger({
   const [extraEntries, setExtraEntries] = useState<OvertimeRow[]>([]);
   const [prevEntriesRef, setPrevEntriesRef] = useState(entries);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [payrollCutoffDay, setPayrollCutoffDay] = useState(initialPayrollCutoffDay);
+  const [hourlyRateCents, setHourlyRateCents] = useState<number | null>(initialHourlyRateCents);
+  const [payrollSettingsOpen, setPayrollSettingsOpen] = useState(false);
+  const [cutoffInput, setCutoffInput] = useState(String(initialPayrollCutoffDay));
+  const [rateInput, setRateInput] = useState(
+    initialHourlyRateCents != null ? (initialHourlyRateCents / 100).toFixed(2) : '',
+  );
+  const [savingPayrollSettings, setSavingPayrollSettings] = useState(false);
+  const [payrollSettingsNotice, setPayrollSettingsNotice] = useState<string | null>(null);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -163,8 +193,9 @@ export function OvertimeLedger({
             return [...entries, ...uniqueExtra];
           })();
     return base.filter((entry) => {
-      if (monthFilter && !entry.entry_date.startsWith(monthFilter)) {
-        return false;
+      if (monthFilter) {
+        const periodKey = resolvePayrollPeriodKey(entry.entry_date, payrollCutoffDay);
+        if (periodKey !== monthFilter) return false;
       }
       const isVoided = Boolean(entry.voided_at);
       if (statusFilter === 'voided') return isVoided;
@@ -173,15 +204,16 @@ export function OvertimeLedger({
       const effectiveStatus = entry.status ?? 'approved';
       return effectiveStatus === statusFilter;
     });
-  }, [entries, extraEntries, monthFilter, statusFilter]);
+  }, [entries, extraEntries, monthFilter, statusFilter, payrollCutoffDay]);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>(Object.keys(initialMonthlySummaries ?? {}));
     for (const entry of [...entries, ...extraEntries]) {
-      months.add(entry.entry_date.slice(0, 7));
+      const periodKey = resolvePayrollPeriodKey(entry.entry_date, payrollCutoffDay);
+      if (periodKey) months.add(periodKey);
     }
     return Array.from(months).sort((a, b) => b.localeCompare(a));
-  }, [entries, extraEntries, initialMonthlySummaries]);
+  }, [entries, extraEntries, initialMonthlySummaries, payrollCutoffDay]);
 
   const filteredMonthTotals = useMemo(() => {
     if (!monthFilter || !initialMonthlySummaries) return null;
@@ -241,6 +273,18 @@ export function OvertimeLedger({
       net: summary.netMinutes,
     };
   }, [entries, initialSummary]);
+
+  const compensationSummary = useMemo(
+    () =>
+      initialCompensationSummary ??
+      computeOvertimeCompensationSummary([...entries, ...extraEntries]),
+    [entries, extraEntries, initialCompensationSummary],
+  );
+
+  const estimatedGrossCents = useMemo(
+    () => estimateGrossPayCents(compensationSummary.earnedPaidMinutes, hourlyRateCents),
+    [compensationSummary.earnedPaidMinutes, hourlyRateCents],
+  );
 
   const workEventMap = useMemo(() => {
     const map = new Map<string, WorkEventOption>();
@@ -438,7 +482,7 @@ export function OvertimeLedger({
       const res = await supabase
         .from('overtime_entries')
         .select(
-          'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
+          'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, compensation_mode, minutes, notes, status, voided_at, voided_by, void_reason, payroll_verified, payroll_verified_at, created_at',
         )
         .eq('user_id', userId)
         .order('entry_date', { ascending: false })
@@ -446,7 +490,31 @@ export function OvertimeLedger({
         .range(fromIdx, toIdx);
 
       let data = res.data;
-      if (res.error) {
+      if (res.error && isMissingSchemaError(res.error)) {
+        const pre024Res = await supabase
+          .from('overtime_entries')
+          .select(
+            'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
+          )
+          .eq('user_id', userId)
+          .order('entry_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .range(fromIdx, toIdx);
+        if (pre024Res.error) {
+          const legacyRes = await supabase
+            .from('overtime_entries')
+            .select(
+              'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at',
+            )
+            .eq('user_id', userId)
+            .order('entry_date', { ascending: false })
+            .order('created_at', { ascending: false })
+            .range(fromIdx, toIdx);
+          data = legacyRes.data as typeof data;
+        } else {
+          data = pre024Res.data as typeof data;
+        }
+      } else if (res.error) {
         const legacyRes = await supabase
           .from('overtime_entries')
           .select(
@@ -464,6 +532,112 @@ export function OvertimeLedger({
       }
     } finally {
       setLoadingMore(false);
+    }
+  }
+
+  async function handleTogglePayrollVerified(entry: OvertimeRow) {
+    if (Boolean(entry.voided_at) || entry.status === 'rejected') return;
+    const nextVal = entry.payroll_verified !== true;
+    const parsed = overtimePayrollVerifySchema.safeParse({
+      entryId: entry.id,
+      payroll_verified: nextVal,
+    });
+    if (!parsed.success) {
+      setActionError(parsed.error.issues[0]?.message ?? 'No se pudo validar el apunte.');
+      return;
+    }
+
+    setActionError(null);
+    setVerifyingId(entry.id);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('overtime_entries')
+        .update({
+          payroll_verified: parsed.data.payroll_verified,
+          payroll_verified_at: parsed.data.payroll_verified ? new Date().toISOString() : null,
+        })
+        .eq('id', parsed.data.entryId)
+        .eq('user_id', userId);
+
+      if (error) {
+        if (isMissingSchemaError(error)) {
+          setActionError(
+            'La verificación en nómina requiere aplicar la migración 024 en la base de datos.',
+          );
+        } else {
+          setActionError(
+            'No se pudo actualizar la verificación en nómina (puede requerir permisos de mando si la entrada ya está aprobada en empresa).',
+          );
+        }
+        return;
+      }
+
+      router.refresh();
+    } catch {
+      setActionError('Error de conexión al actualizar la verificación en nómina.');
+    } finally {
+      setVerifyingId(null);
+    }
+  }
+
+  async function handleSavePayrollSettings() {
+    setActionError(null);
+    setPayrollSettingsNotice(null);
+
+    const parsedCutoff = Number(cutoffInput.trim());
+    const trimmedRate = rateInput.trim().replace(',', '.');
+    let rateCents: number | null = null;
+    if (trimmedRate !== '') {
+      const parsedRate = Number(trimmedRate);
+      if (!Number.isFinite(parsedRate) || parsedRate < 0) {
+        setActionError('Introduce una tarifa por hora válida (ej. 12.50).');
+        return;
+      }
+      rateCents = Math.round(parsedRate * 100);
+    }
+
+    const parsed = payrollSettingsSchema.safeParse({
+      payroll_cutoff_day: Number.isFinite(parsedCutoff) ? Math.trunc(parsedCutoff) : 0,
+      overtime_hourly_rate_cents: rateCents,
+    });
+    if (!parsed.success) {
+      setActionError(parsed.error.issues[0]?.message ?? 'Revisa los ajustes de nómina.');
+      return;
+    }
+
+    setSavingPayrollSettings(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('user_settings')
+        .update({
+          payroll_cutoff_day: parsed.data.payroll_cutoff_day,
+          overtime_hourly_rate_cents: parsed.data.overtime_hourly_rate_cents,
+        })
+        .eq('user_id', userId);
+
+      if (error) {
+        if (isMissingSchemaError(error)) {
+          setPayrollSettingsNotice(
+            'Ajustes guardados solo en esta sesión: aplica la migración 024 para persistirlos.',
+          );
+          setPayrollCutoffDay(parsed.data.payroll_cutoff_day);
+          setHourlyRateCents(parsed.data.overtime_hourly_rate_cents);
+        } else {
+          setActionError('No se pudieron guardar los ajustes de corte de nómina.');
+        }
+        return;
+      }
+
+      setPayrollCutoffDay(parsed.data.payroll_cutoff_day);
+      setHourlyRateCents(parsed.data.overtime_hourly_rate_cents);
+      setPayrollSettingsNotice('Ajustes de nómina guardados.');
+      router.refresh();
+    } catch {
+      setActionError('Error de conexión al guardar los ajustes de nómina.');
+    } finally {
+      setSavingPayrollSettings(false);
     }
   }
 
@@ -776,6 +950,18 @@ export function OvertimeLedger({
             >
               Usar horas libres
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPayrollSettingsOpen((prev) => !prev);
+                setPayrollSettingsNotice(null);
+              }}
+              aria-expanded={payrollSettingsOpen}
+              className="inline-flex min-h-11 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#475569] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              <span>Corte nómina</span>
+            </button>
             {organizations.length > 0 ? (
               <button
                 type="button"
@@ -787,6 +973,105 @@ export function OvertimeLedger({
             ) : null}
           </div>
         </div>
+
+        {/* Desglose de compensación: bolsa recuperable vs abonadas en nómina */}
+        <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[#E2E8F0] pt-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+              Bolsa recuperable
+            </p>
+            <p
+              className={`mt-0.5 text-sm font-bold tabular-nums ${
+                compensationSummary.recoverableNetMinutes < 0
+                  ? 'text-rose-700'
+                  : 'text-[#0F172A]'
+              }`}
+            >
+              {compensationSummary.recoverableNetMinutes > 0 ? '+' : ''}
+              {formatMinutesToHoursMinutes(compensationSummary.recoverableNetMinutes)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+              Horas abonadas
+            </p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#1E3A8A]">
+              {formatMinutesToHoursMinutes(compensationSummary.earnedPaidMinutes)}
+              <span className="ml-2 text-[11px] font-medium text-[#64748B]">
+                ({formatMinutesToHoursMinutes(compensationSummary.verifiedPaidMinutes)} verif. ·{' '}
+                {formatMinutesToHoursMinutes(compensationSummary.unverifiedPaidMinutes)} pend.)
+              </span>
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+              Importe bruto orientativo
+            </p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-[#0F172A]">
+              {estimatedGrossCents !== null
+                ? new Intl.NumberFormat('es-ES', {
+                    style: 'currency',
+                    currency: 'EUR',
+                  }).format(estimatedGrossCents / 100)
+                : 'Sin tarifa'}
+            </p>
+          </div>
+        </div>
+
+        {payrollSettingsOpen ? (
+          <div className="mt-3 rounded-lg border border-[#E2E8F0] bg-[#FAF8F5] p-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+              <div>
+                <label
+                  htmlFor="ot-payroll-cutoff-day"
+                  className="mb-1 block text-xs font-semibold text-[#334155]"
+                >
+                  Día de corte de nómina (1-28)
+                </label>
+                <input
+                  id="ot-payroll-cutoff-day"
+                  type="number"
+                  min={1}
+                  max={28}
+                  value={cutoffInput}
+                  onChange={(e) => setCutoffInput(e.target.value)}
+                  className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="ot-hourly-rate"
+                  className="mb-1 block text-xs font-semibold text-[#334155]"
+                >
+                  Tarifa bruta orientativa (€/h)
+                </label>
+                <input
+                  id="ot-hourly-rate"
+                  type="number"
+                  min={0}
+                  max={10000}
+                  step="0.01"
+                  value={rateInput}
+                  onChange={(e) => setRateInput(e.target.value)}
+                  placeholder="Opcional"
+                  className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={savingPayrollSettings}
+                onClick={handleSavePayrollSettings}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-50"
+              >
+                {savingPayrollSettings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                Guardar ajustes
+              </button>
+            </div>
+            {payrollSettingsNotice ? (
+              <p className="mt-2 text-xs font-medium text-[#1E3A8A]">{payrollSettingsNotice}</p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Banner de deshacer borrado */}
@@ -880,14 +1165,11 @@ export function OvertimeLedger({
               className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A] sm:text-xs"
             >
               <option value="">Todos los meses</option>
-              {availableMonths.map((month) => {
-                const [y, m] = month.split('-').map(Number);
-                return (
-                  <option key={month} value={month}>
-                    {formatMonthYearEs(y, m)}
-                  </option>
-                );
-              })}
+              {availableMonths.map((month) => (
+                <option key={month} value={month}>
+                  {formatPayrollPeriodLabel(month, payrollCutoffDay)}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -998,6 +1280,38 @@ export function OvertimeLedger({
                                   : 'Aprobada'}
                             </span>
                           )}
+                          {isEarned && entry.compensation_mode === 'paid' ? (
+                            <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A] ring-1 ring-blue-200">
+                              Abonada
+                            </span>
+                          ) : null}
+                          {!isVoided &&
+                          effectiveStatus !== 'rejected' &&
+                          isEarned &&
+                          entry.compensation_mode === 'paid' ? (
+                            <button
+                              type="button"
+                              disabled={verifyingId === entry.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleTogglePayrollVerified(entry);
+                              }}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
+                                entry.payroll_verified === true
+                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200'
+                              }`}
+                            >
+                              {verifyingId === entry.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-3 w-3" />
+                              )}
+                              {entry.payroll_verified === true
+                                ? 'Verificado en nómina'
+                                : 'Marcar verificada'}
+                            </button>
+                          ) : null}
                         </div>
                         {linkedEvent ? (
                           <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">

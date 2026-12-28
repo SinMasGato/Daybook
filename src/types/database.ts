@@ -9,6 +9,7 @@ export type Json =
 export type CalendarCategory = 'work' | 'boxing' | 'other';
 export type ShiftType = 'regular' | 'split' | 'night';
 export type OvertimeEntryType = 'earned' | 'used';
+export type OvertimeCompensationMode = 'time_off' | 'paid';
 export type LeaveHolidayEntryType = 'vacation' | 'worked_holiday' | 'compensated_holiday';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
 export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voided';
@@ -460,6 +461,8 @@ export interface Database {
           push_discrete_mode?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
+          payroll_cutoff_day?: number;
+          overtime_hourly_rate_cents?: number | null;
           ical_token?: string | null;
           created_at: string;
         };
@@ -473,6 +476,8 @@ export interface Database {
           push_discrete_mode?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
+          payroll_cutoff_day?: number;
+          overtime_hourly_rate_cents?: number | null;
           ical_token?: string | null;
           created_at?: string;
         };
@@ -486,6 +491,8 @@ export interface Database {
           push_discrete_mode?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
+          payroll_cutoff_day?: number;
+          overtime_hourly_rate_cents?: number | null;
           ical_token?: string | null;
           created_at?: string;
         };
@@ -634,6 +641,7 @@ export interface Database {
           event_id: string | null;
           entry_date: string;
           entry_type: OvertimeEntryType;
+          compensation_mode?: OvertimeCompensationMode;
           minutes: number;
           multiplier?: number;
           notes: string | null;
@@ -643,6 +651,8 @@ export interface Database {
           voided_at?: string | null;
           voided_by?: string | null;
           void_reason?: string | null;
+          payroll_verified?: boolean;
+          payroll_verified_at?: string | null;
           created_at: string;
         };
         Insert: {
@@ -653,6 +663,7 @@ export interface Database {
           event_id?: string | null;
           entry_date: string;
           entry_type: OvertimeEntryType;
+          compensation_mode?: OvertimeCompensationMode;
           minutes: number;
           multiplier?: number;
           notes?: string | null;
@@ -662,6 +673,8 @@ export interface Database {
           voided_at?: string | null;
           voided_by?: string | null;
           void_reason?: string | null;
+          payroll_verified?: boolean;
+          payroll_verified_at?: string | null;
           created_at?: string;
         };
         Update: {
@@ -672,6 +685,7 @@ export interface Database {
           event_id?: string | null;
           entry_date?: string;
           entry_type?: OvertimeEntryType;
+          compensation_mode?: OvertimeCompensationMode;
           minutes?: number;
           multiplier?: number;
           notes?: string | null;
@@ -681,6 +695,8 @@ export interface Database {
           voided_at?: string | null;
           voided_by?: string | null;
           void_reason?: string | null;
+          payroll_verified?: boolean;
+          payroll_verified_at?: string | null;
           created_at?: string;
         };
         Relationships: [

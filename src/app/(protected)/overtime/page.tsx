@@ -2,6 +2,7 @@ import { OvertimeWorkspace } from '@/components/overtime/OvertimeWorkspace';
 import { loadAnnualHolidayBalance } from '@/lib/services/holidayBalanceService';
 import {
   computeMonthlyOvertimeSummaries,
+  computeOvertimeCompensationSummary,
   computeOvertimeSummary,
   parseOvertimeQuickParam,
   shouldLoadTimeClockForOvertime,
@@ -11,7 +12,10 @@ import {
   fetchWorkEventsForUser,
   resolveUserWorkContext,
 } from '@/lib/cron/reminders';
-import { type OrganizationWithRole } from '@/lib/services/organizationService';
+import {
+  isMissingSchemaError,
+  type OrganizationWithRole,
+} from '@/lib/services/organizationService';
 import {
   getCurrentUserOrganizations,
   getCurrentUserSettings,
@@ -103,7 +107,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
     supabase
       .from('overtime_entries')
       .select(
-        'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
+        'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, compensation_mode, minutes, notes, status, voided_at, voided_by, void_reason, payroll_verified, payroll_verified_at, created_at',
         { count: 'exact' },
       )
       .eq('user_id', user.id)
@@ -112,7 +116,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       .range(0, OVERTIME_PAGE_SIZE - 1),
     supabase
       .from('overtime_entries')
-      .select('entry_date, entry_type, minutes, status, voided_at')
+      .select('entry_date, entry_type, compensation_mode, minutes, status, voided_at, payroll_verified')
       .eq('user_id', user.id),
     loadTimeClock
       ? listTimeClockEntries(supabase, { userId: user.id, limit: 200 }).catch(() => ({
@@ -126,7 +130,35 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
 
   let entriesData = entriesResult.data ?? [];
   let entriesCount = entriesResult.count;
-  if (entriesResult.error) {
+  if (entriesResult.error && isMissingSchemaError(entriesResult.error)) {
+    const pre024Entries = await supabase
+      .from('overtime_entries')
+      .select(
+        'id, user_id, organization_id, employee_id, event_id, entry_date, entry_type, minutes, notes, status, voided_at, voided_by, void_reason, created_at',
+        { count: 'exact' },
+      )
+      .eq('user_id', user.id)
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(0, OVERTIME_PAGE_SIZE - 1);
+    if (pre024Entries.error) {
+      const legacyEntries = await supabase
+        .from('overtime_entries')
+        .select(
+          'id, user_id, organization_id, event_id, entry_date, entry_type, minutes, notes, status, created_at',
+          { count: 'exact' },
+        )
+        .eq('user_id', user.id)
+        .order('entry_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .range(0, OVERTIME_PAGE_SIZE - 1);
+      entriesData = (legacyEntries.data ?? []) as typeof entriesData;
+      entriesCount = legacyEntries.count;
+    } else {
+      entriesData = (pre024Entries.data ?? []) as typeof entriesData;
+      entriesCount = pre024Entries.count;
+    }
+  } else if (entriesResult.error) {
     const legacyEntries = await supabase
       .from('overtime_entries')
       .select(
@@ -144,11 +176,27 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   let totalsData: Array<{
     entry_date: string;
     entry_type: 'earned' | 'used';
+    compensation_mode?: string | null;
     minutes: number;
     status?: string;
     voided_at?: string | null;
+    payroll_verified?: boolean | null;
   }> = totalsResult.data ?? [];
-  if (totalsResult.error) {
+  if (totalsResult.error && isMissingSchemaError(totalsResult.error)) {
+    const pre024Totals = await supabase
+      .from('overtime_entries')
+      .select('entry_date, entry_type, minutes, status, voided_at')
+      .eq('user_id', user.id);
+    if (pre024Totals.error) {
+      const legacyTotals = await supabase
+        .from('overtime_entries')
+        .select('entry_date, entry_type, minutes, status')
+        .eq('user_id', user.id);
+      totalsData = legacyTotals.data ?? [];
+    } else {
+      totalsData = pre024Totals.data ?? [];
+    }
+  } else if (totalsResult.error) {
     const legacyTotals = await supabase
       .from('overtime_entries')
       .select('entry_date, entry_type, minutes, status')
@@ -158,6 +206,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
 
   const clockEntries: TimeClockEntryRow[] = clockResult.ok ? clockResult.data : [];
   const initialSummary = computeOvertimeSummary(totalsData);
+  const initialCompensationSummary = computeOvertimeCompensationSummary(totalsData);
   const initialMonthlySummaries = computeMonthlyOvertimeSummaries(totalsData);
   const initialTotalCount = entriesCount ?? entriesData.length;
 
@@ -168,7 +217,10 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       entries={entriesData}
       initialTotalCount={initialTotalCount}
       initialSummary={initialSummary}
+      initialCompensationSummary={initialCompensationSummary}
       initialMonthlySummaries={initialMonthlySummaries}
+      initialPayrollCutoffDay={settings?.payroll_cutoff_day ?? 1}
+      initialHourlyRateCents={settings?.overtime_hourly_rate_cents ?? null}
       workEvents={workEvents}
       openNewOnLoad={openNewOnLoad}
       openRequestOnLoad={openRequestOnLoad}
