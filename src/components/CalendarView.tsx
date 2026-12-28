@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Loader2, Pencil, Plus, Upload } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
@@ -24,8 +24,10 @@ import { normalizeRosterKey } from '@/lib/rosterMatching';
 import {
   buildBulkMovePayload,
   classifyCalendarScopes,
+  isOwnMatrixEmployee,
   resolveEventEmployeeId,
 } from '@/lib/services/scheduleService';
+import { buildWeekShareText } from '@/lib/export/weekShareText';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 type EventRow = Omit<Database['public']['Tables']['events']['Row'], 'created_at' | 'external_shift_id'> & {
@@ -162,6 +164,7 @@ export function CalendarView({
   const [bulkTargetCalendarId, setBulkTargetCalendarId] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkFeedback, setBulkFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   function openCreateCalendarModal(defaultCategory: 'work' | 'other') {
     setCreateCalCategory(defaultCategory);
@@ -313,6 +316,82 @@ export function CalendarView({
     const monday = getMondayOfWeek(anchorDate);
     return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   }, [anchorDate]);
+
+  const ownWeekWorkEvents = useMemo(() => {
+    const weekStartDate = weekDates[0];
+    const weekEndDate = weekDates[6];
+    const ownEmpIds = new Set(
+      employees
+        .filter((emp) => isOwnMatrixEmployee({ employee: emp, userId, rosterName }))
+        .map((emp) => emp.id),
+    );
+    return events.filter((ev) => {
+      if (ownPersonalCalIds.has(ev.calendar_id)) return false;
+      const startMs = Date.parse(ev.start_time);
+      if (!Number.isFinite(startMs)) return false;
+      const dateStr = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+      if (dateStr < weekStartDate || dateStr > weekEndDate) return false;
+
+      if (!ev.organization_id) {
+        return ownWorkCalIds.has(ev.calendar_id);
+      }
+      if (!activeOrgId || ev.organization_id !== activeOrgId) return false;
+      const resolvedEmpId = resolveEventEmployeeId({
+        event: ev,
+        employees,
+        calendars: orgCalendars,
+        ownWorkCalendarIds: ownWorkCalIds,
+      });
+      return Boolean(resolvedEmpId && ownEmpIds.has(resolvedEmpId));
+    });
+  }, [
+    weekDates,
+    events,
+    employees,
+    userId,
+    rosterName,
+    ownPersonalCalIds,
+    ownWorkCalIds,
+    activeOrgId,
+    orgCalendars,
+    timeZone,
+  ]);
+
+  const canCopyOwnWeekSchedule =
+    scope !== 'personal' &&
+    (viewMode === 'matrix' || viewMode === 'week') &&
+    (ownWeekWorkEvents.length > 0 || (viewMode === 'matrix' && hasOrg));
+
+  async function handleCopyWeekSchedule() {
+    const activeOrgName = activeOrgId
+      ? (organizations.find((o) => o.id === activeOrgId)?.name ?? null)
+      : null;
+    const result = buildWeekShareText({
+      weekStartDate: weekDates[0],
+      timeZone,
+      events: ownWeekWorkEvents.map((ev) => ({
+        start_time: ev.start_time,
+        end_time: ev.end_time,
+        organization_id: ev.organization_id,
+      })),
+      organizationName: activeOrgName,
+    });
+
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('clipboard_unavailable');
+      }
+      await navigator.clipboard.writeText(result.text);
+      setShareFeedback({ type: 'success', text: 'Horario copiado' });
+      setTimeout(() => setShareFeedback(null), 3000);
+    } catch {
+      setShareFeedback({
+        type: 'error',
+        text: 'No se pudo copiar automáticamente en este navegador.',
+      });
+      setTimeout(() => setShareFeedback(null), 5000);
+    }
+  }
 
   const monthInfo = useMemo(() => {
     const [year, month] = anchorDate.split('-').map(Number);
@@ -813,6 +892,21 @@ export function CalendarView({
         </div>
 
         <div className="flex items-center gap-1">
+          {canCopyOwnWeekSchedule ? (
+            <button
+              type="button"
+              onClick={handleCopyWeekSchedule}
+              className="mr-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+            >
+              <Copy className="h-3.5 w-3.5 text-[#1E3A8A]" />
+              <span>{shareFeedback?.type === 'success' ? shareFeedback.text : 'Copiar mi horario'}</span>
+            </button>
+          ) : null}
+          {shareFeedback?.type === 'error' ? (
+            <span role="status" className="mr-2 text-xs font-medium text-amber-800">
+              {shareFeedback.text}
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => shiftRange(-1)}

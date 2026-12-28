@@ -1,13 +1,15 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { AlertTriangle, Info, Moon } from 'lucide-react';
 import {
   buildWeeklyScheduleMatrix,
+  compareMatrixEmployeeRows,
   findUnmatchedWorkEventsInWeek,
   getShiftPeriodInfo,
   isOwnMatrixEmployee,
   type DayShiftBlock,
+  type MatrixEmployeeComparisonResult,
   type RosterCalendarCandidate,
   type ScheduleEventItem,
   type WeeklyMatrixRow,
@@ -111,6 +113,8 @@ export function WeeklyScheduleMatrix({
     [events, employees, calendars, ownWorkCalendarIds, weekStartDate, timeZone],
   );
 
+  const [compareEmployeeId, setCompareEmployeeId] = useState('');
+
   const rows = useMemo(
     () =>
       buildWeeklyScheduleMatrix({
@@ -123,6 +127,33 @@ export function WeeklyScheduleMatrix({
         timeZone,
       }),
     [employees, departments, events, calendars, ownWorkCalendarIds, weekStartDate, timeZone],
+  );
+
+  const ownRow = useMemo(
+    () =>
+      rows.find((r) => isOwnMatrixEmployee({ employee: r.employee, userId, rosterName })) ?? null,
+    [rows, userId, rosterName],
+  );
+
+  const comparableRows = useMemo(
+    () => (ownRow ? rows.filter((r) => r.employee.id !== ownRow.employee.id) : []),
+    [rows, ownRow],
+  );
+
+  const compareRow = useMemo(
+    () =>
+      compareEmployeeId
+        ? (comparableRows.find((r) => r.employee.id === compareEmployeeId) ?? null)
+        : null,
+    [comparableRows, compareEmployeeId],
+  );
+
+  const comparison = useMemo(
+    () =>
+      ownRow && compareRow
+        ? compareMatrixEmployeeRows({ ownRow, compareRow, weekDates, timeZone })
+        : null,
+    [ownRow, compareRow, weekDates, timeZone],
   );
 
   const groupedSections = useMemo(() => {
@@ -194,6 +225,43 @@ export function WeeklyScheduleMatrix({
 
   return (
     <div className="space-y-4">
+      {ownRow && comparableRows.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="matrix-compare-select"
+              className="text-xs font-semibold text-[#334155]"
+            >
+              Comparar con…
+            </label>
+            <select
+              id="matrix-compare-select"
+              aria-label="Comparar con"
+              value={compareEmployeeId}
+              onChange={(e) => setCompareEmployeeId(e.target.value)}
+              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+            >
+              <option value="">Sin comparación</option>
+              {comparableRows.map((row) => (
+                <option key={row.employee.id} value={row.employee.id}>
+                  {row.employee.full_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {comparison ? (
+            <p className="text-xs font-medium tabular-nums text-[#475569]">
+              {comparison.bothOffDates.length === 1
+                ? '1 día libre en común'
+                : `${comparison.bothOffDates.length} días libres en común`}
+              {comparison.overlapDates.length > 0
+                ? ` · ${comparison.overlapDates.length} ${comparison.overlapDates.length === 1 ? 'día con coincidencia' : 'días con coincidencia'}`
+                : ''}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
         <table className="w-full min-w-[720px] border-separate border-spacing-0 text-left text-xs">
           <thead>
@@ -231,6 +299,7 @@ export function WeeklyScheduleMatrix({
                 userId={userId}
                 rosterName={rosterName}
                 calendarColorById={calendarColorById}
+                comparison={comparison}
                 onCellClick={onCellClick}
               />
             ))}
@@ -345,6 +414,7 @@ function SectionRows({
   userId,
   rosterName,
   calendarColorById,
+  comparison,
   onCellClick,
 }: {
   label: string;
@@ -356,6 +426,7 @@ function SectionRows({
   userId?: string;
   rosterName?: string | null;
   calendarColorById: Map<string, string>;
+  comparison: MatrixEmployeeComparisonResult | null;
   onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
 }) {
   return (
@@ -397,6 +468,17 @@ function SectionRows({
               const firstCalId = block?.segments[0]?.calendar_id ?? null;
               const accentColor =
                 (firstCalId ? calendarColorById.get(firstCalId) : undefined) ?? row.employee.color;
+              const isComparedPair =
+                comparison !== null &&
+                (row.employee.id === comparison.ownEmployeeId ||
+                  row.employee.id === comparison.compareEmployeeId);
+              const dayComparison = isComparedPair ? comparison.days[dateStr] : undefined;
+              const cellHighlightClass =
+                dayComparison?.kind === 'bothOff'
+                  ? 'ring-2 ring-emerald-400/70'
+                  : dayComparison?.kind === 'overlap'
+                    ? 'ring-2 ring-indigo-400/70'
+                    : '';
               const cellStyle = !period
                 ? 'border-transparent bg-transparent text-slate-400 hover:bg-[#F8FAFC]'
                 : period.label === 'Mañana'
@@ -418,7 +500,7 @@ function SectionRows({
                     onClick={() => onCellClick({ employee: row.employee, dateStr, block })}
                     title={block ? block.displayLabel : 'Libre'}
                     style={period ? { borderLeftWidth: 4, borderLeftColor: accentColor } : undefined}
-                    className={`inline-flex min-h-11 w-full min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition ${cellStyle} ${
+                    className={`inline-flex min-h-11 w-full min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition ${cellStyle} ${cellHighlightClass} ${
                       canManage ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'
                     }`}
                   >
@@ -437,6 +519,13 @@ function SectionRows({
                         </span>
                       </>
                     )}
+                    {dayComparison?.kind === 'bothOff' ? (
+                      <span className="text-[9px] font-bold text-emerald-700">Ambos libres</span>
+                    ) : dayComparison?.kind === 'overlap' ? (
+                      <span className="text-[9px] font-bold tabular-nums text-indigo-700">
+                        Coincidencia {dayComparison.overlapRangeLabel}
+                      </span>
+                    ) : null}
                   </button>
                 </td>
               );
