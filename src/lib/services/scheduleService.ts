@@ -799,6 +799,117 @@ export interface ShiftPeriodInfo {
   hoursText: string;
 }
 
+export type MatrixDayComparisonKind = 'bothOff' | 'overlap' | 'diff';
+
+export interface MatrixDayComparison {
+  dateStr: string;
+  kind: MatrixDayComparisonKind;
+  overlapMinutes: number;
+  overlapRangeLabel: string | null;
+}
+
+export interface MatrixEmployeeComparisonResult {
+  ownEmployeeId: string;
+  compareEmployeeId: string;
+  days: Record<string, MatrixDayComparison>;
+  bothOffDates: string[];
+  overlapDates: string[];
+  totalOverlapMinutes: number;
+}
+
+/**
+ * Compara la fila propia del cuadrante contra la fila de un compañero seleccionado
+ * en los 7 días de `weekDates`, detectando días libres en común y solapamientos horarios.
+ */
+export function compareMatrixEmployeeRows(params: {
+  ownRow: WeeklyMatrixRow;
+  compareRow: WeeklyMatrixRow;
+  weekDates: string[];
+  timeZone: string;
+}): MatrixEmployeeComparisonResult {
+  const { ownRow, compareRow, weekDates, timeZone } = params;
+  const days: Record<string, MatrixDayComparison> = {};
+  const bothOffDates: string[] = [];
+  const overlapDates: string[] = [];
+  let totalOverlapMinutes = 0;
+
+  for (const dateStr of weekDates) {
+    const ownBlock = ownRow.days[dateStr] ?? null;
+    const compareBlock = compareRow.days[dateStr] ?? null;
+
+    if (!ownBlock && !compareBlock) {
+      days[dateStr] = {
+        dateStr,
+        kind: 'bothOff',
+        overlapMinutes: 0,
+        overlapRangeLabel: null,
+      };
+      bothOffDates.push(dateStr);
+      continue;
+    }
+
+    if (ownBlock && compareBlock) {
+      let dayOverlapMinutes = 0;
+      let firstOverlapStartMs: number | null = null;
+      let firstOverlapEndMs: number | null = null;
+
+      for (const segOwn of ownBlock.segments) {
+        const ownStart = Date.parse(segOwn.start_time);
+        const ownEnd = Date.parse(segOwn.end_time);
+        if (!Number.isFinite(ownStart) || !Number.isFinite(ownEnd) || ownEnd <= ownStart) {
+          continue;
+        }
+        for (const segComp of compareBlock.segments) {
+          const compStart = Date.parse(segComp.start_time);
+          const compEnd = Date.parse(segComp.end_time);
+          if (!Number.isFinite(compStart) || !Number.isFinite(compEnd) || compEnd <= compStart) {
+            continue;
+          }
+          const interStart = Math.max(ownStart, compStart);
+          const interEnd = Math.min(ownEnd, compEnd);
+          if (interEnd > interStart) {
+            dayOverlapMinutes += Math.round((interEnd - interStart) / 60_000);
+            if (firstOverlapStartMs === null || interStart < firstOverlapStartMs) {
+              firstOverlapStartMs = interStart;
+              firstOverlapEndMs = interEnd;
+            }
+          }
+        }
+      }
+
+      if (dayOverlapMinutes > 0 && firstOverlapStartMs !== null && firstOverlapEndMs !== null) {
+        const startLabel = formatTimeInZone(new Date(firstOverlapStartMs).toISOString(), timeZone);
+        const endLabel = formatTimeInZone(new Date(firstOverlapEndMs).toISOString(), timeZone);
+        days[dateStr] = {
+          dateStr,
+          kind: 'overlap',
+          overlapMinutes: dayOverlapMinutes,
+          overlapRangeLabel: `${startLabel}–${endLabel}`,
+        };
+        overlapDates.push(dateStr);
+        totalOverlapMinutes += dayOverlapMinutes;
+        continue;
+      }
+    }
+
+    days[dateStr] = {
+      dateStr,
+      kind: 'diff',
+      overlapMinutes: 0,
+      overlapRangeLabel: null,
+    };
+  }
+
+  return {
+    ownEmployeeId: ownRow.employee.id,
+    compareEmployeeId: compareRow.employee.id,
+    days,
+    bothOffDates,
+    overlapDates,
+    totalOverlapMinutes,
+  };
+}
+
 /**
  * Clasifica un bloque de turno diario en una etiqueta legible en español
  * (`Mañana`, `Tarde`, `Noche` o `Partido`) junto con su rango horario exacto.
