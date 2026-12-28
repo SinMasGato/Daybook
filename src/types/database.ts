@@ -913,6 +913,9 @@ export interface Database {
           dosage: string | null;
           schedule_times: string[];
           days_of_week?: number[] | null;
+          is_prn?: boolean;
+          stock_remaining?: number | null;
+          low_stock_threshold?: number | null;
           notes: string | null;
           active: boolean;
           created_at: string;
@@ -924,6 +927,9 @@ export interface Database {
           dosage?: string | null;
           schedule_times: string[];
           days_of_week?: number[] | null;
+          is_prn?: boolean;
+          stock_remaining?: number | null;
+          low_stock_threshold?: number | null;
           notes?: string | null;
           active?: boolean;
           created_at?: string;
@@ -935,6 +941,9 @@ export interface Database {
           dosage?: string | null;
           schedule_times?: string[];
           days_of_week?: number[] | null;
+          is_prn?: boolean;
+          stock_remaining?: number | null;
+          low_stock_threshold?: number | null;
           notes?: string | null;
           active?: boolean;
           created_at?: string;

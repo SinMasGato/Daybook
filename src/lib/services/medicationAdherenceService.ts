@@ -6,6 +6,9 @@ export interface MedicationAdherenceInputMed {
   dosage?: string | null;
   schedule_times: string[];
   days_of_week?: number[] | null;
+  is_prn?: boolean;
+  stock_remaining?: number | null;
+  low_stock_threshold?: number | null;
   active: boolean;
   created_at: string;
 }
@@ -93,7 +96,7 @@ export function findNextPendingMedicationSlot(
   const overdue: NextPendingMedicationSlot[] = [];
 
   for (const med of input.medications) {
-    if (!med.active) continue;
+    if (!med.active || med.is_prn === true) continue;
     if (!isMedicationScheduledOnDate(med.days_of_week, input.todayDateStr)) continue;
     for (const scheduledTime of med.schedule_times) {
       const key = `${med.id}__${scheduledTime}`;
@@ -212,6 +215,7 @@ export function computeMedicationAdherenceSummary(
   const items: MedicationAdherenceItem[] = [];
 
   for (const med of input.medications) {
+    if (med.is_prn === true) continue;
     const parsedCreated = new Date(med.created_at);
     const createdLocalDate = Number.isNaN(parsedCreated.getTime())
       ? startDateStr
@@ -288,4 +292,86 @@ export function computeMedicationAdherenceSummary(
     overallPct,
     items,
   };
+}
+
+export type MedicationStockSeverity = 'out_of_stock' | 'low';
+
+export interface MedicationStockAlertInput {
+  id: string;
+  name: string;
+  dosage?: string | null;
+  active: boolean;
+  is_prn?: boolean;
+  schedule_times: string[];
+  days_of_week?: number[] | null;
+  stock_remaining?: number | null;
+  low_stock_threshold?: number | null;
+}
+
+export interface MedicationStockAlert {
+  medicationId: string;
+  name: string;
+  dosage: string | null;
+  isPrn: boolean;
+  stockRemaining: number;
+  lowStockThreshold: number;
+  severity: MedicationStockSeverity;
+  estimatedDaysRemaining: number | null;
+}
+
+/**
+ * Calcula las alertas de stock bajo o agotado para medicaciones activas con umbral configurado.
+ */
+export function computeMedicationStockAlerts(
+  medications: MedicationStockAlertInput[],
+): MedicationStockAlert[] {
+  const alerts: MedicationStockAlert[] = [];
+
+  for (const med of medications) {
+    if (!med.active) continue;
+    if (med.stock_remaining == null || med.low_stock_threshold == null) continue;
+    if (med.stock_remaining > med.low_stock_threshold) continue;
+
+    const severity: MedicationStockSeverity =
+      med.stock_remaining === 0 ? 'out_of_stock' : 'low';
+
+    let estimatedDaysRemaining: number | null = null;
+    if (med.is_prn !== true && med.schedule_times.length > 0) {
+      if (med.stock_remaining === 0) {
+        estimatedDaysRemaining = 0;
+      } else {
+        const validDays = Array.isArray(med.days_of_week)
+          ? Array.from(new Set(med.days_of_week.filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)))
+          : [];
+        const dailyDoses =
+          validDays.length >= 1 && validDays.length < 7
+            ? (med.schedule_times.length * validDays.length) / 7
+            : med.schedule_times.length;
+        estimatedDaysRemaining = Math.floor(med.stock_remaining / dailyDoses);
+      }
+    }
+
+    alerts.push({
+      medicationId: med.id,
+      name: med.name,
+      dosage: med.dosage ?? null,
+      isPrn: med.is_prn === true,
+      stockRemaining: med.stock_remaining,
+      lowStockThreshold: med.low_stock_threshold,
+      severity,
+      estimatedDaysRemaining,
+    });
+  }
+
+  alerts.sort((a, b) => {
+    if (a.severity !== b.severity) {
+      return a.severity === 'out_of_stock' ? -1 : 1;
+    }
+    if (a.stockRemaining !== b.stockRemaining) {
+      return a.stockRemaining - b.stockRemaining;
+    }
+    return a.name.localeCompare(b.name, 'es');
+  });
+
+  return alerts;
 }

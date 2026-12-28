@@ -87,7 +87,9 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
     await Promise.all([
       supabase
         .from('medications')
-        .select('id, user_id, name, dosage, schedule_times, days_of_week, notes, active, created_at')
+        .select(
+          'id, user_id, name, dosage, schedule_times, days_of_week, is_prn, stock_remaining, low_stock_threshold, notes, active, created_at',
+        )
         .eq('user_id', user.id)
         .order('active', { ascending: false })
         .order('created_at', { ascending: true }),
@@ -105,14 +107,37 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
   let medsError = medsResInitial.error;
 
   if (medsError && isMissingSchemaError(medsError)) {
-    const fallbackMedsRes = await supabase
+    const fallback020Res = await supabase
       .from('medications')
-      .select('id, user_id, name, dosage, schedule_times, notes, active, created_at')
+      .select('id, user_id, name, dosage, schedule_times, days_of_week, notes, active, created_at')
       .eq('user_id', user.id)
       .order('active', { ascending: false })
       .order('created_at', { ascending: true });
-    meds = (fallbackMedsRes.data ?? []).map((row) => ({ ...row, days_of_week: null }));
-    medsError = fallbackMedsRes.error;
+
+    if (fallback020Res.error && isMissingSchemaError(fallback020Res.error)) {
+      const fallbackBaseRes = await supabase
+        .from('medications')
+        .select('id, user_id, name, dosage, schedule_times, notes, active, created_at')
+        .eq('user_id', user.id)
+        .order('active', { ascending: false })
+        .order('created_at', { ascending: true });
+      meds = (fallbackBaseRes.data ?? []).map((row) => ({
+        ...row,
+        days_of_week: null,
+        is_prn: false,
+        stock_remaining: null,
+        low_stock_threshold: null,
+      }));
+      medsError = fallbackBaseRes.error;
+    } else {
+      meds = (fallback020Res.data ?? []).map((row) => ({
+        ...row,
+        is_prn: false,
+        stock_remaining: null,
+        low_stock_threshold: null,
+      }));
+      medsError = fallback020Res.error;
+    }
   }
 
   if (medsError || logsError) {
