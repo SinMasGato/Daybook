@@ -7,6 +7,7 @@ import {
   computeWeeklyWorkCardSummary,
   evaluateRestCompliance,
   evaluateWeeklyHoursCompliance,
+  findUnmatchedWorkEventsInWeek,
   getShiftPeriodInfo,
   groupEmployeeDayShifts,
   isOwnMatrixEmployee,
@@ -997,5 +998,93 @@ describe('resolveEventEmployee, resolveEventEmployeeId y regresión cuadrante', 
       restMinutes: 540,
       severity: 'critical',
     });
+  });
+});
+
+describe('findUnmatchedWorkEventsInWeek', () => {
+  const employees: RosterEmployeeCandidate[] = [
+    {
+      id: 'emp-ana',
+      full_name: 'Ana García',
+      organization_id: 'org-1',
+      legacy_calendar_id: 'cal-legacy-ana',
+      is_active: true,
+    },
+  ];
+  const calendars: RosterCalendarCandidate[] = [
+    { id: 'cal-shared', name: 'Turnos generales', organization_id: 'org-1', color: '#1E3A8A' },
+    { id: 'cal-legacy-ana', name: 'Ana', organization_id: 'org-1', color: '#059669' },
+    { id: 'cal-own-work', name: 'Extra', organization_id: null, color: '#D97706' },
+    { id: 'cal-personal', name: 'Personal', organization_id: null, color: '#10B981' },
+  ];
+
+  it('detecta eventos de trabajo sin vincular en la semana y excluye resueltos, personales y fuera de rango', () => {
+    const events: ScheduleEventItem[] = [
+      {
+        id: 'unmatched-org',
+        calendar_id: 'cal-shared',
+        organization_id: 'org-1',
+        employee_id: null,
+        title: 'Turno guardia sin nombre',
+        start_time: '2026-05-05T09:00:00+02:00',
+        end_time: '2026-05-05T15:00:00+02:00',
+      },
+      {
+        id: 'unmatched-own-work',
+        calendar_id: 'cal-own-work',
+        organization_id: null,
+        employee_id: null,
+        title: 'Refuerzo sin vincular',
+        start_time: '2026-05-06T10:00:00+02:00',
+        end_time: '2026-05-06T14:00:00+02:00',
+      },
+      {
+        id: 'matched-by-id',
+        calendar_id: 'cal-shared',
+        organization_id: 'org-1',
+        employee_id: 'emp-ana',
+        title: 'Turno Ana',
+        start_time: '2026-05-05T16:00:00+02:00',
+        end_time: '2026-05-05T20:00:00+02:00',
+      },
+      {
+        id: 'matched-by-legacy',
+        calendar_id: 'cal-legacy-ana',
+        organization_id: 'org-1',
+        employee_id: null,
+        title: 'Sin nombre',
+        start_time: '2026-05-07T09:00:00+02:00',
+        end_time: '2026-05-07T15:00:00+02:00',
+      },
+      {
+        id: 'personal-event',
+        calendar_id: 'cal-personal',
+        organization_id: null,
+        employee_id: null,
+        title: 'Dentista',
+        start_time: '2026-05-05T11:00:00+02:00',
+        end_time: '2026-05-05T12:00:00+02:00',
+      },
+      {
+        id: 'out-of-week',
+        calendar_id: 'cal-shared',
+        organization_id: 'org-1',
+        employee_id: null,
+        title: 'Turno otra semana',
+        start_time: '2026-05-12T09:00:00+02:00',
+        end_time: '2026-05-12T15:00:00+02:00',
+      },
+    ];
+
+    const result = findUnmatchedWorkEventsInWeek({
+      events,
+      employees,
+      calendars,
+      ownWorkCalendarIds: new Set(['cal-own-work']),
+      weekStartDate: '2026-05-04',
+      timeZone: 'Europe/Madrid',
+    });
+
+    expect(result.map((ev) => ev.id)).toEqual(['unmatched-org', 'unmatched-own-work']);
   });
 });

@@ -319,9 +319,18 @@ export function CalendarAgendaViews({
                                     </span>
                                   ) : null}
                                 </div>
-                                <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
-                                  {startLabel} - {endLabel}
-                                  {cal ? ` · ${cal.name}` : ''}
+                                <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#64748B]">
+                                  <span>{startLabel} - {endLabel}</span>
+                                  {cal ? (
+                                    <span className="inline-flex items-center gap-1">
+                                      <span>·</span>
+                                      <span
+                                        className="inline-block h-2 w-2 rounded-full"
+                                        style={{ backgroundColor: color }}
+                                      />
+                                      <span>{cal.name}</span>
+                                    </span>
+                                  ) : null}
                                 </p>
                               </div>
                             </button>
@@ -428,9 +437,18 @@ export function CalendarAgendaViews({
                               </span>
                             ) : null}
                           </div>
-                          <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
-                            {startLabel} - {endLabel}
-                            {cal ? ` · ${cal.name}` : ''}
+                          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#64748B]">
+                            <span>{startLabel} - {endLabel}</span>
+                            {cal ? (
+                              <span className="inline-flex items-center gap-1">
+                                <span>·</span>
+                                <span
+                                  className="inline-block h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: color }}
+                                />
+                                <span>{cal.name}</span>
+                              </span>
+                            ) : null}
                           </p>
                           {event.notes ? (
                             <p className="mt-1 line-clamp-2 text-xs text-[#64748B]">{event.notes}</p>

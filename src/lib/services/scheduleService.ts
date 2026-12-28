@@ -34,6 +34,64 @@ export interface RosterCalendarCandidate {
   id: string;
   name: string;
   organization_id?: string | null;
+  color?: string;
+}
+
+/**
+ * Encuentra eventos de trabajo dentro de la semana (`weekStartDate` .. +6 días)
+ * que no pudieron vincularse a ningún empleado activo del cuadrante.
+ */
+export function findUnmatchedWorkEventsInWeek(params: {
+  events: ScheduleEventItem[];
+  employees: RosterEmployeeCandidate[];
+  calendars?: RosterCalendarCandidate[];
+  ownWorkCalendarIds?: ReadonlySet<string>;
+  weekStartDate: string;
+  timeZone: string;
+}): ScheduleEventItem[] {
+  const { events, employees, calendars, ownWorkCalendarIds, weekStartDate, timeZone } = params;
+  const weekDateSet = new Set(
+    Array.from({ length: 7 }, (_, i) => addDaysToIsoDate(weekStartDate, i)),
+  );
+
+  const unmatched: ScheduleEventItem[] = [];
+  for (const ev of events) {
+    const startMs = new Date(ev.start_time).getTime();
+    const endMs = new Date(ev.end_time).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      continue;
+    }
+
+    const localDate = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+    if (!weekDateSet.has(localDate)) {
+      continue;
+    }
+
+    const isWorkEvent =
+      ev.organization_id !== null ||
+      (ev.calendar_id !== null && Boolean(ownWorkCalendarIds?.has(ev.calendar_id)));
+    if (!isWorkEvent) {
+      continue;
+    }
+
+    const resolvedId = resolveEventEmployeeId({
+      event: ev,
+      employees,
+      calendars,
+      ownWorkCalendarIds,
+    });
+    if (!resolvedId) {
+      unmatched.push(ev);
+    }
+  }
+
+  unmatched.sort((a, b) => {
+    const diff = new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+    if (diff !== 0) return diff;
+    return a.id.localeCompare(b.id);
+  });
+
+  return unmatched;
 }
 
 /**

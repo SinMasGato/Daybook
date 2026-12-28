@@ -1,9 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import { AlertTriangle, Moon } from 'lucide-react';
+import { AlertTriangle, Info, Moon } from 'lucide-react';
 import {
   buildWeeklyScheduleMatrix,
+  findUnmatchedWorkEventsInWeek,
   getShiftPeriodInfo,
   isOwnMatrixEmployee,
   type DayShiftBlock,
@@ -16,6 +17,8 @@ import {
   addDaysToIsoDate,
   formatDurationMinutesCompact,
   formatShortDateEs,
+  formatTimeInZone,
+  getLocalDateParts,
 } from '@/lib/time';
 
 interface WeeklyScheduleMatrixProps {
@@ -24,6 +27,8 @@ interface WeeklyScheduleMatrixProps {
   events: ScheduleEventItem[];
   calendars?: RosterCalendarCandidate[];
   ownWorkCalendarIds?: ReadonlySet<string>;
+  personalEvents?: ScheduleEventItem[];
+  personalCalendars?: Array<{ id: string; name: string; color: string }>;
   weekStartDate: string;
   timeZone: string;
   canManage: boolean;
@@ -44,6 +49,8 @@ export function WeeklyScheduleMatrix({
   events,
   calendars,
   ownWorkCalendarIds,
+  personalEvents = [],
+  personalCalendars = [],
   weekStartDate,
   timeZone,
   canManage,
@@ -54,6 +61,54 @@ export function WeeklyScheduleMatrix({
   const weekDates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDaysToIsoDate(weekStartDate, i)),
     [weekStartDate],
+  );
+
+  const calendarColorById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cal of calendars ?? []) {
+      if (cal.color) {
+        map.set(cal.id, cal.color);
+      }
+    }
+    return map;
+  }, [calendars]);
+
+  const personalCalMap = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; color: string }>();
+    for (const cal of personalCalendars) {
+      map.set(cal.id, cal);
+    }
+    return map;
+  }, [personalCalendars]);
+
+  const personalEventsByDate = useMemo(() => {
+    const weekSet = new Set(weekDates);
+    const map = new Map<string, ScheduleEventItem[]>();
+    let total = 0;
+    for (const ev of personalEvents) {
+      const startMs = new Date(ev.start_time).getTime();
+      if (!Number.isFinite(startMs)) continue;
+      const dateStr = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+      if (!weekSet.has(dateStr)) continue;
+      const list = map.get(dateStr) ?? [];
+      list.push(ev);
+      map.set(dateStr, list);
+      total += 1;
+    }
+    return { map, total };
+  }, [personalEvents, weekDates, timeZone]);
+
+  const unmatchedWorkEvents = useMemo(
+    () =>
+      findUnmatchedWorkEventsInWeek({
+        events,
+        employees,
+        calendars,
+        ownWorkCalendarIds,
+        weekStartDate,
+        timeZone,
+      }),
+    [events, employees, calendars, ownWorkCalendarIds, weekStartDate, timeZone],
   );
 
   const rows = useMemo(
@@ -175,12 +230,86 @@ export function WeeklyScheduleMatrix({
                 canManage={canManage}
                 userId={userId}
                 rosterName={rosterName}
+                calendarColorById={calendarColorById}
                 onCellClick={onCellClick}
               />
             ))}
+            {personalEventsByDate.total > 0 ? (
+              <>
+                <tr className="bg-emerald-50">
+                  <td colSpan={9} className="border-b border-t border-emerald-200 bg-emerald-50 px-3 py-1.5">
+                    <span className="sticky left-3 inline-flex items-center gap-2 text-[11px] font-bold tracking-wider text-emerald-700 uppercase">
+                      <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                      Personal (tu agenda) ({personalEventsByDate.total})
+                    </span>
+                  </td>
+                </tr>
+                <tr className="bg-emerald-50/40">
+                  <td className="sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-emerald-200 bg-emerald-50/80 bg-clip-padding px-3 py-2 font-medium text-emerald-900 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px]">
+                    Eventos privados
+                  </td>
+                  {weekDates.map((dateStr) => {
+                    const dayPersonal = personalEventsByDate.map.get(dateStr) ?? [];
+                    return (
+                      <td
+                        key={dateStr}
+                        className="border-b border-emerald-200/70 px-1 py-1.5 align-top"
+                      >
+                        {dayPersonal.length === 0 ? (
+                          <span className="block py-1 text-center text-[10px] text-emerald-600/50">
+                            —
+                          </span>
+                        ) : (
+                          <ul className="space-y-1">
+                            {dayPersonal.map((ev) => {
+                              const cal = ev.calendar_id ? personalCalMap.get(ev.calendar_id) : undefined;
+                              const dotColor = cal?.color ?? '#059669';
+                              return (
+                                <li
+                                  key={ev.id}
+                                  className="rounded-md border border-emerald-200 bg-white/90 px-1.5 py-1 text-left text-[10px] text-emerald-900"
+                                >
+                                  <div className="flex items-center gap-1">
+                                    <span
+                                      className="h-2 w-2 shrink-0 rounded-full"
+                                      style={{ backgroundColor: dotColor }}
+                                    />
+                                    <span className="truncate font-semibold">{ev.title}</span>
+                                  </div>
+                                  <span className="block tabular-nums text-emerald-700/80">
+                                    {formatTimeInZone(ev.start_time, timeZone)}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="border-b border-emerald-200/70 px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">
+                    {personalEventsByDate.total}
+                  </td>
+                </tr>
+              </>
+            ) : null}
           </tbody>
         </table>
       </div>
+
+      {unmatchedWorkEvents.length > 0 ? (
+        <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <p>
+            Hay <span className="font-bold tabular-nums">{unmatchedWorkEvents.length}</span>{' '}
+            {unmatchedWorkEvents.length === 1
+              ? 'turno de trabajo esta semana en un calendario sin vincular'
+              : 'turnos de trabajo esta semana en calendarios sin vincular'}{' '}
+            a ningún empleado del cuadrante. Por ese motivo algunos días pueden mostrarse como{' '}
+            <span className="font-semibold">Libre</span>.
+          </p>
+        </div>
+      ) : null}
 
       {complianceAlerts.length > 0 ? (
         <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
@@ -215,6 +344,7 @@ function SectionRows({
   canManage,
   userId,
   rosterName,
+  calendarColorById,
   onCellClick,
 }: {
   label: string;
@@ -225,6 +355,7 @@ function SectionRows({
   canManage: boolean;
   userId?: string;
   rosterName?: string | null;
+  calendarColorById: Map<string, string>;
   onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
 }) {
   return (
@@ -263,6 +394,9 @@ function SectionRows({
             {weekDates.map((dateStr) => {
               const block = row.days[dateStr] ?? null;
               const period = block ? getShiftPeriodInfo(block, timeZone) : null;
+              const firstCalId = block?.segments[0]?.calendar_id ?? null;
+              const accentColor =
+                (firstCalId ? calendarColorById.get(firstCalId) : undefined) ?? row.employee.color;
               const cellStyle = !period
                 ? 'border-transparent bg-transparent text-slate-400 hover:bg-[#F8FAFC]'
                 : period.label === 'Mañana'
@@ -283,6 +417,7 @@ function SectionRows({
                     disabled={!canManage}
                     onClick={() => onCellClick({ employee: row.employee, dateStr, block })}
                     title={block ? block.displayLabel : 'Libre'}
+                    style={period ? { borderLeftWidth: 4, borderLeftColor: accentColor } : undefined}
                     className={`inline-flex min-h-11 w-full min-w-[76px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1 text-[11px] font-semibold transition ${cellStyle} ${
                       canManage ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'
                     }`}

@@ -198,6 +198,25 @@ export function CalendarView({
     () => new Set(ownPersonalCalendars.map((c) => c.id)),
     [ownPersonalCalendars],
   );
+  const isCoworkerGroup = useMemo(
+    () => Boolean(activeOrgId && organizations.find((o) => o.id === activeOrgId)?.mode === 'coworker_group'),
+    [organizations, activeOrgId],
+  );
+  const visibleScopeWorkCalendars = useMemo(() => {
+    const seen = new Set<string>();
+    const result: CalendarRow[] = [];
+    for (const cal of [...orgCalendars, ...ownWorkCalendars]) {
+      if (seen.has(cal.id)) continue;
+      seen.add(cal.id);
+      result.push(cal);
+    }
+    return result;
+  }, [orgCalendars, ownWorkCalendars]);
+  const currentScopeCalendars = useMemo(() => {
+    if (scope === 'personal') return ownPersonalCalendars;
+    if (scope === 'org') return visibleScopeWorkCalendars;
+    return [...visibleScopeWorkCalendars, ...ownPersonalCalendars];
+  }, [scope, ownPersonalCalendars, visibleScopeWorkCalendars]);
   const selectableModalCalendars = useMemo(() => {
     if (scope === 'personal') return ownPersonalCalendars;
     if (scope === 'org') return canManage ? workCalendars : ownWorkCalendars;
@@ -250,6 +269,9 @@ export function CalendarView({
         );
       }
       if (!activeOrgId || ev.organization_id !== activeOrgId) return false;
+      if (calendarMap.has(ev.calendar_id) && !visibleCalendarIds.has(ev.calendar_id)) {
+        return false;
+      }
       if (selectedDeptId === 'all' && selectedEmployeeId === 'all' && !employeeSearch.trim()) {
         return true;
       }
@@ -264,6 +286,7 @@ export function CalendarView({
     events,
     scope,
     visibleCalendarIds,
+    calendarMap,
     activeOrgId,
     ownWorkCalIds,
     ownPersonalCalIds,
@@ -320,6 +343,9 @@ export function CalendarView({
       return next;
     });
 
+    const cal = calendars.find((c) => c.id === id);
+    if (!cal || !(cal.user_id === userId || canManage || isCoworkerGroup)) return;
+
     const supabase = createClient();
     void supabase
       .from('calendars')
@@ -328,16 +354,29 @@ export function CalendarView({
   }
 
   function setAllCalendarsVisible(visible: boolean) {
-    setVisibleCalendarIds(visible ? new Set(calendars.map((c) => c.id)) : new Set());
-    if (calendars.length === 0) return;
+    const scopeIds = currentScopeCalendars.map((c) => c.id);
+    setVisibleCalendarIds((prev) => {
+      const next = new Set(prev);
+      for (const id of scopeIds) {
+        if (visible) {
+          next.add(id);
+        } else {
+          next.delete(id);
+        }
+      }
+      return next;
+    });
+
+    const updatableIds = currentScopeCalendars
+      .filter((c) => c.user_id === userId || canManage || isCoworkerGroup)
+      .map((c) => c.id);
+    if (updatableIds.length === 0) return;
+
     const supabase = createClient();
     void supabase
       .from('calendars')
       .update({ is_visible: visible })
-      .in(
-        'id',
-        calendars.map((c) => c.id),
-      );
+      .in('id', updatableIds);
   }
 
   function syncWindowIfNeeded(targetDate: string) {
@@ -880,10 +919,25 @@ export function CalendarView({
             </div>
           )}
 
-          {scope === 'org' && ownWorkCalendars.length > 0 ? (
+          {scope === 'org' && visibleScopeWorkCalendars.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
-              {ownWorkCalendars.map((cal) => {
+              <button
+                type="button"
+                onClick={() => setAllCalendarsVisible(true)}
+                className="min-h-10 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#0F172A] transition active:scale-[0.98] hover:bg-slate-100"
+              >
+                Todos
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllCalendarsVisible(false)}
+                className="min-h-10 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#64748B] transition active:scale-[0.98] hover:bg-[#F8FAFC]"
+              >
+                Ninguno
+              </button>
+              {visibleScopeWorkCalendars.map((cal) => {
                 const active = visibleCalendarIds.has(cal.id);
+                const canEditCal = cal.user_id === userId || canManage;
                 return (
                   <div key={cal.id} className="inline-flex items-center gap-0.5">
                     <button
@@ -902,18 +956,20 @@ export function CalendarView({
                       />
                       {cal.name}
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Editar ${cal.name}`}
-                      onClick={() => openEditCalendarModal(cal)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
+                    {canEditCal ? (
+                      <button
+                        type="button"
+                        aria-label={`Editar ${cal.name}`}
+                        onClick={() => openEditCalendarModal(cal)}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                   </div>
                 );
               })}
-              {canManage && activeOrgId ? (
+              {canManage && activeOrgId && ownWorkCalendars.length > 0 ? (
                 <button
                   type="button"
                   disabled={promotingOwnWork}
@@ -923,6 +979,113 @@ export function CalendarView({
                   {promotingOwnWork ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                   Pasar al cuadrante de equipo
                 </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {scope === 'all' && (visibleScopeWorkCalendars.length > 0 || ownPersonalCalendars.length > 0) ? (
+            <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                  Calendarios visibles
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAllCalendarsVisible(true)}
+                    className="min-h-8 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] transition active:scale-[0.98] hover:bg-slate-100"
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllCalendarsVisible(false)}
+                    className="min-h-8 rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] transition active:scale-[0.98] hover:bg-[#F8FAFC]"
+                  >
+                    Ninguno
+                  </button>
+                </div>
+              </div>
+
+              {visibleScopeWorkCalendars.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-blue-50 px-2 py-1 text-[10px] font-bold tracking-wide text-[#1E3A8A] uppercase">
+                    Trabajo
+                  </span>
+                  {visibleScopeWorkCalendars.map((cal) => {
+                    const active = visibleCalendarIds.has(cal.id);
+                    const canEditCal = cal.user_id === userId || canManage;
+                    return (
+                      <div key={cal.id} className="inline-flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleCalendar(cal.id)}
+                          aria-pressed={active}
+                          className={`inline-flex min-h-9 select-none items-center gap-2 rounded-full border px-3 text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
+                            active
+                              ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                              : 'border-[#E2E8F0] bg-white text-slate-600'
+                          }`}
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
+                            style={{ backgroundColor: cal.color }}
+                          />
+                          {cal.name}
+                        </button>
+                        {canEditCal ? (
+                          <button
+                            type="button"
+                            aria-label={`Editar ${cal.name}`}
+                            onClick={() => openEditCalendarModal(cal)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {ownPersonalCalendars.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold tracking-wide text-emerald-700 uppercase">
+                    Personal
+                  </span>
+                  {ownPersonalCalendars.map((cal) => {
+                    const active = visibleCalendarIds.has(cal.id);
+                    return (
+                      <div key={cal.id} className="inline-flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleCalendar(cal.id)}
+                          aria-pressed={active}
+                          className={`inline-flex min-h-9 select-none items-center gap-2 rounded-full border px-3 text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
+                            active
+                              ? 'border-emerald-700 bg-emerald-700 text-white'
+                              : 'border-[#E2E8F0] bg-white text-slate-600'
+                          }`}
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full ring-1 ring-white/60"
+                            style={{ backgroundColor: cal.color }}
+                          />
+                          {cal.name}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Editar ${cal.name}`}
+                          onClick={() => openEditCalendarModal(cal)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -998,8 +1161,20 @@ export function CalendarView({
           employees={scopedEmployeesForMatrix}
           departments={departments}
           events={filteredEvents}
-          calendars={[...orgCalendars, ...ownWorkCalendars]}
+          calendars={visibleScopeWorkCalendars}
           ownWorkCalendarIds={ownWorkCalIds}
+          personalEvents={
+            scope === 'all'
+              ? filteredEvents.filter(
+                  (ev) => !ev.organization_id && ownPersonalCalIds.has(ev.calendar_id),
+                )
+              : []
+          }
+          personalCalendars={
+            scope === 'all'
+              ? ownPersonalCalendars.map((c) => ({ id: c.id, name: c.name, color: c.color }))
+              : []
+          }
           weekStartDate={getMondayOfWeek(anchorDate)}
           timeZone={timeZone}
           canManage={canManage}
