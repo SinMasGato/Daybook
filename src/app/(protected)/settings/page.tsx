@@ -31,6 +31,7 @@ export default async function SettingsPage() {
       initialOvertimeDelay={settings?.overtime_reminder_delay_minutes ?? 15}
       initialShift1hEnabled={settings?.shift_reminder_1h_enabled ?? true}
       initialShift30mEnabled={settings?.shift_reminder_30m_enabled ?? true}
+      initialPushDiscreteMode={settings?.push_discrete_mode ?? false}
       initialShowMedications={settings?.show_medications ?? true}
       initialRosterName={settings?.roster_name ?? ''}
       initialIcalToken={icalToken}

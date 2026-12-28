@@ -457,6 +457,7 @@ export interface Database {
           overtime_reminder_delay_minutes: number;
           shift_reminder_1h_enabled?: boolean;
           shift_reminder_30m_enabled?: boolean;
+          push_discrete_mode?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
           ical_token?: string | null;
@@ -469,6 +470,7 @@ export interface Database {
           overtime_reminder_delay_minutes?: number;
           shift_reminder_1h_enabled?: boolean;
           shift_reminder_30m_enabled?: boolean;
+          push_discrete_mode?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
           ical_token?: string | null;
@@ -481,6 +483,7 @@ export interface Database {
           overtime_reminder_delay_minutes?: number;
           shift_reminder_1h_enabled?: boolean;
           shift_reminder_30m_enabled?: boolean;
+          push_discrete_mode?: boolean;
           show_medications?: boolean;
           roster_name?: string | null;
           ical_token?: string | null;

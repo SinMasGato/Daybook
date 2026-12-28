@@ -24,6 +24,7 @@ interface SettingsViewProps {
   initialOvertimeDelay: number;
   initialShift1hEnabled?: boolean;
   initialShift30mEnabled?: boolean;
+  initialPushDiscreteMode?: boolean;
   initialShowMedications?: boolean;
   initialRosterName?: string;
   initialIcalToken?: string | null;
@@ -44,6 +45,7 @@ export function SettingsView({
   initialOvertimeDelay,
   initialShift1hEnabled = true,
   initialShift30mEnabled = true,
+  initialPushDiscreteMode = false,
   initialShowMedications = true,
   initialRosterName = '',
   initialIcalToken = null,
@@ -58,6 +60,7 @@ export function SettingsView({
   const [overtimeDelay, setOvertimeDelay] = useState(initialOvertimeDelay);
   const [shift1hEnabled, setShift1hEnabled] = useState(initialShift1hEnabled);
   const [shift30mEnabled, setShift30mEnabled] = useState(initialShift30mEnabled);
+  const [pushDiscreteMode, setPushDiscreteMode] = useState(initialPushDiscreteMode);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +154,7 @@ export function SettingsView({
         ...basePayload,
         shift_reminder_1h_enabled: shift1hEnabled,
         shift_reminder_30m_enabled: shift30mEnabled,
+        push_discrete_mode: pushDiscreteMode,
       });
 
       if (upsertError?.code === '42703' || upsertError?.code === 'PGRST204') {
@@ -160,7 +164,7 @@ export function SettingsView({
           return;
         }
         setSaveMessage(
-          'Ajustes básicos guardados. Para personalizar los avisos previos de 1h y 30m, ejecuta la migración 015 en Supabase.',
+          'Ajustes básicos guardados. Para activar los avisos previos y el modo discreto, ejecuta las migraciones pendientes (015/022) en Supabase.',
         );
         router.refresh();
         return;
@@ -780,6 +784,23 @@ export function SettingsView({
               </span>
             </div>
           )}
+
+          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
+            <div>
+              <span className="block text-sm font-medium text-[#1C1917]">
+                Modo discreto en notificaciones
+              </span>
+              <span className="block text-xs text-[#6B7280]">
+                Oculta nombres de medicinas, turnos y eventos en la pantalla bloqueada del móvil.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={pushDiscreteMode}
+              onChange={(e) => setPushDiscreteMode(e.target.checked)}
+              className="h-5 w-5 shrink-0 rounded border-stone-300 text-[#2D6A4F]"
+            />
+          </label>
 
           <div className="flex flex-wrap gap-2 p-4">
             {pushSupported ? (

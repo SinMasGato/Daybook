@@ -25,6 +25,8 @@ export interface UserCalendarsContext {
 const userIdSchema = z.string().uuid();
 
 const SAFE_SETTINGS_FULL_COLUMNS =
+  'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, push_discrete_mode, show_medications, roster_name, created_at';
+const SAFE_SETTINGS_PRE_022_COLUMNS =
   'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, show_medications, roster_name, created_at';
 const SAFE_SETTINGS_MID_COLUMNS =
   'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, show_medications, roster_name, created_at';
@@ -88,6 +90,7 @@ export const getCurrentUserSettings = cache(
     const supabase = await getRequestSupabase();
     const projections = [
       SAFE_SETTINGS_FULL_COLUMNS,
+      SAFE_SETTINGS_PRE_022_COLUMNS,
       SAFE_SETTINGS_MID_COLUMNS,
       SAFE_SETTINGS_BASE_COLUMNS,
     ];
