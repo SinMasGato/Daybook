@@ -37,6 +37,24 @@ export interface RosterCalendarCandidate {
 }
 
 /**
+ * Determina si una fila del cuadrante semanal corresponde al usuario actual,
+ * comprobando `user_id` o coincidencia por `rosterName`.
+ */
+export function isOwnMatrixEmployee(params: {
+  employee: Pick<EmployeeRow, 'user_id' | 'full_name'>;
+  userId?: string | null;
+  rosterName?: string | null;
+}): boolean {
+  if (params.userId && params.employee.user_id && params.employee.user_id === params.userId) {
+    return true;
+  }
+  if (params.rosterName && matchesRosterWord(params.employee.full_name, params.rosterName)) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Resuelve el empleado correspondiente a un evento del cuadrante aplicando
  * aislamiento multi-tenant estricto y fail-closed ante ambigüedad:
  * 1) `event.employee_id` en `scopedEmployees`

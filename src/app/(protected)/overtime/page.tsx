@@ -1,5 +1,6 @@
 import { OvertimeLedger } from '@/components/OvertimeLedger';
 import {
+  computeMonthlyOvertimeSummaries,
   computeOvertimeSummary,
   shouldLoadTimeClockForOvertime,
 } from '@/lib/services/overtimeService';
@@ -102,7 +103,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       .range(0, OVERTIME_PAGE_SIZE - 1),
     supabase
       .from('overtime_entries')
-      .select('entry_type, minutes, status, voided_at')
+      .select('entry_date, entry_type, minutes, status, voided_at')
       .eq('user_id', user.id),
     loadTimeClock
       ? listTimeClockEntries(supabase, { userId: user.id, limit: 200 }).catch(() => ({
@@ -131,6 +132,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   }
 
   let totalsData: Array<{
+    entry_date: string;
     entry_type: 'earned' | 'used';
     minutes: number;
     status?: string;
@@ -139,13 +141,14 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   if (totalsResult.error) {
     const legacyTotals = await supabase
       .from('overtime_entries')
-      .select('entry_type, minutes, status')
+      .select('entry_date, entry_type, minutes, status')
       .eq('user_id', user.id);
     totalsData = legacyTotals.data ?? [];
   }
 
   const clockEntries: TimeClockEntryRow[] = clockResult.ok ? clockResult.data : [];
   const initialSummary = computeOvertimeSummary(totalsData);
+  const initialMonthlySummaries = computeMonthlyOvertimeSummaries(totalsData);
   const initialTotalCount = entriesCount ?? entriesData.length;
 
   return (
@@ -155,6 +158,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       entries={entriesData}
       initialTotalCount={initialTotalCount}
       initialSummary={initialSummary}
+      initialMonthlySummaries={initialMonthlySummaries}
       workEvents={workEvents}
       openNewOnLoad={openNewOnLoad}
       openRequestOnLoad={openRequestOnLoad}

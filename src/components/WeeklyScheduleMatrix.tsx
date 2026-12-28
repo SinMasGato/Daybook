@@ -5,6 +5,7 @@ import { AlertTriangle, Moon } from 'lucide-react';
 import {
   buildWeeklyScheduleMatrix,
   getShiftPeriodInfo,
+  isOwnMatrixEmployee,
   type DayShiftBlock,
   type RosterCalendarCandidate,
   type ScheduleEventItem,
@@ -26,6 +27,8 @@ interface WeeklyScheduleMatrixProps {
   weekStartDate: string;
   timeZone: string;
   canManage: boolean;
+  userId?: string;
+  rosterName?: string | null;
   onCellClick: (params: {
     employee: EmployeeRow;
     dateStr: string;
@@ -44,6 +47,8 @@ export function WeeklyScheduleMatrix({
   weekStartDate,
   timeZone,
   canManage,
+  userId,
+  rosterName,
   onCellClick,
 }: WeeklyScheduleMatrixProps) {
   const weekDates = useMemo(
@@ -90,8 +95,18 @@ export function WeeklyScheduleMatrix({
       }
     }
 
-    return Array.from(buckets.values()).sort((a, b) => a.order - b.order);
-  }, [departments, rows]);
+    return Array.from(buckets.values())
+      .sort((a, b) => a.order - b.order)
+      .map((section) => ({
+        ...section,
+        rows: [...section.rows].sort((a, b) => {
+          const aOwn = isOwnMatrixEmployee({ employee: a.employee, userId, rosterName });
+          const bOwn = isOwnMatrixEmployee({ employee: b.employee, userId, rosterName });
+          if (aOwn === bOwn) return 0;
+          return aOwn ? -1 : 1;
+        }),
+      }));
+  }, [departments, rows, userId, rosterName]);
 
   const complianceAlerts = useMemo(() => {
     const items: Array<{ id: string; severity: 'warning' | 'critical'; text: string }> = [];
@@ -158,6 +173,8 @@ export function WeeklyScheduleMatrix({
                 weekDates={weekDates}
                 timeZone={timeZone}
                 canManage={canManage}
+                userId={userId}
+                rosterName={rosterName}
                 onCellClick={onCellClick}
               />
             ))}
@@ -196,6 +213,8 @@ function SectionRows({
   weekDates,
   timeZone,
   canManage,
+  userId,
+  rosterName,
   onCellClick,
 }: {
   label: string;
@@ -204,6 +223,8 @@ function SectionRows({
   weekDates: string[];
   timeZone: string;
   canManage: boolean;
+  userId?: string;
+  rosterName?: string | null;
   onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
 }) {
   return (
@@ -218,15 +239,25 @@ function SectionRows({
       </tr>
       {rows.map((row) => {
         const hasCriticalRest = row.restAlerts.some((a) => a.severity === 'critical');
+        const isOwnRow = isOwnMatrixEmployee({ employee: row.employee, userId, rosterName });
         return (
-          <tr key={row.employee.id} className="bg-white">
-            <td className="sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-[#E2E8F0] bg-white bg-clip-padding px-3 py-2 font-medium text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px]">
+          <tr key={row.employee.id} className={isOwnRow ? 'bg-blue-50/50' : 'bg-white'}>
+            <td
+              className={`sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-[#E2E8F0] bg-clip-padding px-3 py-2 font-medium text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px] ${
+                isOwnRow ? 'bg-blue-50/50' : 'bg-white'
+              }`}
+            >
               <div className="flex items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: row.employee.color }}
                 />
                 <span className="truncate">{row.employee.full_name}</span>
+                {isOwnRow ? (
+                  <span className="shrink-0 rounded-md bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-[#1E3A8A]">
+                    Tú
+                  </span>
+                ) : null}
               </div>
             </td>
             {weekDates.map((dateStr) => {

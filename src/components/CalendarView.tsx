@@ -1003,6 +1003,8 @@ export function CalendarView({
           weekStartDate={getMondayOfWeek(anchorDate)}
           timeZone={timeZone}
           canManage={canManage}
+          userId={userId}
+          rosterName={rosterName}
           onCellClick={({ employee, dateStr, block }) => {
             if (!canManage) return;
             setSelectedDate(dateStr);
