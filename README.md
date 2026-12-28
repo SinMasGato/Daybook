@@ -1,18 +1,54 @@
 # Daybook
 
-**PWA *mobile-first* para iOS Safari** diseñada para centralizar turnos de trabajo, entrenamientos, bolsa de horas extras, control diario de medicación y digitalización de horarios/recetas mediante **IA multimodal**, con notificaciones **Web Push** nativas en iPhone.
+**PWA *mobile-first* para iOS Safari y navegador** que unifica turnos de trabajo, horas extras, vacaciones y festivos, notas privadas, control diario de medicación y digitalización de horarios/recetas con **IA multimodal**, con soporte para uso **personal**, **grupo de compañeros** y **empresa (B2B)**.
 
 ---
 
-## Problema y enfoque de producto
+## Modos de uso
 
-Las aplicaciones convencionales fragmentan la rutina diaria entre calendarios, notas de horas extras, alarmas de medicación y capturas de pantalla. **Daybook** unifica todo en una interfaz web instalable (*Progressive Web App*) pensada para reducir la carga cognitiva y el estrés diario:
+Daybook se adapta a tres escenarios desde la misma base de código:
 
-- **Calendario unificado:** Vista semanal y mensual con filtros por calendario (`Trabajo`, `Boxeo`, etc.) y creación/edición rápida.
-- **Importación multimodal con revisión humana (*Human-in-the-loop*):** Lectura de capturas de pantalla y fotos del móvil (incluyendo `HEIC/HEIF` de iOS con compresión automática en cliente) para horarios, medicación y horas extras mediante **Google Gemini**, validado estrictamente con **Zod** antes de permitir editar y confirmar.
-- **Bolsa de horas extras:** Registro diario de horas ganadas y disfrutadas almacenadas en **minutos enteros** (evitando errores de coma flotante), saldo neto acumulado e historial editable con opción **Deshacer**.
-- **Control diario de medicación:** Catálogo de pautas con múltiples tomas diarias, checklist reiniciable por fecha local, registro de hora real de toma y botón **Deshacer**.
-- **Notificaciones Web Push en iPhone (iOS 16.4+):** Suscripción VAPID bajo gesto explícito del usuario en modo *standalone* y motor de recordatorios idempotente.
+- **Personal:** Agenda propia, horas extras, vacaciones/festivos, notas privadas, medicación y recordatorios Web Push totalmente aislados por usuario.
+- **Grupo de compañeros (`coworker_group`):** Comparte **únicamente** el calendario/cuadrante laboral y la comparación `Comparar con…` entre miembros del grupo. Horas extras, notas privadas, medicación y festivos siguen siendo 100 % privados por usuario.
+- **Empresa / B2B (`company`):** Gestión multi-departamento con control de acceso por roles (**RBAC**: `owner`, `manager`, `employee`), fichaje de jornada, aprobaciones, auditoría y exportación de nómina.
+
+---
+
+## Funcionalidades actuales por área
+
+### Panel diario (`/`)
+- Vistas diferenciadas: `PersonalDashboardView` y `CompanyDashboardView`.
+- **Próximo turno** con cuenta atrás y detección de turno partido.
+- **Fichaje rápido** (`TimeClockWidget`) para control de entrada y salida en modo empresa.
+- **Tomas rápidas en 1 clic** (`TodayMedQuickCard`) con confirmación y opción **Deshacer**.
+- **Notas privadas** (`PersonalNotesCard`) con búsqueda y exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
+- **Modo snapshot offline** (`TodayOfflineBanner`) para consultar el resumen del día sin conexión.
+
+### Calendario y Cuadrante (`/calendar`)
+- Ámbitos y filtros: `Todo`, `Solo Trabajo` y `Personal`.
+- Vistas: `Cuadrante`, `Día`, `Semana` y `Mes`.
+- Comparador `Comparar con…` para contrastar turnos con compañeros del grupo.
+- Botón `Copiar mi horario` para compartir la semana por WhatsApp (`weekShareText.ts`, sin datos personales identificables).
+- `Duplicar semana anterior` con previsualización y conservación de hora local ante cambios de horario (DST) (`scheduleService.ts`).
+- Repetición semanal simple en calendarios personales (`1..12` semanas en `CalendarEventModal`).
+- Suscripción de calendario externo vía feed iCal (`/api/calendar/ics`, `ical.ts`).
+
+### Horas Extras, Vacaciones y Festivos (`/overtime`)
+- Workspace unificado: `OvertimeWorkspace`, `OvertimeLedger` y `OvertimeEntryModal`.
+- Preselección automática del turno de hoy y botones rápidos (`Salí ahora`, `+15m`, `+30m`, `+1h`), junto con solicitudes y anulaciones auditables.
+- **Vacaciones y festivos** (`VacationHolidayCard`): saldo anual privado de vacaciones, soporte de medios días (`0.5`) y registro de festivos trabajados/compensados.
+- **Exportación PDF** (`pdfReport.ts`): incluye las vacaciones y festivos como sección adicional independiente en el informe de horas extras, sin duplicar registros ni convertir festivos en horas extras.
+
+### Medicación (`/meds`)
+- `MedsChecklist` con pautas por horas y días de la semana (`days_of_week`).
+- Navegación por fecha local, registro de toma real con **Deshacer** y cálculo de adherencia.
+
+### Equipo, Ajustes e Importación IA (`/team`, `/settings`)
+- **Equipo (`/team`):** `TeamManagerView` con pestañas modulares (`StructureTab`, `ApprovalsTab`, `AccessAuditTab`) y hojas rápidas de invitación y detalle de miembro.
+- **Importación multimodal con revisión humana (`ScreenshotImporter`):** lectura de capturas (incluyendo `HEIC/HEIF` de iOS) con **Google Gemini** y validación estricta con **Zod** exclusivamente en memoria, sin escritura en disco.
+- **Integración opcional con Square POS:** conexión OAuth, sincronización, webhooks (`/api/webhooks/square`) y cifrado de tokens.
+- **Notificaciones Web Push (VAPID):** cron de recordatorios en 2 etapas para turnos, avisos de medicación y apuntes diarios (`/api/cron/reminders`), más utilidades de suscripción, diagnóstico y prueba (`/api/push/*`).
+- **Respaldo y cuenta (`/settings`):** exportación de copia de seguridad JSON y gestión de zona horaria, MFA y privacidad.
 
 ---
 
@@ -20,92 +56,142 @@ Las aplicaciones convencionales fragmentan la rutina diaria entre calendarios, n
 
 ```mermaid
 flowchart LR
-  iPhone["iPhone PWA (Safari Standalone + SW)"] -->|Cookies HttpOnly + Proxy| Next["Next.js 15 App Router (Vercel)"]
-  Next -->|SSR / Cliente RLS| Supa["Supabase (PostgreSQL + Auth + RLS)"]
-  Next -->|Buffer en memoria sin disco| Gemini["Google Gemini API + Zod"]
-  Cron["Cron externo (/api/cron/reminders)"] -->|Bearer CRON_SECRET| Next
-  Next -->|Web Push VAPID| iPhone
+  Client["Cliente PWA (Safari Standalone / Web + SW)"] -->|Cookies HttpOnly + CSP| Proxy["Next.js 16 (src/proxy.ts)"]
+  Proxy --> App["Server Components (React.cache via requestContextService.ts)"]
+  Proxy --> API["API Routes (/api/ai, /api/calendar, /api/cron, /api/health, /api/integrations/square, /api/webhooks/square, /api/push)"]
+  App -->|SSR / RLS| Supa["Supabase (PostgreSQL + Auth + MFA aal2 + RLS)"]
+  API -->|RLS / Admin| Supa
+  API -->|Buffer en memoria sin disco| Gemini["Google Gemini + Zod v4"]
+  Cron["Cron externo"] -->|Bearer CRON_SECRET| API
+  API -->|Web Push VAPID| Client
 ```
 
 ---
 
-## Decisiones de ingeniería y ciberseguridad
+## Seguridad y buenas prácticas
 
-| Área | Implementación | Por qué |
+| Área | Implementación | Propósito |
 | :--- | :--- | :--- |
-| **Aislamiento de datos** | **Row Level Security (RLS)** en las 8 tablas con `(SELECT auth.uid()) = user_id` y validación **anti-IDOR** en claves foráneas (`events`, `medication_logs`, `overtime_entries`). | Garantiza en base de datos que ningún usuario pueda leer ni asociar registros ajenos. |
-| **Autenticación estricta** | Validación con `supabase.auth.getUser()` en `src/proxy.ts` y *Server Components*; acceso Email + Password con registro público desactivado. | `getUser()` verifica firma y revocación en Auth; Email + Password evita que iOS *standalone* pierda la sesión al abrir *Magic Links* en Safari externo. |
-| **Anti *Open Redirect*** | Sanitización estricta del parámetro `next` en `/login` (`sanitizeNextPath`). | Bloquea redirecciones externas (`//evil.com`, esquemas externos o caracteres de control). |
-| **Privacidad y subida segura** | Validación de tamaño (5 MB), MIME y *magic bytes* (`JPEG`, `PNG`, `WEBP`, `HEIC/HEIF`); procesamiento exclusivo en memoria (`Buffer`). | Evita *spoofing* de archivos y garantiza que ninguna captura médica o laboral se almacene en disco o Storage. |
-| **Cron idempotente y seguro** | Comparación en tiempo constante (`crypto.timingSafeEqual`) para `CRON_SECRET`, tabla `notification_logs` con clave `UNIQUE` y limpieza automática de suscripciones `404/410`. | Evita *timing attacks*, impide duplicar avisos aunque el cron se ejecute cada pocos minutos y purga tokens expirados. |
-| **Cabeceras HTTP** | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. | Reduce superficie de *clickjacking*, *MIME sniffing* y exposición de permisos. |
+| **RLS y MFA restrictivo** | Row Level Security estricta en base de datos + función `check_mfa_aal()` restrictiva (migraciones `007`, `017`, `018`, `021`). | Garantiza aislamiento por usuario/organización y exige nivel `aal2` cuando MFA está activo. |
+| **Aislamiento `coworker_group`** | Visibilidad compartida limitada a calendario/cuadrante laboral (`014`). | Mantiene horas extras, notas, medicación y festivos privados por usuario. |
+| **CSP y cabeceras HTTP** | Política de seguridad de contenido y cabeceras en `src/proxy.ts` (`src/lib/security/csp.ts`). | Mitiga XSS, *clickjacking* y *MIME sniffing*. |
+| **Anti *Open Redirect*** | Validación de rutas de retorno en `src/lib/security/redirect.ts`. | Bloquea redirecciones externas o esquemas no permitidos en login. |
+| **Subidas en memoria** | Validación de tamaño, MIME y *magic bytes* antes de enviar el `Buffer` a Gemini. | Evita *spoofing* y que capturas laborales o médicas se guarden en disco o Storage. |
+| **Consultas y errores** | *Explicit selects* sin `select('*')` y tolerancia controlada con `isMissingSchemaError`. | Minimiza exposición de columnas y permite despliegues graduales seguros. |
+| **Cron y secretos** | Verificación de `CRON_SECRET` en tiempo constante (`timingSafeEqual`) y cifrado de tokens de Square (`src/lib/security/encryption.ts`). | Protege contra *timing attacks* y resguarda credenciales de terceros. |
 
 ---
 
 ## Stack tecnológico
 
-- **Framework:** Next.js 15 (App Router), React 19, TypeScript (`strict: true`)
-- **Estilos e iconos:** Tailwind CSS v4, Lucide Icons
-- **Base de datos y Auth:** Supabase (PostgreSQL + `@supabase/ssr` + RLS)
-- **Validación:** Zod (formularios, API Routes y salidas estructuradas de IA)
-- **IA Multimodal:** `@google/genai` (`gemini-2.5-flash` con *fallback* a `gemini-2.0-flash`)
-- **Notificaciones:** Web Push API (`web-push` + Service Worker nativo)
-- **Testing y CI:** Vitest, ESLint, GitHub Actions
+- **Framework:** Next.js 16 (`^16.5.3`, App Router), React 19 (`^19.0.0`), TypeScript 5.8 (`^5.8.3`, `strict`)
+- **Estilos e iconos:** Tailwind CSS v4 (`^4.1.7`), Lucide React (`^1.94.0`)
+- **Base de datos y Auth:** Supabase (`@supabase/ssr ^0.12.7`, `@supabase/supabase-js ^2.49.8`)
+- **Validación:** Zod v4 (`^4.6.7`)
+- **IA Multimodal:** `@google/genai` (`^3.12.0`)
+- **Informes PDF:** `jsPDF` (`^4.2.1`) + `jspdf-autotable` (`^5.0.9`)
+- **Notificaciones:** `web-push` (`^4.0.0`)
+- **Calidad y testing:** Vitest (`^5.1.2`, `npm test`), Playwright (`^1.66.1`, `npm run test:e2e`), ESLint 9 (`^9.27.0`)
 
 ---
 
 ## Estructura del proyecto
 
 ```text
+├── docs/
+│   └── RUNBOOK.md                    # Guía operativa y mantenimiento
+├── e2e/
+│   └── smoke.spec.ts                 # Pruebas E2E de humo (Playwright)
 ├── public/
-│   ├── manifest.webmanifest      # Configuración PWA (standalone, iconos iOS)
-│   ├── sw.js                     # Service Worker (recepción Push y click a ruta)
-│   └── icons/                    # Iconos PNG 180x180, 192x192 y 512x512
+│   ├── manifest.webmanifest          # Configuración PWA
+│   ├── sw.js                         # Service Worker (Push y actualizaciones)
+│   └── icons/                        # Iconos PNG 180x180, 192x192 y 512x512
 ├── src/
 │   ├── app/
-│   │   ├── (protected)/          # Rutas privadas con guard getUser() y shell móvil
-│   │   │   ├── page.tsx          # Vista "Hoy" (resumen diario y progreso)
-│   │   │   ├── calendar/page.tsx # Calendario unificado con filtros
-│   │   │   ├── overtime/page.tsx # Bolsa de horas extras e historial
-│   │   │   ├── meds/page.tsx     # Checklist diario y catálogo de medicación
-│   │   │   └── settings/page.tsx # Zona horaria y suscripción Web Push iOS
+│   │   ├── (protected)/              # calendar/, meds/, overtime/, settings/, team/, page.tsx
 │   │   ├── api/
-│   │   │   ├── ai/parse-screenshot/route.ts
-│   │   │   ├── push/subscribe/route.ts
-│   │   │   └── cron/reminders/route.ts
-│   │   └── login/page.tsx
-│   ├── components/               # UI modular (CalendarView, OvertimeLedger, MedsChecklist, ScreenshotImporter, SettingsView)
+│   │   │   ├── ai/parse-screenshot/
+│   │   │   ├── calendar/ics/
+│   │   │   ├── cron/reminders/
+│   │   │   ├── health/
+│   │   │   ├── integrations/square/  # connect, callback, status, sync, disconnect
+│   │   │   ├── push/                 # subscribe, diagnostic, test
+│   │   │   └── webhooks/square/
+│   │   ├── auth/update-password/
+│   │   ├── login/, mfa-verify/, settings/mfa-setup/
+│   │   └── privacy/, terms/
+│   ├── components/
+│   │   ├── auth/                     # LoginForm, MfaSetupCard, MfaVerifyForm, MfaSignOutButton
+│   │   ├── calendar/                 # CalendarAgendaViews, CalendarEventModal, CalendarManageModals, CalendarMonthGrid
+│   │   ├── dashboard/                # PersonalDashboardView, CompanyDashboardView
+│   │   ├── importer/                 # ImporterPreviewLists, importerUtils
+│   │   ├── layout/                   # ProtectedShell
+│   │   ├── overtime/                 # OvertimeWorkspace, OvertimeEntryModal, VacationHolidayCard
+│   │   ├── settings/                 # SettingsDataAndAccountSection
+│   │   ├── team/                     # StructureTab, ApprovalsTab, AccessAuditTab, InviteQuickSheet, MemberDetailSheet, CenterSelectorSheet
+│   │   └── ...                       # CalendarView, MedsChecklist, OvertimeLedger, PersonalNotesCard, ScreenshotImporter, SettingsView, TeamManagerView, TimeClockWidget, TodayMedQuickCard, TodayOfflineBanner, WeeklyScheduleMatrix
 │   ├── lib/
-│   │   ├── ai/schemas.ts         # Esquemas Zod para salidas de Gemini
-│   │   ├── security/redirect.ts  # Sanitización de rutas de retorno
-│   │   ├── supabase/             # Clientes browser, server y admin (lazy env)
-│   │   ├── validation/           # Esquemas Zod de dominio
-│   │   └── time.ts               # Utilidades de zona horaria y minutos
-│   ├── __tests__/                # Suite unitaria con Vitest
-│   └── proxy.ts                  # Refresco de sesión y protección de rutas
+│   │   ├── ai/                       # models, provider, schemas
+│   │   ├── cron/                     # reminders
+│   │   ├── export/                   # ical, pdfReport, weekShareText
+│   │   ├── integrations/square/      # auth, client, config, squareService
+│   │   ├── push/                     # diagnostic, vapid
+│   │   ├── security/                 # csp, encryption, mfa, push-endpoint, recovery, redirect
+│   │   ├── services/                 # requestContextService, scheduleService, holidayBalanceService, overtimeService, personalNotesService, medicationAdherenceService, dashboardService, hrService, organizationService, payrollExportService, timeClockService, auditService
+│   │   ├── supabase/                 # client, server, admin
+│   │   └── validation/               # calendar, hr, medications, overtime, personalNotes, square, timeClock
+│   ├── __tests__/                    # Suite unitaria con Vitest
+│   └── proxy.ts                      # Middleware/proxy Next.js 16 (sesión, CSP, rutas)
 └── supabase/migrations/
-    └── 001_initial_schema.sql    # Esquema SQL, índices, RLS anti-IDOR y trigger inicial
+    ├── 001_initial_schema.sql
+    ├── ...
+    └── 021_vacations_and_holidays.sql
 ```
+
+### Migraciones de base de datos (`001` a `021`)
+
+- `001_initial_schema.sql` — Esquema base, índices y RLS inicial.
+- `002_organizations_and_roles.sql` — Organizaciones y roles.
+- `003_rate_limits.sql` — Límite de peticiones.
+- `004_org_invites_and_prefs.sql` — Invitaciones y preferencias de organización.
+- `005_audit_and_soft_delete.sql` — Auditoría y borrado lógico.
+- `006_rls_fk_hardening.sql` — Endurecimiento de RLS y claves foráneas.
+- `007_mfa_restrictive_rls.sql` — Políticas RLS restrictivas para MFA (`check_mfa_aal()`).
+- `008_ical_feed_and_overtime_snapshots.sql` — Feed iCal y snapshots de horas extras.
+- `009_b2b_departments_employees.sql` — Departamentos y empleados B2B.
+- `010_hr_rbac_invitations_audit.sql` — RBAC de RRHH, invitaciones y auditoría.
+- `011_time_clock_and_overtime_voiding.sql` — Fichaje y anulación auditable de horas extras.
+- `012_square_pos_integration.sql` — Integración con Square POS.
+- `013_push_event_reminders.sql` — Recordatorios Web Push de eventos.
+- `014_coworker_group_and_preferences.sql` — Modo `coworker_group` y preferencias.
+- `015_shift_two_stage_reminders.sql` — Recordatorios de turno en 2 etapas.
+- `016_immediate_calendar_delete.sql` — Borrado inmediato de calendario.
+- `017_mfa_medications_hardening.sql` — Endurecimiento MFA en medicación.
+- `018_personal_notes.sql` — Notas privadas con RLS y MFA.
+- `019_personal_note_notifications.sql` — Notificaciones de notas privadas.
+- `020_medication_days_of_week.sql` — Días de la semana (`days_of_week`) en pautas de medicación.
+- `021_vacations_and_holidays.sql` — Vacaciones y festivos privados con RLS y MFA.
 
 ---
 
-## Puesta en marcha local
+## Puesta en marcha y comandos
 
 1. **Instalar dependencias:**
    ```bash
    npm install
    ```
 2. **Configurar variables de entorno:**
-   Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`) y `CRON_SECRET`.
-3. **Aplicar la migración SQL:**
-   Ejecuta [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql) en el *SQL Editor* de tu proyecto Supabase.
-4. **Verificar calidad y ejecutar:**
+   Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`), `CRON_SECRET` y, si corresponde, el bloque opcional de **Square POS**. No subas secretos reales al repositorio.
+3. **Aplicar migraciones SQL:**
+   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `021_vacations_and_holidays.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+4. **Comandos principales:**
    ```bash
-   npm run typecheck
-   npm run lint
-   npm test
-   npm run build
-   npm run dev
+   npm run dev        # Servidor de desarrollo local
+   npm run typecheck  # Verificación de tipos TypeScript
+   npm run lint       # Análisis estático ESLint
+   npm test           # Pruebas unitarias (Vitest)
+   npm run test:e2e   # Pruebas E2E (Playwright)
+   npm run build      # Compilación de producción
    ```
 
 ---
