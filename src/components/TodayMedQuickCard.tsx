@@ -14,6 +14,10 @@ import {
   mapMedLogErrorMessage,
   validateQuickMedLogInput,
 } from '@/lib/validation/medications';
+import {
+  enqueueOfflineMedMutation,
+  isOfflineNetworkError,
+} from '@/lib/offlineMutationQueue';
 
 interface TodayMedQuickCardProps {
   userId: string;
@@ -40,6 +44,7 @@ export function TodayMedQuickCard({
   const [prevInitialSummary, setPrevInitialSummary] = useState<TodayMedSummary>(initialSummary);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -82,9 +87,11 @@ export function TodayMedQuickCard({
     }
 
     setErrorMsg(null);
+    setOfflineNotice(null);
     setBusy(true);
     clearUndoTimer();
     const previousSlots = slots;
+    const takenAt = new Date().toISOString();
 
     setSlots((current) =>
       current.map((item) =>
@@ -94,25 +101,76 @@ export function TodayMedQuickCard({
       ),
     );
 
-    const supabase = createClient();
-    const { error } = await supabase.from('medication_logs').upsert(
-      {
-        user_id: userId,
-        medication_id: slot.medicationId,
-        log_date: logDate,
-        scheduled_time: slot.scheduledTime,
+    const queueOffline = async () => {
+      const queued = await enqueueOfflineMedMutation({
+        userId,
+        medicationId: slot.medicationId,
+        logDate,
+        scheduledTime: slot.scheduledTime,
         taken: true,
-        taken_at: new Date().toISOString(),
-      },
-      { onConflict: 'medication_id,log_date,scheduled_time' },
-    );
+        takenAt,
+      });
+      if (!queued.ok) {
+        setSlots(previousSlots);
+        setErrorMsg(queued.error);
+        return false;
+      }
+      setOfflineNotice('Guardado sin conexión · se enviará al recuperar cobertura');
+      return true;
+    };
 
-    setBusy(false);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const queuedOk = await queueOffline();
+      setBusy(false);
+      if (!queuedOk) return;
+    } else {
+      try {
+        const supabase = createClient();
+        const { error } = await supabase.from('medication_logs').upsert(
+          {
+            user_id: userId,
+            medication_id: slot.medicationId,
+            log_date: logDate,
+            scheduled_time: slot.scheduledTime,
+            taken: true,
+            taken_at: takenAt,
+          },
+          { onConflict: 'medication_id,log_date,scheduled_time' },
+        );
 
-    if (error) {
-      setSlots(previousSlots);
-      setErrorMsg(mapMedLogErrorMessage(error));
-      return;
+        if (error) {
+          if (isOfflineNetworkError(error)) {
+            const queuedOk = await queueOffline();
+            setBusy(false);
+            if (!queuedOk) return;
+          } else {
+            setBusy(false);
+            setSlots(previousSlots);
+            setErrorMsg(mapMedLogErrorMessage(error));
+            return;
+          }
+        } else {
+          setBusy(false);
+          router.refresh();
+        }
+      } catch (caught) {
+        if (isOfflineNetworkError(caught)) {
+          const queuedOk = await queueOffline();
+          setBusy(false);
+          if (!queuedOk) return;
+        } else {
+          setBusy(false);
+          setSlots(previousSlots);
+          setErrorMsg(
+            mapMedLogErrorMessage(
+              caught instanceof Error
+                ? { message: caught.message }
+                : (caught as { code?: string | null; message?: string | null } | null),
+            ),
+          );
+          return;
+        }
+      }
     }
 
     setUndoAction({
@@ -125,8 +183,6 @@ export function TodayMedQuickCard({
       setUndoAction(null);
       undoTimerRef.current = null;
     }, 6000);
-
-    router.refresh();
   };
 
   const handleUndo = async () => {
@@ -136,6 +192,7 @@ export function TodayMedQuickCard({
     clearUndoTimer();
     setUndoAction(null);
     setErrorMsg(null);
+    setOfflineNotice(null);
     setBusy(true);
     const previousSlots = slots;
 
@@ -147,28 +204,72 @@ export function TodayMedQuickCard({
       ),
     );
 
-    const supabase = createClient();
-    const { error } = await supabase.from('medication_logs').upsert(
-      {
-        user_id: userId,
-        medication_id: action.medicationId,
-        log_date: logDate,
-        scheduled_time: action.scheduledTime,
+    const queueOfflineUndo = async () => {
+      const queued = await enqueueOfflineMedMutation({
+        userId,
+        medicationId: action.medicationId,
+        logDate,
+        scheduledTime: action.scheduledTime,
         taken: action.previousTaken,
-        taken_at: null,
-      },
-      { onConflict: 'medication_id,log_date,scheduled_time' },
-    );
+        takenAt: null,
+      });
+      if (!queued.ok) {
+        setSlots(previousSlots);
+        setErrorMsg(queued.error);
+        return false;
+      }
+      setOfflineNotice('Guardado sin conexión · se enviará al recuperar cobertura');
+      return true;
+    };
 
-    setBusy(false);
-
-    if (error) {
-      setSlots(previousSlots);
-      setErrorMsg(mapMedLogErrorMessage(error));
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      await queueOfflineUndo();
+      setBusy(false);
       return;
     }
 
-    router.refresh();
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from('medication_logs').upsert(
+        {
+          user_id: userId,
+          medication_id: action.medicationId,
+          log_date: logDate,
+          scheduled_time: action.scheduledTime,
+          taken: action.previousTaken,
+          taken_at: null,
+        },
+        { onConflict: 'medication_id,log_date,scheduled_time' },
+      );
+
+      setBusy(false);
+
+      if (error) {
+        if (isOfflineNetworkError(error)) {
+          await queueOfflineUndo();
+          return;
+        }
+        setSlots(previousSlots);
+        setErrorMsg(mapMedLogErrorMessage(error));
+        return;
+      }
+
+      router.refresh();
+    } catch (caught) {
+      setBusy(false);
+      if (isOfflineNetworkError(caught)) {
+        await queueOfflineUndo();
+        return;
+      }
+      setSlots(previousSlots);
+      setErrorMsg(
+        mapMedLogErrorMessage(
+          caught instanceof Error
+            ? { message: caught.message }
+            : (caught as { code?: string | null; message?: string | null } | null),
+        ),
+      );
+    }
   };
 
   return (
@@ -257,6 +358,12 @@ export function TodayMedQuickCard({
             Deshacer
           </button>
         </div>
+      ) : null}
+
+      {offlineNotice ? (
+        <p role="status" className="mt-2 text-xs font-medium text-amber-800">
+          {offlineNotice}
+        </p>
       ) : null}
 
       {errorMsg ? (

@@ -26,7 +26,14 @@ import {
   isMedicationScheduledOnDate,
 } from '@/lib/time';
 import { findNextPendingMedicationSlot } from '@/lib/services/medicationAdherenceService';
-import { medicationSchema } from '@/lib/validation/medications';
+import {
+  mapMedLogErrorMessage,
+  medicationSchema,
+} from '@/lib/validation/medications';
+import {
+  enqueueOfflineMedMutation,
+  isOfflineNetworkError,
+} from '@/lib/offlineMutationQueue';
 
 type MedicationRow = Database['public']['Tables']['medications']['Row'];
 type MedicationLogRow = Database['public']['Tables']['medication_logs']['Row'];
@@ -128,6 +135,7 @@ export function MedsChecklist({
   const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
 
   if (logDate !== prevLogDate || initialLogs !== prevInitialLogs) {
     const dateChanged = logDate !== prevLogDate;
@@ -184,25 +192,65 @@ export function MedsChecklist({
     medicationId: string,
     scheduledTime: string,
     nextState: SlotState,
-  ): Promise<boolean> {
-    const supabase = createClient();
-    const { error } = await supabase.from('medication_logs').upsert(
-      {
-        user_id: userId,
-        medication_id: medicationId,
-        log_date: logDate,
-        scheduled_time: scheduledTime,
-        taken: nextState.taken,
-        taken_at: nextState.takenAt,
-      },
-      { onConflict: 'medication_id,log_date,scheduled_time' },
-    );
+  ): Promise<{ ok: boolean; offlineQueued: boolean }> {
+    setOfflineNotice(null);
 
-    if (error) {
-      setStatusError('No se pudo actualizar la toma. Inténtalo de nuevo.');
-      return false;
+    const queueOffline = async (): Promise<{ ok: boolean; offlineQueued: boolean }> => {
+      const queued = await enqueueOfflineMedMutation({
+        userId,
+        medicationId,
+        logDate,
+        scheduledTime,
+        taken: nextState.taken,
+        takenAt: nextState.takenAt,
+      });
+      if (!queued.ok) {
+        setStatusError(queued.error);
+        return { ok: false, offlineQueued: false };
+      }
+      setOfflineNotice('Guardado sin conexión · se enviará al recuperar cobertura');
+      return { ok: true, offlineQueued: true };
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return queueOffline();
     }
-    return true;
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from('medication_logs').upsert(
+        {
+          user_id: userId,
+          medication_id: medicationId,
+          log_date: logDate,
+          scheduled_time: scheduledTime,
+          taken: nextState.taken,
+          taken_at: nextState.takenAt,
+        },
+        { onConflict: 'medication_id,log_date,scheduled_time' },
+      );
+
+      if (error) {
+        if (isOfflineNetworkError(error)) {
+          return queueOffline();
+        }
+        setStatusError(mapMedLogErrorMessage(error));
+        return { ok: false, offlineQueued: false };
+      }
+      return { ok: true, offlineQueued: false };
+    } catch (caught) {
+      if (isOfflineNetworkError(caught)) {
+        return queueOffline();
+      }
+      setStatusError(
+        mapMedLogErrorMessage(
+          caught instanceof Error
+            ? { message: caught.message }
+            : (caught as { code?: string | null; message?: string | null } | null),
+        ),
+      );
+      return { ok: false, offlineQueued: false };
+    }
   }
 
   async function handleToggleSlot(medication: MedicationRow, scheduledTime: string) {
@@ -219,8 +267,8 @@ export function MedsChecklist({
       return next;
     });
 
-    const ok = await persistSlot(medication.id, scheduledTime, nextState);
-    if (!ok) {
+    const result = await persistSlot(medication.id, scheduledTime, nextState);
+    if (!result.ok) {
       setSlotStates((prev) => {
         const next = new Map(prev);
         next.set(key, previous);
@@ -241,7 +289,9 @@ export function MedsChecklist({
       setUndoAction(null);
     }, UNDO_TIMEOUT_MS);
 
-    router.refresh();
+    if (!result.offlineQueued) {
+      router.refresh();
+    }
   }
 
   async function handleUndo() {
@@ -256,8 +306,21 @@ export function MedsChecklist({
       return next;
     });
 
-    await persistSlot(action.medicationId, action.scheduledTime, action.previous);
-    router.refresh();
+    const result = await persistSlot(action.medicationId, action.scheduledTime, action.previous);
+    if (!result.ok) {
+      setSlotStates((prev) => {
+        const next = new Map(prev);
+        next.set(action.key, {
+          taken: !action.previous.taken,
+          takenAt: action.previous.taken ? null : new Date().toISOString(),
+        });
+        return next;
+      });
+      return;
+    }
+    if (!result.offlineQueued) {
+      router.refresh();
+    }
   }
 
   function openNewMedModal() {
@@ -504,6 +567,15 @@ export function MedsChecklist({
           />
         </label>
       </div>
+
+      {offlineNotice ? (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900"
+        >
+          {offlineNotice}
+        </div>
+      ) : null}
 
       {statusError ? (
         <div

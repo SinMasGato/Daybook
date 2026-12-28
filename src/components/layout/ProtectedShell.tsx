@@ -16,6 +16,7 @@ import {
 import { PushAutoSync } from '@/components/PushAutoSync';
 import { SwUpdateBanner } from '@/components/SwUpdateBanner';
 import { TimezoneNotice } from '@/components/TimezoneNotice';
+import { OfflineQueueSyncBanner } from '@/components/OfflineQueueSyncBanner';
 import type { Database } from '@/types/database';
 import {
   isCoworkerGroupOnlyView,
@@ -32,6 +33,7 @@ type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 
 interface ProtectedShellProps {
   children: React.ReactNode;
+  userId?: string;
   userEmail: string;
   calendars?: CalendarRow[];
   timezone: string;
@@ -55,6 +57,7 @@ const MOBILE_GRID_COLS: Record<3 | 4 | 5, string> = {
 
 export function ProtectedShell({
   children,
+  userId,
   userEmail,
   timezone,
   showMedications = true,
@@ -185,6 +188,7 @@ export function ProtectedShell({
 
         <main className="min-w-0 flex-1">
           <SwUpdateBanner />
+          <OfflineQueueSyncBanner userId={userId} />
           <TimezoneNotice savedTimezone={timezone} />
           {children}
         </main>
