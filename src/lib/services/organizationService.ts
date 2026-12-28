@@ -228,6 +228,88 @@ export async function createOrganization(
   return { ok: true, data };
 }
 
+/**
+ * Cambia el modo de una organización a `coworker_group` (solo propietario activo).
+ * Registra el cambio en `audit_logs` de forma best-effort sin revertir la operación.
+ */
+export async function switchOrganizationMode(
+  supabase: SupabaseClient<Database>,
+  params: {
+    organizationId: string;
+    targetMode: 'coworker_group';
+    actorUserId: string;
+  },
+): Promise<Result<OrganizationRow>> {
+  const organizationId = params.organizationId.trim();
+  const actorUserId = params.actorUserId.trim();
+  if (!organizationId || !actorUserId) {
+    return {
+      ok: false,
+      error: 'Faltan datos obligatorios para cambiar el modo del grupo.',
+      code: 'VALIDATION_ERROR',
+    };
+  }
+
+  const { data: membership, error: membershipError } = await supabase
+    .from('memberships')
+    .select('role, status')
+    .eq('organization_id', organizationId)
+    .eq('user_id', actorUserId)
+    .maybeSingle();
+
+  if (
+    membershipError ||
+    !membership ||
+    membership.role !== 'owner' ||
+    (membership.status ?? 'active') !== 'active'
+  ) {
+    return {
+      ok: false,
+      error: 'Solo el propietario puede cambiar el modo del grupo.',
+      code: 'FORBIDDEN',
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('organizations')
+    .update({ mode: params.targetMode })
+    .eq('id', organizationId)
+    .select(ORG_FULL_SELECT)
+    .single();
+
+  if (error || !data) {
+    if (isMissingSchemaError(error)) {
+      return {
+        ok: false,
+        code: 'MISSING_SCHEMA',
+        error: 'Falta aplicar la migración 014 para convertir el espacio a Grupo compartido.',
+      };
+    }
+    return {
+      ok: false,
+      code: error?.code ?? 'UPDATE_ERROR',
+      error: error?.message ?? 'No se pudo actualizar el modo de la organización.',
+    };
+  }
+
+  try {
+    await supabase.from('audit_logs').insert({
+      organization_id: organizationId,
+      actor_id: actorUserId,
+      action: 'organization_mode_switched',
+      entity_type: 'organization',
+      entity_id: organizationId,
+      target_type: 'organization',
+      target_id: organizationId,
+      metadata: { target_mode: params.targetMode },
+    });
+  } catch {
+    // Registro de auditoría best-effort: no revierte el cambio de modo ya aplicado.
+  }
+
+  return { ok: true, data };
+}
+
 export async function listOrgMembers(
   supabase: SupabaseClient<Database>,
   organizationId: string,

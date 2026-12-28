@@ -35,6 +35,7 @@ import {
   createEmployee,
   deleteDepartment,
   ensureDefaultDepartments,
+  switchOrganizationMode,
   updateDepartment,
   updateEmployee,
   type DepartmentRow,
@@ -567,6 +568,25 @@ export function TeamManagerView({
     }
   }
 
+  async function handleSwitchToCoworkerGroup(): Promise<boolean> {
+    if (!selectedOrg) return false;
+    setError(null);
+    setNotice(null);
+    const supabase = createClient();
+    const res = await switchOrganizationMode(supabase, {
+      organizationId: selectedOrg.id,
+      targetMode: 'coworker_group',
+      actorUserId: userId,
+    });
+    if (!res.ok) {
+      setError(res.error);
+      return false;
+    }
+    setNotice('Modo actualizado a Grupo compartido. Las horas extras ahora son privadas.');
+    router.refresh();
+    return true;
+  }
+
   async function handleCreateRosterEmployee(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selectedOrg || !canManageRosterEmployees) return;
@@ -935,7 +955,7 @@ export function TeamManagerView({
             Nuevo grupo
           </button>
 
-          {selectedOrg && (permissions.canInviteRoles || isCoworkerGroup) ? (
+          {selectedOrg && permissions.canInviteRoles ? (
             <button
               type="button"
               onClick={() => setInviteSheetOpen(true)}
@@ -1072,29 +1092,38 @@ export function TeamManagerView({
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {activeMembers.map((member) => (
-                  <li
-                    key={member.id}
-                    className="flex items-center justify-between gap-3 px-5 py-3.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#0F172A]">
-                        {getInitials(member.full_name)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[#0F172A]">
-                          {member.full_name}
-                        </p>
-                        {member.email ? (
-                          <p className="truncate text-xs text-[#64748B]">{member.email}</p>
-                        ) : null}
+                {activeMembers.map((member) => {
+                  const isSelf = member.user_id === userId;
+                  return (
+                    <li
+                      key={member.id}
+                      className="flex items-center justify-between gap-3 px-5 py-3.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#0F172A]">
+                          {getInitials(member.full_name)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#0F172A]">
+                            {member.full_name}
+                          </p>
+                          {isSelf && member.email ? (
+                            <p className="truncate text-xs text-[#64748B]">{member.email}</p>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                    <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155] ring-1 ring-[#E2E8F0]">
-                      Miembro
-                    </span>
-                  </li>
-                ))}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                          isSelf
+                            ? 'bg-blue-50 text-[#1E3A8A] ring-blue-200'
+                            : 'bg-[#F8FAFC] text-[#334155] ring-[#E2E8F0]'
+                        }`}
+                      >
+                        {isSelf ? 'Tú' : 'Miembro'}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -1485,6 +1514,10 @@ export function TeamManagerView({
           {/* PESTAÑA: ESTRUCTURA */}
           {effectiveTab === 'structure' ? (
             <StructureTab
+              organizationId={selectedOrg.id}
+              organizationName={selectedOrg.name}
+              isCoworkerGroup={isCoworkerGroup}
+              onSwitchToCoworkerGroup={handleSwitchToCoworkerGroup}
               departments={departments}
               activeMembers={activeMembers}
               unlinkedEmployees={unlinkedEmployees}
@@ -1580,6 +1613,7 @@ export function TeamManagerView({
           actorRole={actorRole}
           actorDepartmentId={currentMembership?.department_id ?? null}
           departments={departments}
+          isCoworkerGroup={isCoworkerGroup}
           onNotice={(msg) => setNotice(msg)}
         />
       ) : null}

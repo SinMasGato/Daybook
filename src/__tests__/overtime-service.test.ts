@@ -6,6 +6,7 @@ import {
   computeMonthlyOvertimeSummaries,
   computeOvertimeSummary,
   partitionWorkEventsForDate,
+  resolveOvertimeInsertStatus,
   reviewOvertimeEntry,
   reviewOvertimeWithAudit,
   sanitizeCsvCell,
@@ -40,6 +41,22 @@ describe('shouldLoadTimeClockForOvertime', () => {
     expect(shouldLoadTimeClockForOvertime([])).toBe(true);
     expect(shouldLoadTimeClockForOvertime([companyOrg])).toBe(true);
     expect(shouldLoadTimeClockForOvertime([coworkerOrg, companyOrg])).toBe(true);
+  });
+});
+
+describe('resolveOvertimeInsertStatus', () => {
+  it('devuelve approved para personal o coworker_group y pending para company o desconocida', () => {
+    const orgs = [
+      { id: 'org-coworker', mode: 'coworker_group' as const },
+      { id: 'org-company', mode: 'company' as const },
+    ];
+
+    expect(resolveOvertimeInsertStatus(orgs, null)).toBe('approved');
+    expect(resolveOvertimeInsertStatus(orgs, undefined)).toBe('approved');
+    expect(resolveOvertimeInsertStatus(orgs, '')).toBe('approved');
+    expect(resolveOvertimeInsertStatus(orgs, 'org-coworker')).toBe('approved');
+    expect(resolveOvertimeInsertStatus(orgs, 'org-company')).toBe('pending');
+    expect(resolveOvertimeInsertStatus(orgs, 'org-unknown')).toBe('pending');
   });
 });
 

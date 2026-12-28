@@ -26,6 +26,20 @@ export function shouldLoadTimeClockForOvertime(
   return !isCoworkerGroupOnlyView(organizations);
 }
 
+/**
+ * Resuelve el estado inicial de una entrada de horas extras según el ámbito.
+ * Personal o `coworker_group` se guardan como `approved`; `company` o desconocida como `pending`.
+ */
+export function resolveOvertimeInsertStatus(
+  organizations: Array<Pick<OrganizationWithRole, 'id' | 'mode'>>,
+  orgIdToSave: string | null | undefined,
+): 'approved' | 'pending' {
+  if (!orgIdToSave) return 'approved';
+  const org = organizations.find((o) => o.id === orgIdToSave);
+  if (org?.mode === 'coworker_group') return 'approved';
+  return 'pending';
+}
+
 export interface OvertimeSummary {
   earnedMinutes: number;
   usedMinutes: number;

@@ -17,6 +17,7 @@ interface InviteQuickSheetProps {
   actorRole: OrganizationRole;
   actorDepartmentId: string | null;
   departments: DepartmentRow[];
+  isCoworkerGroup?: boolean;
   onNotice?: (message: string) => void;
 }
 
@@ -29,6 +30,7 @@ export function InviteQuickSheet({
   actorRole,
   actorDepartmentId,
   departments,
+  isCoworkerGroup = false,
   onNotice,
 }: InviteQuickSheetProps) {
   const router = useRouter();
@@ -76,10 +78,14 @@ export function InviteQuickSheet({
           organization_id: organizationId,
           invited_name: invitedName,
           invited_email: invitedEmail.trim() || null,
-          role: isOwner ? role : 'employee',
-          department_id: isOwner ? departmentId || null : actorDepartmentId,
-          job_title: jobTitle.trim() || null,
-          weekly_contract_hours: Number.isFinite(parsedHours) ? parsedHours : 40,
+          role: isCoworkerGroup ? 'employee' : isOwner ? role : 'employee',
+          department_id: isCoworkerGroup ? null : isOwner ? departmentId || null : actorDepartmentId,
+          job_title: isCoworkerGroup ? null : jobTitle.trim() || null,
+          weekly_contract_hours: isCoworkerGroup
+            ? 40
+            : Number.isFinite(parsedHours)
+              ? parsedHours
+              : 40,
           expires_in_hours: 48,
         },
         actorId,
@@ -229,90 +235,94 @@ export function InviteQuickSheet({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="invite-role"
-                    className="text-xs font-semibold text-[#0F172A]"
-                  >
-                    Rol
-                  </label>
-                  <select
-                    id="invite-role"
-                    value={isOwner ? role : 'employee'}
-                    disabled={!isOwner}
-                    onChange={(e) => setRole(e.target.value as OrganizationRole)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
-                  >
-                    <option value="employee">Empleado</option>
-                    {isOwner ? <option value="manager">Encargado</option> : null}
-                    {isOwner ? <option value="advisor">Gestoría (solo lectura)</option> : null}
-                    {isOwner ? <option value="owner">Propietario</option> : null}
-                  </select>
-                </div>
+              {!isCoworkerGroup ? (
+                <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="invite-role"
+                        className="text-xs font-semibold text-[#0F172A]"
+                      >
+                        Rol
+                      </label>
+                      <select
+                        id="invite-role"
+                        value={isOwner ? role : 'employee'}
+                        disabled={!isOwner}
+                        onChange={(e) => setRole(e.target.value as OrganizationRole)}
+                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
+                      >
+                        <option value="employee">Empleado</option>
+                        {isOwner ? <option value="manager">Encargado</option> : null}
+                        {isOwner ? <option value="advisor">Gestoría (solo lectura)</option> : null}
+                        {isOwner ? <option value="owner">Propietario</option> : null}
+                      </select>
+                    </div>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="invite-dept"
-                    className="text-xs font-semibold text-[#0F172A]"
-                  >
-                    Departamento
-                  </label>
-                  <select
-                    id="invite-dept"
-                    value={isOwner ? departmentId : (actorDepartmentId ?? '')}
-                    disabled={!isOwner}
-                    onChange={(e) => setDepartmentId(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
-                  >
-                    <option value="">Cocina</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="invite-dept"
+                        className="text-xs font-semibold text-[#0F172A]"
+                      >
+                        Departamento
+                      </label>
+                      <select
+                        id="invite-dept"
+                        value={isOwner ? departmentId : (actorDepartmentId ?? '')}
+                        disabled={!isOwner}
+                        onChange={(e) => setDepartmentId(e.target.value)}
+                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
+                      >
+                        <option value="">Cocina</option>
+                        {departments.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="invite-job"
-                    className="text-xs font-semibold text-[#0F172A]"
-                  >
-                    Puesto
-                  </label>
-                  <input
-                    id="invite-job"
-                    type="text"
-                    maxLength={80}
-                    value={jobTitle}
-                    onChange={(e) => setJobTitle(e.target.value)}
-                    placeholder="Ej. Camarero"
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
-                  />
-                </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="invite-job"
+                        className="text-xs font-semibold text-[#0F172A]"
+                      >
+                        Puesto
+                      </label>
+                      <input
+                        id="invite-job"
+                        type="text"
+                        maxLength={80}
+                        value={jobTitle}
+                        onChange={(e) => setJobTitle(e.target.value)}
+                        placeholder="Ej. Camarero"
+                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                      />
+                    </div>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="invite-hours"
-                    className="text-xs font-semibold text-[#0F172A]"
-                  >
-                    Horas semanales
-                  </label>
-                  <input
-                    id="invite-hours"
-                    type="number"
-                    min={1}
-                    max={80}
-                    step={0.5}
-                    value={weeklyHours}
-                    onChange={(e) => setWeeklyHours(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
-                  />
-                </div>
-              </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="invite-hours"
+                        className="text-xs font-semibold text-[#0F172A]"
+                      >
+                        Horas semanales
+                      </label>
+                      <input
+                        id="invite-hours"
+                        type="number"
+                        min={1}
+                        max={80}
+                        step={0.5}
+                        value={weeklyHours}
+                        onChange={(e) => setWeeklyHours(e.target.value)}
+                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : null}
 
               <div className="space-y-1">
                 <label
