@@ -8,6 +8,7 @@ import {
   joinOrganizationByCode,
   listUserOrganizations,
   normalizeOrgSlug,
+  switchOrganizationMode,
 } from '@/lib/services/organizationService';
 
 describe('normalizeOrgSlug', () => {
@@ -180,5 +181,134 @@ describe('joinOrganizationByCode', () => {
       p_code: 'DBK-AB34CD',
     });
     expect(result).toEqual({ ok: true, data: fakeOrg });
+  });
+});
+
+describe('switchOrganizationMode', () => {
+  it('bloquea con FORBIDDEN si el actor no es owner activo', async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { role: 'manager', status: 'active' },
+      error: null,
+    });
+    const eq2 = vi.fn().mockReturnValue({ maybeSingle });
+    const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
+    const from = vi.fn((table: string) => {
+      if (table === 'memberships') {
+        return { select: vi.fn().mockReturnValue({ eq: eq1 }) };
+      }
+      throw new Error(`No debería llamarse a ${table}`);
+    });
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await switchOrganizationMode(mockSupabase, {
+      organizationId: 'org-1',
+      targetMode: 'coworker_group',
+      actorUserId: 'user-manager',
+    });
+
+    expect(result).toMatchObject({ ok: false, code: 'FORBIDDEN' });
+  });
+
+  it('actualiza mode a coworker_group y registra audit_logs cuando el actor es owner activo', async () => {
+    const updatedOrg = {
+      id: 'org-1',
+      name: 'Bistro',
+      slug: 'bistro',
+      mode: 'coworker_group',
+      created_by: 'user-owner',
+      created_at: '2026-12-20T10:00:00Z',
+    };
+    const auditInsert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn((table: string) => {
+      if (table === 'memberships') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { role: 'owner', status: 'active' },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'organizations') {
+        return {
+          update: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({ data: updatedOrg, error: null }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'audit_logs') {
+        return { insert: auditInsert };
+      }
+      throw new Error(`Tabla inesperada: ${table}`);
+    });
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await switchOrganizationMode(mockSupabase, {
+      organizationId: 'org-1',
+      targetMode: 'coworker_group',
+      actorUserId: 'user-owner',
+    });
+
+    expect(result).toEqual({ ok: true, data: updatedOrg });
+    expect(auditInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organization_id: 'org-1',
+        actor_id: 'user-owner',
+        action: 'organization_mode_switched',
+        metadata: { target_mode: 'coworker_group' },
+      }),
+    );
+  });
+
+  it('devuelve MISSING_SCHEMA si falta la columna mode (migración 014)', async () => {
+    const from = vi.fn((table: string) => {
+      if (table === 'memberships') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { role: 'owner', status: 'active' },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === 'organizations') {
+        return {
+          update: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: null,
+                  error: { code: '42703', message: 'column "mode" does not exist' },
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      throw new Error(`Tabla inesperada: ${table}`);
+    });
+    const mockSupabase = { from } as unknown as SupabaseClient<Database>;
+
+    const result = await switchOrganizationMode(mockSupabase, {
+      organizationId: 'org-1',
+      targetMode: 'coworker_group',
+      actorUserId: 'user-owner',
+    });
+
+    expect(result).toMatchObject({ ok: false, code: 'MISSING_SCHEMA' });
   });
 });

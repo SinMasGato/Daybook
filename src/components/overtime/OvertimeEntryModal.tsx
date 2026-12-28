@@ -10,6 +10,7 @@ import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overt
 import {
   computeOvertimeMinutesFromExitTime,
   partitionWorkEventsForDate,
+  resolveOvertimeInsertStatus,
   type WorkEventOption,
 } from '@/lib/services/overtimeService';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
@@ -240,6 +241,7 @@ function OvertimeEntryForm({
     try {
       const supabase = createClient();
       const orgIdToSave = parsedOrgId.data;
+      const resolvedStatus = resolveOvertimeInsertStatus(organizations, orgIdToSave);
       const payload = {
         entry_date: parsed.data.entry_date,
         entry_type: parsed.data.entry_type,
@@ -247,8 +249,8 @@ function OvertimeEntryForm({
         event_id: parsed.data.event_id ?? null,
         notes: parsed.data.notes ?? null,
         ...(orgIdToSave
-          ? { organization_id: orgIdToSave, status: 'pending' as const }
-          : { organization_id: null }),
+          ? { organization_id: orgIdToSave, status: resolvedStatus }
+          : { organization_id: null, status: resolvedStatus }),
       };
 
       const { error } = editingEntry

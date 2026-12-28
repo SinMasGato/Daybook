@@ -125,12 +125,13 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   const timeZone = settings?.timezone ?? 'Europe/Madrid';
 
   if (selectedOrg) {
+    const isCoworkerGroup = selectedOrg.mode === 'coworker_group';
     const isOwner = selectedOrg.role === 'owner';
     const isManager = selectedOrg.role === 'owner' || selectedOrg.role === 'manager';
     const isAdvisor = selectedOrg.role === 'advisor';
     const canViewInvitations = isManager || isAdvisor;
-    const canViewAudit = isOwner || isAdvisor;
-    const canViewPayroll = isOwner || isAdvisor || isManager;
+    const canViewAudit = !isCoworkerGroup && (isOwner || isAdvisor);
+    const canViewPayroll = !isCoworkerGroup && (isOwner || isAdvisor || isManager);
 
     const { startIso: eventsStartIso, endIso: eventsEndIso } = getPayrollEventWindowIso();
 
@@ -146,7 +147,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       clockResult,
     ] = await Promise.all([
       listOrgMembersWithProfiles(supabase, selectedOrg.id),
-      listOrgOvertimeEntries(supabase, selectedOrg.id),
+      isCoworkerGroup
+        ? Promise.resolve({ ok: true as const, data: [] as OvertimeEntryRow[] })
+        : listOrgOvertimeEntries(supabase, selectedOrg.id),
       isManager
         ? listOrgInvites(supabase, selectedOrg.id)
         : Promise.resolve({ ok: true as const, data: [] as OrganizationInviteRow[] }),
@@ -213,44 +216,46 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       auditLogs = auditResult.data;
     }
 
-    // Calcular estado de 2FA solo para mandos (owner/manager), sin exponer secretos ni IDs de factores
-    const managerMembers = members.filter(
-      (m) => (m.role === 'owner' || m.role === 'manager') && (m.status ?? 'active') === 'active',
-    );
-    const hasAdminKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-    let adminClient: ReturnType<typeof createAdminClient> | null = null;
-    if (hasAdminKey && managerMembers.some((m) => m.user_id !== user.id)) {
-      try {
-        adminClient = createAdminClient();
-      } catch {
-        adminClient = null;
-      }
-    }
-
-    await Promise.all(
-      managerMembers.map(async (m) => {
-        if (m.user_id === user.id) {
-          mfaStatusByUserId[m.user_id] =
-            user.factors?.some((f) => f.status === 'verified') ?? false;
-          return;
-        }
-        if (!adminClient) {
-          mfaStatusByUserId[m.user_id] = null;
-          return;
-        }
+    // En coworker_group se omite por completo el estado 2FA de terceros
+    if (!isCoworkerGroup) {
+      const managerMembers = members.filter(
+        (m) => (m.role === 'owner' || m.role === 'manager') && (m.status ?? 'active') === 'active',
+      );
+      const hasAdminKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+      let adminClient: ReturnType<typeof createAdminClient> | null = null;
+      if (hasAdminKey && managerMembers.some((m) => m.user_id !== user.id)) {
         try {
-          const { data: factorsData, error: factorsError } =
-            await adminClient.auth.admin.mfa.listFactors({ userId: m.user_id });
-          if (factorsError || !factorsData) {
+          adminClient = createAdminClient();
+        } catch {
+          adminClient = null;
+        }
+      }
+
+      await Promise.all(
+        managerMembers.map(async (m) => {
+          if (m.user_id === user.id) {
+            mfaStatusByUserId[m.user_id] =
+              user.factors?.some((f) => f.status === 'verified') ?? false;
+            return;
+          }
+          if (!adminClient) {
             mfaStatusByUserId[m.user_id] = null;
             return;
           }
-          mfaStatusByUserId[m.user_id] = factorsData.factors.some((f) => f.status === 'verified');
-        } catch {
-          mfaStatusByUserId[m.user_id] = null;
-        }
-      }),
-    );
+          try {
+            const { data: factorsData, error: factorsError } =
+              await adminClient.auth.admin.mfa.listFactors({ userId: m.user_id });
+            if (factorsError || !factorsData) {
+              mfaStatusByUserId[m.user_id] = null;
+              return;
+            }
+            mfaStatusByUserId[m.user_id] = factorsData.factors.some((f) => f.status === 'verified');
+          } catch {
+            mfaStatusByUserId[m.user_id] = null;
+          }
+        }),
+      );
+    }
   }
 
   return (

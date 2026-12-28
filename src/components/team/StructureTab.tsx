@@ -1,6 +1,6 @@
 'use client';
 
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Building2,
   Check,
@@ -21,6 +21,10 @@ import { formatMinutesToHoursMinutes } from '@/lib/time';
 import type { OrganizationRole } from '@/types/database';
 
 interface StructureTabProps {
+  organizationId?: string;
+  organizationName?: string;
+  isCoworkerGroup?: boolean;
+  onSwitchToCoworkerGroup?: () => Promise<boolean>;
   departments: DepartmentRow[];
   activeMembers: MemberWithProfile[];
   unlinkedEmployees: EmployeeRow[];
@@ -68,6 +72,9 @@ interface StructureTabProps {
 
 export function StructureTab(props: StructureTabProps) {
   const {
+    organizationName,
+    isCoworkerGroup = false,
+    onSwitchToCoworkerGroup,
     departments,
     activeMembers,
     unlinkedEmployees,
@@ -112,6 +119,22 @@ export function StructureTab(props: StructureTabProps) {
     savingPolicies,
     onSavePolicies: handleSavePolicies,
   } = props;
+
+  const [confirmModeSwitch, setConfirmModeSwitch] = useState(false);
+  const [switchingMode, setSwitchingMode] = useState(false);
+
+  async function handleConfirmModeSwitch() {
+    if (!onSwitchToCoworkerGroup) return;
+    setSwitchingMode(true);
+    try {
+      const ok = await onSwitchToCoworkerGroup();
+      if (ok) {
+        setConfirmModeSwitch(false);
+      }
+    } finally {
+      setSwitchingMode(false);
+    }
+  }
 
   return (
             <div className="space-y-4">
@@ -540,6 +563,52 @@ export function StructureTab(props: StructureTabProps) {
                   </button>
                 ) : null}
               </form>
+
+              {/* Modo de privacidad del grupo (solo propietario en modo company) */}
+              {isOwner && !isCoworkerGroup && onSwitchToCoworkerGroup ? (
+                <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs sm:p-5">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-amber-950">
+                      Modo de privacidad del grupo
+                    </h3>
+                    <p className="text-xs text-amber-900">
+                      Convierte {organizationName ? `«${organizationName}»` : 'este espacio'} a{' '}
+                      <strong>Grupo compartido</strong>: solo se compartirán los horarios y las
+                      horas extras de cada compañero pasarán a ser 100% privadas.
+                    </p>
+                  </div>
+
+                  {!confirmModeSwitch ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmModeSwitch(true)}
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg border border-amber-300 bg-white px-4 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
+                    >
+                      Pasar a Grupo compartido
+                    </button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={switchingMode}
+                        onClick={() => void handleConfirmModeSwitch()}
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-4 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-50"
+                      >
+                        {switchingMode ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                        Confirmar cambio a Grupo compartido
+                      </button>
+                      <button
+                        type="button"
+                        disabled={switchingMode}
+                        onClick={() => setConfirmModeSwitch(false)}
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] hover:bg-[#F8FAFC] disabled:opacity-50"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
   );
 }
