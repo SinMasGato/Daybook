@@ -33,6 +33,7 @@ import {
   PERSONAL_COLOR_PALETTE,
   WORK_COLOR_PALETTE,
   buildIsoWithLocalOffset,
+  computeScheduleImportDiff,
   getCompatibleCalendarsForBucket,
   parseTargetBucket,
   prepareImageForUpload,
@@ -40,6 +41,8 @@ import {
   type EditableMedicationRow,
   type EditableOvertimeRow,
   type EditableScheduleRow,
+  type ExistingScheduleEventRow,
+  type ScheduleSaveStrategy,
 } from '@/components/importer/importerUtils';
 import { ImporterPreviewLists } from '@/components/importer/ImporterPreviewLists';
 
@@ -70,10 +73,9 @@ export function ScreenshotImporter({
   const [medRows, setMedRows] = useState<EditableMedicationRow[]>([]);
   const [overtimeRows, setOvertimeRows] = useState<EditableOvertimeRow[]>([]);
   const [existingScheduleCount, setExistingScheduleCount] = useState(0);
-  const [scheduleSaveStrategy, setScheduleSaveStrategy] = useState<'skip_duplicates' | 'replace'>('skip_duplicates');
-  const [existingScheduleEvents, setExistingScheduleEvents] = useState<
-    Array<{ id: string; calendar_id: string; title: string; start_time: string }>
-  >([]);
+  const [scheduleSaveStrategy, setScheduleSaveStrategy] = useState<ScheduleSaveStrategy>('apply_diff');
+  const [deleteRemovedCandidates, setDeleteRemovedCandidates] = useState(false);
+  const [existingScheduleEvents, setExistingScheduleEvents] = useState<ExistingScheduleEventRow[]>([]);
 
   if (open !== prevOpen) {
     setPrevOpen(open);
@@ -111,7 +113,8 @@ export function ScreenshotImporter({
     setOvertimeRows([]);
     setExistingScheduleCount(0);
     setExistingScheduleEvents([]);
-    setScheduleSaveStrategy('skip_duplicates');
+    setScheduleSaveStrategy('apply_diff');
+    setDeleteRemovedCandidates(false);
     onClose();
   }
 
@@ -130,14 +133,53 @@ export function ScreenshotImporter({
     return workMatch?.id ?? bucketCalendars[0]?.id ?? '';
   }
 
+  async function fetchExistingScheduleEventsForBucket(
+    dates: string[],
+    bucket: string,
+  ): Promise<ExistingScheduleEventRow[]> {
+    if (dates.length === 0) return [];
+    const sorted = [...dates].sort();
+    const minDate = addDaysToIsoDate(sorted[0], -1);
+    const maxDate = addDaysToIsoDate(sorted[sorted.length - 1], 1);
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return [];
+
+    const parsed = parseTargetBucket(bucket);
+    let query = supabase
+      .from('events')
+      .select('id, calendar_id, employee_id, organization_id, title, start_time, end_time')
+      .gte('start_time', `${minDate}T00:00:00Z`)
+      .lte('start_time', `${maxDate}T23:59:59Z`);
+
+    if (parsed.kind === 'org' && parsed.orgId) {
+      query = query.eq('organization_id', parsed.orgId);
+    } else {
+      query = query.eq('user_id', user.id).is('organization_id', null);
+    }
+
+    const { data: existingEvents } = await query;
+    return existingEvents ?? [];
+  }
+
   function handleTargetBucketChange(nextBucket: string) {
     setTargetBucket(nextBucket);
+    setDeleteRemovedCandidates(false);
     setScheduleRows((prev) =>
       prev.map((row) => ({
         ...row,
         calendarId: pickDefaultCalendarId(row.suggestedCategory, nextBucket),
       })),
     );
+    if (step === 'review' && mode === 'schedule' && scheduleRows.length > 0) {
+      const dates = scheduleRows.map((r) => r.date);
+      void fetchExistingScheduleEventsForBucket(dates, nextBucket).then((found) => {
+        setExistingScheduleEvents(found);
+        setExistingScheduleCount(found.length);
+      });
+    }
   }
 
   function handleAddFiles(fileList: FileList | null) {
@@ -256,26 +298,14 @@ export function ScreenshotImporter({
 
         const dates = items.map((item) => item.date).sort();
         if (dates.length > 0) {
-          const minDate = dates[0];
-          const maxDate = addDaysToIsoDate(dates[dates.length - 1], 1);
-          const supabase = createClient();
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          if (user) {
-            const { data: existingEvents } = await supabase
-              .from('events')
-              .select('id, calendar_id, title, start_time')
-              .eq('user_id', user.id)
-              .gte('start_time', `${minDate}T00:00:00Z`)
-              .lte('start_time', `${maxDate}T23:59:59Z`);
-            const found = existingEvents ?? [];
-            setExistingScheduleEvents(found);
-            setExistingScheduleCount(found.length);
-          }
+          const found = await fetchExistingScheduleEventsForBucket(dates, targetBucket);
+          setExistingScheduleEvents(found);
+          setExistingScheduleCount(found.length);
+          setDeleteRemovedCandidates(false);
         } else {
           setExistingScheduleEvents([]);
           setExistingScheduleCount(0);
+          setDeleteRemovedCandidates(false);
         }
       } else if (mode === 'overtime') {
         const items = combinedItems as OvertimeParsedItem[];
@@ -581,6 +611,8 @@ export function ScreenshotImporter({
         });
 
         let finalInserts = inserts;
+        const idsToDelete: string[] = [];
+
         if (existingScheduleEvents.length > 0) {
           const targetDates = new Set(selectedRows.map((r) => r.date));
           const targetCalIds = new Set(inserts.map((r) => r.calendar_id));
@@ -589,14 +621,35 @@ export function ScreenshotImporter({
             return targetDates.has(evLocal.dateStr) && targetCalIds.has(ev.calendar_id);
           });
 
-          if (scheduleSaveStrategy === 'replace' && matchingExisting.length > 0) {
-            await supabase
-              .from('events')
-              .delete()
-              .in(
-                'id',
-                matchingExisting.map((ev) => ev.id),
-              );
+          if (scheduleSaveStrategy === 'apply_diff') {
+            const currentDiff = computeScheduleImportDiff({
+              incomingRows: scheduleRows,
+              existingEvents: existingScheduleEvents,
+              calendars: knownCalendars,
+              targetBucket,
+              timeZone: timezone,
+            });
+            const allowedExistingIds = new Set(matchingExisting.map((ev) => ev.id));
+            finalInserts = [];
+            selectedRows.forEach((row, idx) => {
+              const entry = currentDiff.byRowId[row.id];
+              if (entry?.status === 'unchanged') {
+                return;
+              }
+              if (entry?.status === 'changed' && entry.existingEventId && allowedExistingIds.has(entry.existingEventId)) {
+                idsToDelete.push(entry.existingEventId);
+              }
+              finalInserts.push(inserts[idx]);
+            });
+            if (deleteRemovedCandidates) {
+              for (const removed of currentDiff.removedCandidates) {
+                if (allowedExistingIds.has(removed.id)) {
+                  idsToDelete.push(removed.id);
+                }
+              }
+            }
+          } else if (scheduleSaveStrategy === 'replace' && matchingExisting.length > 0) {
+            idsToDelete.push(...matchingExisting.map((ev) => ev.id));
           } else if (scheduleSaveStrategy === 'skip_duplicates' && matchingExisting.length > 0) {
             const existingKeys = new Set(
               matchingExisting.map((ev) => {
@@ -609,6 +662,22 @@ export function ScreenshotImporter({
               const key = `${ins.calendar_id}|${insLocal.dateStr}|${insLocal.timeStr}|${ins.title.toLowerCase()}`;
               return !existingKeys.has(key);
             });
+          }
+        }
+
+        // Los payloads de inserción ya están preparados y validados antes de ejecutar cualquier DELETE.
+        const uniqueDeleteIds = Array.from(new Set(idsToDelete));
+        if (uniqueDeleteIds.length > 0) {
+          let deleteQuery = supabase.from('events').delete().in('id', uniqueDeleteIds);
+          if (normalizedTargetOrgId) {
+            deleteQuery = deleteQuery.eq('organization_id', normalizedTargetOrgId);
+          } else {
+            deleteQuery = deleteQuery.eq('user_id', user.id).is('organization_id', null);
+          }
+          const { error: deleteError } = await deleteQuery;
+          if (deleteError) {
+            setError('No se pudieron actualizar los turnos existentes.');
+            return;
           }
         }
 
@@ -702,6 +771,13 @@ export function ScreenshotImporter({
         .filter((name): name is string => Boolean(name)),
     ),
   );
+  const scheduleDiff = computeScheduleImportDiff({
+    incomingRows: scheduleRows,
+    existingEvents: existingScheduleEvents,
+    calendars,
+    targetBucket,
+    timeZone: timezone,
+  });
 
   const selectedOvertimeRows = overtimeRows.filter((row) => row.selected);
   const selectedOvertimeNetMinutes = selectedOvertimeRows.reduce((acc, row) => {
@@ -894,6 +970,9 @@ export function ScreenshotImporter({
               existingScheduleCount={existingScheduleCount}
               scheduleSaveStrategy={scheduleSaveStrategy}
               setScheduleSaveStrategy={setScheduleSaveStrategy}
+              scheduleDiff={scheduleDiff}
+              deleteRemovedCandidates={deleteRemovedCandidates}
+              setDeleteRemovedCandidates={setDeleteRemovedCandidates}
               detectedPersons={detectedPersons}
               overtimeRows={overtimeRows}
               setOvertimeRows={setOvertimeRows}
