@@ -8,8 +8,10 @@ import {
   Copy,
   CopyPlus,
   Loader2,
+  Paintbrush,
   Pencil,
   Plus,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -40,6 +42,14 @@ import {
   resolveEventEmployeeId,
 } from '@/lib/services/scheduleService';
 import { buildWeekShareText } from '@/lib/export/weekShareText';
+import {
+  buildShiftPayloadsFromTemplate,
+  createUserShiftTemplate,
+  DEFAULT_SHIFT_TEMPLATE_PRESETS,
+  deleteUserShiftTemplate,
+  type ShiftTemplateItem,
+} from '@/lib/services/shiftTemplateService';
+import { MAX_PAINT_MONTH_DAYS } from '@/lib/validation/shiftTemplates';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
 type EventRow = Omit<Database['public']['Tables']['events']['Row'], 'created_at' | 'external_shift_id'> & {
@@ -65,6 +75,8 @@ interface CalendarViewProps {
   initialScope?: 'all' | 'org' | 'personal';
   openNewOnLoad?: boolean;
   loadedRange?: { start: string; end: string };
+  initialShiftTemplates?: ShiftTemplateItem[];
+  shiftTemplatesSchemaPending?: boolean;
 }
 
 function addDays(dateStr: string, days: number): string {
@@ -97,6 +109,8 @@ export function CalendarView({
   initialScope,
   openNewOnLoad = false,
   loadedRange,
+  initialShiftTemplates = [],
+  shiftTemplatesSchemaPending = false,
 }: CalendarViewProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
@@ -181,6 +195,23 @@ export function CalendarView({
   const [duplicatingWeek, setDuplicatingWeek] = useState(false);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
 
+  const [shiftTemplates, setShiftTemplates] = useState<ShiftTemplateItem[]>(initialShiftTemplates);
+  const [templatesSchemaPending, setTemplatesSchemaPending] = useState(shiftTemplatesSchemaPending);
+  const [paintMode, setPaintMode] = useState(false);
+  const [paintedDates, setPaintedDates] = useState<Set<string>>(() => new Set());
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    initialShiftTemplates[0]?.id ?? DEFAULT_SHIFT_TEMPLATE_PRESETS[0].id,
+  );
+  const [paintCalendarId, setPaintCalendarId] = useState<string>('');
+  const [paintBusy, setPaintBusy] = useState(false);
+  const [paintFeedback, setPaintFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [newTplOpen, setNewTplOpen] = useState(false);
+  const [newTplName, setNewTplName] = useState('');
+  const [newTplStart, setNewTplStart] = useState('08:00');
+  const [newTplEnd, setNewTplEnd] = useState('16:00');
+  const [newTplColor, setNewTplColor] = useState('#1E3A8A');
+  const [tplBusy, setTplBusy] = useState(false);
+
   function openCreateCalendarModal(defaultCategory: 'work' | 'other') {
     setCreateCalCategory(defaultCategory);
     setCreateCalOpen(true);
@@ -242,6 +273,187 @@ export function CalendarView({
       ? [...workCalendars, ...ownPersonalCalendars]
       : [...ownWorkCalendars, ...ownPersonalCalendars];
   }, [scope, canManage, workCalendars, ownWorkCalendars, ownPersonalCalendars]);
+
+  const editablePaintCalendars = useMemo(() => {
+    const base =
+      scope === 'personal'
+        ? ownPersonalCalendars
+        : scope === 'org'
+          ? canManage || isCoworkerGroup
+            ? workCalendars
+            : ownWorkCalendars
+          : canManage || isCoworkerGroup
+            ? [...workCalendars, ...ownPersonalCalendars]
+            : [...ownWorkCalendars, ...ownPersonalCalendars];
+    if (employeeOnly && !canManage && !isCoworkerGroup) {
+      return base.filter((cal) => !cal.organization_id && cal.user_id === userId);
+    }
+    return base;
+  }, [
+    scope,
+    ownPersonalCalendars,
+    canManage,
+    isCoworkerGroup,
+    workCalendars,
+    ownWorkCalendars,
+    employeeOnly,
+    userId,
+  ]);
+
+  const availableTemplates = useMemo(
+    () => [...shiftTemplates, ...DEFAULT_SHIFT_TEMPLATE_PRESETS],
+    [shiftTemplates],
+  );
+  const activePaintTemplate =
+    availableTemplates.find((tpl) => tpl.id === selectedTemplateId) ?? availableTemplates[0];
+  const resolvedPaintCalendarId = editablePaintCalendars.some((c) => c.id === paintCalendarId)
+    ? paintCalendarId
+    : (editablePaintCalendars[0]?.id ?? '');
+
+  function handleTogglePaintDate(dateStr: string) {
+    setPaintFeedback(null);
+    setPaintedDates((prev) => {
+      const next = new Set(prev);
+      if (next.has(dateStr)) {
+        next.delete(dateStr);
+      } else {
+        if (next.size >= MAX_PAINT_MONTH_DAYS) {
+          setPaintFeedback({
+            type: 'error',
+            text: `Máximo ${MAX_PAINT_MONTH_DAYS} días por lote de pintado.`,
+          });
+          return prev;
+        }
+        next.add(dateStr);
+      }
+      return next;
+    });
+  }
+
+  async function handleSavePaintedShifts() {
+    const targetCalendar = editablePaintCalendars.find((c) => c.id === resolvedPaintCalendarId);
+    if (!targetCalendar || !activePaintTemplate || paintedDates.size === 0) return;
+
+    setPaintBusy(true);
+    setPaintFeedback(null);
+    try {
+      const result = buildShiftPayloadsFromTemplate({
+        userId,
+        calendar: targetCalendar,
+        template: {
+          name: activePaintTemplate.name,
+          startTime: activePaintTemplate.startTime,
+          endTime: activePaintTemplate.endTime,
+          color: activePaintTemplate.color,
+          sortOrder: activePaintTemplate.sortOrder,
+        },
+        dates: Array.from(paintedDates),
+        existingEvents: events,
+        timeZone,
+      });
+
+      if (!result.ok) {
+        setPaintFeedback({ type: 'error', text: result.error });
+        return;
+      }
+
+      if (result.payloads.length === 0) {
+        setPaintFeedback({
+          type: 'success',
+          text:
+            result.skippedDuplicatesCount > 0
+              ? `No había turnos nuevos (${result.skippedDuplicatesCount} duplicados omitidos).`
+              : 'No hay turnos nuevos para guardar.',
+        });
+        setPaintedDates(new Set());
+        setPaintMode(false);
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.from('events').insert(result.payloads);
+      if (error) {
+        setPaintFeedback({
+          type: 'error',
+          text: 'No se pudieron guardar los turnos pintados. Revisa permisos e inténtalo de nuevo.',
+        });
+        return;
+      }
+
+      setPaintedDates(new Set());
+      setPaintMode(false);
+      setPaintFeedback({
+        type: 'success',
+        text: `${result.payloads.length} ${result.payloads.length === 1 ? 'turno guardado' : 'turnos guardados'}${result.skippedDuplicatesCount > 0 ? ` (${result.skippedDuplicatesCount} duplicados omitidos)` : ''}.`,
+      });
+      router.refresh();
+    } catch {
+      setPaintFeedback({
+        type: 'error',
+        text: 'Error de conexión al guardar los turnos pintados.',
+      });
+    } finally {
+      setPaintBusy(false);
+    }
+  }
+
+  async function handleCreateTemplate() {
+    setTplBusy(true);
+    setPaintFeedback(null);
+    try {
+      const supabase = createClient();
+      const result = await createUserShiftTemplate(supabase, userId, {
+        name: newTplName,
+        startTime: newTplStart,
+        endTime: newTplEnd,
+        color: newTplColor,
+        sortOrder: shiftTemplates.length,
+      });
+      if (result.schemaPending) {
+        setTemplatesSchemaPending(true);
+      }
+      if (result.error || !result.template) {
+        setPaintFeedback({
+          type: 'error',
+          text: result.error ?? 'No se pudo crear la plantilla.',
+        });
+        return;
+      }
+      setShiftTemplates((prev) => [...prev, result.template!]);
+      setSelectedTemplateId(result.template.id);
+      setNewTplName('');
+      setNewTplOpen(false);
+      setPaintFeedback({ type: 'success', text: `Plantilla «${result.template.name}» guardada.` });
+    } catch {
+      setPaintFeedback({ type: 'error', text: 'Error de conexión al crear la plantilla.' });
+    } finally {
+      setTplBusy(false);
+    }
+  }
+
+  async function handleDeleteTemplate(templateId: string) {
+    setTplBusy(true);
+    setPaintFeedback(null);
+    try {
+      const supabase = createClient();
+      const result = await deleteUserShiftTemplate(supabase, userId, templateId);
+      if (result.schemaPending) {
+        setTemplatesSchemaPending(true);
+      }
+      if (!result.ok) {
+        setPaintFeedback({ type: 'error', text: result.error ?? 'No se pudo eliminar la plantilla.' });
+        return;
+      }
+      setShiftTemplates((prev) => prev.filter((t) => t.id !== templateId));
+      if (selectedTemplateId === templateId) {
+        setSelectedTemplateId(DEFAULT_SHIFT_TEMPLATE_PRESETS[0].id);
+      }
+    } catch {
+      setPaintFeedback({ type: 'error', text: 'Error de conexión al eliminar la plantilla.' });
+    } finally {
+      setTplBusy(false);
+    }
+  }
   const bulkMoveTargetCalendars = useMemo(
     () => (canManage ? [...workCalendars, ...ownPersonalCalendars] : [...ownWorkCalendars, ...ownPersonalCalendars]),
     [canManage, workCalendars, ownWorkCalendars, ownPersonalCalendars],
@@ -995,6 +1207,28 @@ export function CalendarView({
               <span>Duplicar semana anterior</span>
             </button>
           ) : null}
+          {viewMode === 'month' && editablePaintCalendars.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPaintFeedback(null);
+                setPaintMode((prev) => {
+                  const next = !prev;
+                  if (!next) setPaintedDates(new Set());
+                  return next;
+                });
+              }}
+              aria-pressed={paintMode}
+              className={`mr-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold shadow-xs transition active:scale-[0.98] ${
+                paintMode
+                  ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                  : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
+              }`}
+            >
+              <Paintbrush className={`h-3.5 w-3.5 ${paintMode ? 'text-white' : 'text-[#1E3A8A]'}`} />
+              <span>{paintMode ? 'Salir de pintar' : 'Pintar mes'}</span>
+            </button>
+          ) : null}
           {canCopyOwnWeekSchedule ? (
             <button
               type="button"
@@ -1410,15 +1644,204 @@ export function CalendarView({
 
       {/* Cuadrícula compacta mensual */}
       {viewMode === 'month' ? (
-        <CalendarMonthGrid
-          monthLabel={monthInfo.label}
-          days={monthInfo.days}
-          selectedDate={selectedDate}
-          todayStr={todayStr}
-          eventsByDate={eventsByDate}
-          calendarMap={calendarMap}
-          onSelectDate={setSelectedDate}
-        />
+        <div className="space-y-3">
+          {paintFeedback ? (
+            <div
+              role="status"
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                paintFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-red-200 bg-red-50 text-red-700'
+              }`}
+            >
+              <span>{paintFeedback.text}</span>
+              <button
+                type="button"
+                aria-label="Cerrar aviso"
+                onClick={() => setPaintFeedback(null)}
+                className="rounded p-0.5 hover:bg-black/5"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
+
+          {paintMode && editablePaintCalendars.length > 0 ? (
+            <div className="space-y-3 rounded-xl border border-[#1E3A8A]/25 bg-blue-50/40 p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-[#0F172A]">Modo pintar mes</p>
+                  <p className="text-[11px] text-[#64748B]">
+                    Elige plantilla y calendario, pulsa los días y guarda todo en un solo lote.
+                  </p>
+                </div>
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold tabular-nums text-[#1E3A8A] ring-1 ring-[#1E3A8A]/20">
+                  {paintedDates.size} / {MAX_PAINT_MONTH_DAYS} días
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="paint-calendar-select"
+                    className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase"
+                  >
+                    Calendario destino
+                  </label>
+                  <select
+                    id="paint-calendar-select"
+                    value={resolvedPaintCalendarId}
+                    onChange={(e) => setPaintCalendarId(e.target.value)}
+                    className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                  >
+                    {editablePaintCalendars.map((cal) => (
+                      <option key={cal.id} value={cal.id}>
+                        {cal.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-end justify-end gap-2">
+                  {!templatesSchemaPending ? (
+                    <button
+                      type="button"
+                      onClick={() => setNewTplOpen((prev) => !prev)}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                    >
+                      <Plus className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                      Nueva plantilla
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {templatesSchemaPending ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  Las plantillas propias requieren aplicar la migración 023; mientras tanto puedes usar las plantillas base.
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap gap-2">
+                {availableTemplates.map((tpl) => {
+                  const selected = tpl.id === activePaintTemplate?.id;
+                  return (
+                    <div key={tpl.id} className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedTemplateId(tpl.id)}
+                        className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition ${
+                          selected
+                            ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                            : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: tpl.color }}
+                        />
+                        <span>{tpl.name}</span>
+                        <span className={`tabular-nums ${selected ? 'text-slate-200' : 'text-[#64748B]'}`}>
+                          {tpl.startTime}–{tpl.endTime}
+                        </span>
+                      </button>
+                      {!tpl.isPreset && !templatesSchemaPending ? (
+                        <button
+                          type="button"
+                          aria-label={`Borrar plantilla ${tpl.name}`}
+                          disabled={tplBusy}
+                          onClick={() => void handleDeleteTemplate(tpl.id)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {newTplOpen && !templatesSchemaPending ? (
+                <div className="grid grid-cols-1 gap-2 rounded-lg border border-[#E2E8F0] bg-white p-3 sm:grid-cols-5">
+                  <input
+                    type="text"
+                    placeholder="Nombre (ej. Guardia)"
+                    value={newTplName}
+                    onChange={(e) => setNewTplName(e.target.value)}
+                    className="min-h-9 rounded-lg border border-[#E2E8F0] px-2.5 text-sm sm:col-span-2"
+                  />
+                  <input
+                    type="time"
+                    value={newTplStart}
+                    onChange={(e) => setNewTplStart(e.target.value)}
+                    className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm tabular-nums"
+                  />
+                  <input
+                    type="time"
+                    value={newTplEnd}
+                    onChange={(e) => setNewTplEnd(e.target.value)}
+                    className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm tabular-nums"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      aria-label="Color de la plantilla"
+                      value={newTplColor}
+                      onChange={(e) => setNewTplColor(e.target.value)}
+                      className="h-9 w-10 cursor-pointer rounded border border-[#E2E8F0] p-0.5"
+                    />
+                    <button
+                      type="button"
+                      disabled={tplBusy || !newTplName.trim()}
+                      onClick={() => void handleCreateTemplate()}
+                      className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
+                    >
+                      {tplBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Guardar'}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={paintBusy}
+                  onClick={() => {
+                    setPaintedDates(new Set());
+                    setPaintMode(false);
+                    setPaintFeedback(null);
+                  }}
+                  className="inline-flex min-h-10 items-center rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={paintBusy || paintedDates.size === 0 || !resolvedPaintCalendarId}
+                  onClick={() => void handleSavePaintedShifts()}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E3A8A] disabled:opacity-50"
+                >
+                  {paintBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  {`Guardar ${paintedDates.size} ${paintedDates.size === 1 ? 'turno' : 'turnos'}`}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <CalendarMonthGrid
+            monthLabel={monthInfo.label}
+            days={monthInfo.days}
+            selectedDate={selectedDate}
+            todayStr={todayStr}
+            eventsByDate={eventsByDate}
+            calendarMap={calendarMap}
+            onSelectDate={setSelectedDate}
+            paintMode={paintMode && editablePaintCalendars.length > 0}
+            paintedDates={paintedDates}
+            paintAccentColor={activePaintTemplate?.color ?? '#1E3A8A'}
+            onTogglePaintDate={handleTogglePaintDate}
+          />
+        </div>
       ) : null}
 
       <CalendarAgendaViews

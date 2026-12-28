@@ -7,6 +7,7 @@ import {
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
+import { loadUserShiftTemplates } from '@/lib/services/shiftTemplateService';
 import {
   getCurrentUserCalendars,
   getCurrentUserOrganizations,
@@ -69,26 +70,28 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const rangeStartIso = windowStart.toISOString();
   const rangeEndIso = windowEnd.toISOString();
 
-  const [calendarsContext, eventsResult, deptResult, empResult] = await Promise.all([
-    getCurrentUserCalendars(),
-    supabase
-      .from('events')
-      .select(
-        'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time',
-      )
-      .gte('end_time', rangeStartIso)
-      .lte('start_time', rangeEndIso)
-      .order('start_time', { ascending: true }),
-    activeOrgId
-      ? listOrgDepartments(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' }))
-      : Promise.resolve({ ok: false as const, error: '' }),
-    activeOrgId
-      ? listOrgEmployees(supabase, activeOrgId, { activeOnly: true }).catch(() => ({
-          ok: false as const,
-          error: '',
-        }))
-      : Promise.resolve({ ok: false as const, error: '' }),
-  ]);
+  const [calendarsContext, eventsResult, deptResult, empResult, shiftTemplatesResult] =
+    await Promise.all([
+      getCurrentUserCalendars(),
+      supabase
+        .from('events')
+        .select(
+          'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time',
+        )
+        .gte('end_time', rangeStartIso)
+        .lte('start_time', rangeEndIso)
+        .order('start_time', { ascending: true }),
+      activeOrgId
+        ? listOrgDepartments(supabase, activeOrgId).catch(() => ({ ok: false as const, error: '' }))
+        : Promise.resolve({ ok: false as const, error: '' }),
+      activeOrgId
+        ? listOrgEmployees(supabase, activeOrgId, { activeOnly: true }).catch(() => ({
+            ok: false as const,
+            error: '',
+          }))
+        : Promise.resolve({ ok: false as const, error: '' }),
+      loadUserShiftTemplates(supabase, user.id),
+    ]);
 
   const departments: DepartmentRow[] = deptResult.ok ? deptResult.data : [];
   const employees: EmployeeRow[] = empResult.ok ? empResult.data : [];
@@ -143,6 +146,8 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
         start: rangeStartIso.slice(0, 10),
         end: rangeEndIso.slice(0, 10),
       }}
+      initialShiftTemplates={shiftTemplatesResult.templates}
+      shiftTemplatesSchemaPending={shiftTemplatesResult.schemaPending}
     />
   );
 }

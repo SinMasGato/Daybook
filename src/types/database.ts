@@ -1053,6 +1053,42 @@ export interface Database {
         };
         Relationships: [];
       };
+      shift_templates: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          start_time: string;
+          end_time: string;
+          color: string;
+          sort_order: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          start_time: string;
+          end_time: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          start_time?: string;
+          end_time?: string;
+          color?: string;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       organization_members: {
