@@ -385,7 +385,7 @@ describe('requestContextService', () => {
     const midSettings = await getCurrentUserSettings(USER_1_ID);
     expect(midSettings?.show_medications).toBe(false);
     expect(midSettings?.roster_name).toBe('Lucía');
-    expect(dbA.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(2);
+    expect(dbA.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(3);
 
     const calFallback = await getCurrentUserCalendars();
     expect(calFallback.calendars).toHaveLength(1);
@@ -439,7 +439,7 @@ describe('requestContextService', () => {
 
     const baseSettings = await getCurrentUserSettings(USER_1_ID);
     expect(baseSettings?.timezone).toBe('Europe/London');
-    expect(dbB.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(3);
+    expect(dbB.selectCalls.filter((c) => c.table === 'user_settings')).toHaveLength(4);
 
     const calSplit = await getCurrentUserCalendars();
     expect(calSplit.calendars.map((c) => c.id)).toEqual([CAL_ACTIVE_ID]);

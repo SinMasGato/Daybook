@@ -9,7 +9,11 @@ import {
   PERSONAL_NOTE_WINDOW_MINUTES,
   SHIFT_1H_MAX_MINUTES,
   SHIFT_30M_MIN_MINUTES,
+  buildMedicationReminderPayload,
+  buildOvertimeCheckReminderPayload,
+  buildPersonalEventReminderPayload,
   buildPersonalNoteReminderPayload,
+  buildShiftReminderPayload,
   classifyNotificationReserveError,
   classifyPersonalReminderWindow,
   classifyShiftReminderWindow,
@@ -19,6 +23,7 @@ import {
   isMissingColumnError,
   isTimeInWindow,
   resolveUserWorkContext,
+  shouldMaskPushContent,
   shouldSendMedicationReminders,
 } from '@/lib/cron/reminders';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
@@ -37,6 +42,7 @@ interface UserReminderSettings {
   overtime_reminder_delay_minutes: number;
   shift_reminder_1h_enabled?: boolean;
   shift_reminder_30m_enabled?: boolean;
+  push_discrete_mode?: boolean;
   show_medications?: boolean;
 }
 
@@ -99,21 +105,36 @@ export async function GET(request: Request) {
   const { data: fullSettingsRows, error: fullSettingsError } = await supabase
     .from('user_settings')
     .select(
-      'user_id, timezone, roster_name, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, show_medications',
+      'user_id, timezone, roster_name, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, push_discrete_mode, show_medications',
     )
     .in('user_id', userIds);
 
   if (isMissingColumnError(fullSettingsError)) {
-    const { data: baseSettingsRows } = await supabase
+    const { data: pre022SettingsRows, error: pre022SettingsError } = await supabase
       .from('user_settings')
-      .select('user_id, timezone, roster_name, overtime_reminder_enabled, overtime_reminder_delay_minutes')
+      .select(
+        'user_id, timezone, roster_name, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, show_medications',
+      )
       .in('user_id', userIds);
-    settingsRows = (baseSettingsRows ?? []).map((row) => ({
-      ...row,
-      shift_reminder_1h_enabled: true,
-      shift_reminder_30m_enabled: true,
-      show_medications: true,
-    }));
+
+    if (isMissingColumnError(pre022SettingsError)) {
+      const { data: baseSettingsRows } = await supabase
+        .from('user_settings')
+        .select('user_id, timezone, roster_name, overtime_reminder_enabled, overtime_reminder_delay_minutes')
+        .in('user_id', userIds);
+      settingsRows = (baseSettingsRows ?? []).map((row) => ({
+        ...row,
+        shift_reminder_1h_enabled: true,
+        shift_reminder_30m_enabled: true,
+        push_discrete_mode: false,
+        show_medications: true,
+      }));
+    } else {
+      settingsRows = ((pre022SettingsRows as UserReminderSettings[] | null) ?? []).map((row) => ({
+        ...row,
+        push_discrete_mode: false,
+      }));
+    }
   } else {
     settingsRows = (fullSettingsRows as UserReminderSettings[] | null) ?? [];
   }
@@ -164,6 +185,7 @@ export async function GET(request: Request) {
     const settings = settingsByUser.get(userId);
     const timezone = settings?.timezone ?? 'Europe/Madrid';
     const localNow = getLocalDateParts(now, timezone);
+    const discrete = shouldMaskPushContent(settings);
     const medsEnabled = shouldSendMedicationReminders(settings);
     const shouldCheckPersonalNotes = isTimeInWindow(
       PERSONAL_NOTE_REMINDER_TIME,
@@ -313,13 +335,12 @@ export async function GET(request: Request) {
             referenceId: med.id,
             targetDate: localNow.dateStr,
             targetTime: time,
-            payload: {
-              title: `Medicina: ${med.name}`,
-              body: med.dosage
-                ? `Toma programada a las ${time} (${med.dosage}).`
-                : `Toma programada a las ${time}.`,
-              url: '/meds',
-            },
+            payload: buildMedicationReminderPayload({
+              name: med.name,
+              dosage: med.dosage,
+              time,
+              discrete,
+            }),
           });
         }
       }
@@ -381,11 +402,12 @@ export async function GET(request: Request) {
           referenceId: ev.id,
           targetDate: evLocal.dateStr,
           targetTime: evLocal.timeStr,
-          payload: {
-            title: 'Turno en 1 hora',
-            body: `"${ev.title}" empieza a las ${evLocal.timeStr}. Prepárate con tiempo.`,
-            url: '/',
-          },
+          payload: buildShiftReminderPayload({
+            window: '1h',
+            title: ev.title,
+            startTimeStr: evLocal.timeStr,
+            discrete,
+          }),
         });
       } else if (window === '30m' && shift30mEnabled) {
         await tryReserveAndSendNotification({
@@ -393,11 +415,12 @@ export async function GET(request: Request) {
           referenceId: ev.id,
           targetDate: evLocal.dateStr,
           targetTime: evLocal.timeStr,
-          payload: {
-            title: 'Hora de salir a trabajar',
-            body: `"${ev.title}" empieza a las ${evLocal.timeStr}. ¡Ya es hora de salir!`,
-            url: '/',
-          },
+          payload: buildShiftReminderPayload({
+            window: '30m',
+            title: ev.title,
+            startTimeStr: evLocal.timeStr,
+            discrete,
+          }),
         });
       }
     }
@@ -415,18 +438,12 @@ export async function GET(request: Request) {
         referenceId: ev.id,
         targetDate: evLocal.dateStr,
         targetTime,
-        payload:
-          window === '24h'
-            ? {
-                title: 'Recordatorio para mañana',
-                body: `"${ev.title}" es mañana a las ${evLocal.timeStr}.`,
-                url: '/calendar?scope=personal',
-              }
-            : {
-                title: 'Recordatorio personal',
-                body: `"${ev.title}" empieza a las ${evLocal.timeStr}.`,
-                url: '/calendar?scope=personal',
-              },
+        payload: buildPersonalEventReminderPayload({
+          window,
+          title: ev.title,
+          startTimeStr: evLocal.timeStr,
+          discrete,
+        }),
       });
     }
 
@@ -443,7 +460,11 @@ export async function GET(request: Request) {
           if (note.category === 'appointment') appointments += 1;
           else if (note.category === 'reminder') reminders += 1;
         }
-        const notesPayload = buildPersonalNoteReminderPayload({ appointments, reminders });
+        const notesPayload = buildPersonalNoteReminderPayload({
+          appointments,
+          reminders,
+          discrete,
+        });
         if (notesPayload) {
           await tryReserveAndSendNotification({
             notificationType: 'personal_note',
@@ -464,11 +485,10 @@ export async function GET(request: Request) {
         referenceId: ev.id,
         targetDate: evLocal.dateStr,
         targetTime: evLocal.timeStr,
-        payload: {
-          title: '¿Hiciste horas extras hoy?',
-          body: `Terminaste "${ev.title}". ¿Hiciste horas extras hoy? Apúntalas aquí.`,
-          url: '/overtime?new=true',
-        },
+        payload: buildOvertimeCheckReminderPayload({
+          title: ev.title,
+          discrete,
+        }),
       });
     }
 

@@ -461,17 +461,147 @@ export const PERSONAL_NOTE_REMINDER_TIME = '09:00';
 export const PERSONAL_NOTE_WINDOW_MINUTES = 25;
 export const PERSONAL_NOTE_REMINDER_CATEGORIES = ['appointment', 'reminder'] as const;
 
+export interface PushNotificationPayload {
+  title: string;
+  body: string;
+  url: string;
+}
+
+/**
+ * Determina si los avisos Push deben enmascararse para no exponer PII/PHI en pantalla bloqueada.
+ */
+export function shouldMaskPushContent(
+  settings?: { push_discrete_mode?: boolean | null } | null,
+): boolean {
+  return settings?.push_discrete_mode === true;
+}
+
+/**
+ * Construye el payload de recordatorio de medicación respetando el modo discreto.
+ */
+export function buildMedicationReminderPayload(params: {
+  name: string;
+  dosage?: string | null;
+  time: string;
+  discrete: boolean;
+}): PushNotificationPayload {
+  if (params.discrete) {
+    return {
+      title: 'Recordatorio Daybook',
+      body: 'Tienes una toma programada pendiente.',
+      url: '/meds',
+    };
+  }
+  return {
+    title: `Medicina: ${params.name}`,
+    body: params.dosage
+      ? `Toma programada a las ${params.time} (${params.dosage}).`
+      : `Toma programada a las ${params.time}.`,
+    url: '/meds',
+  };
+}
+
+/**
+ * Construye el payload de recordatorio de turno próximo (1h o 30m) respetando el modo discreto.
+ */
+export function buildShiftReminderPayload(params: {
+  window: ShiftReminderWindow;
+  title: string;
+  startTimeStr: string;
+  discrete: boolean;
+}): PushNotificationPayload {
+  if (params.discrete) {
+    return {
+      title: 'Daybook',
+      body: 'Tienes un recordatorio de turno pendiente.',
+      url: '/',
+    };
+  }
+  if (params.window === '1h') {
+    return {
+      title: 'Turno en 1 hora',
+      body: `"${params.title}" empieza a las ${params.startTimeStr}. Prepárate con tiempo.`,
+      url: '/',
+    };
+  }
+  return {
+    title: 'Hora de salir a trabajar',
+    body: `"${params.title}" empieza a las ${params.startTimeStr}. ¡Ya es hora de salir!`,
+    url: '/',
+  };
+}
+
+/**
+ * Construye el payload de recordatorio de evento personal (24h o 30m) respetando el modo discreto.
+ */
+export function buildPersonalEventReminderPayload(params: {
+  window: PersonalReminderWindow;
+  title: string;
+  startTimeStr: string;
+  discrete: boolean;
+}): PushNotificationPayload {
+  if (params.discrete) {
+    return {
+      title: 'Recordatorio Daybook',
+      body: 'Tienes un evento pendiente.',
+      url: '/calendar?scope=personal',
+    };
+  }
+  if (params.window === '24h') {
+    return {
+      title: 'Recordatorio para mañana',
+      body: `"${params.title}" es mañana a las ${params.startTimeStr}.`,
+      url: '/calendar?scope=personal',
+    };
+  }
+  return {
+    title: 'Recordatorio personal',
+    body: `"${params.title}" empieza a las ${params.startTimeStr}.`,
+    url: '/calendar?scope=personal',
+  };
+}
+
+/**
+ * Construye el payload de recordatorio de horas extras tras finalizar un turno respetando el modo discreto.
+ */
+export function buildOvertimeCheckReminderPayload(params: {
+  title: string;
+  discrete: boolean;
+}): PushNotificationPayload {
+  if (params.discrete) {
+    return {
+      title: 'Daybook',
+      body: 'Tienes un registro horario pendiente.',
+      url: '/overtime?new=true',
+    };
+  }
+  return {
+    title: '¿Hiciste horas extras hoy?',
+    body: `Terminaste "${params.title}". ¿Hiciste horas extras hoy? Apúntalas aquí.`,
+    url: '/overtime?new=true',
+  };
+}
+
 /**
  * Construye el aviso matutino resumen de apuntes personales sin incluir texto clínico ni títulos (Zero-PII).
  */
 export function buildPersonalNoteReminderPayload(counts: {
   appointments: number;
   reminders: number;
-}): { title: string; body: string; url: string } | null {
+  discrete?: boolean;
+}): PushNotificationPayload | null {
   const appointments = Math.max(0, Math.floor(counts.appointments));
   const reminders = Math.max(0, Math.floor(counts.reminders));
 
   if (appointments === 0 && reminders === 0) return null;
+
+  if (counts.discrete === true) {
+    return {
+      title: 'Daybook',
+      body: 'Tienes apuntes pendientes para hoy.',
+      url: '/meds#personal-notes',
+    };
+  }
 
   let body: string;
   if (appointments > 0 && reminders === 0) {
