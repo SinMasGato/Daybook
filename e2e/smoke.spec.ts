@@ -33,8 +33,34 @@ test('páginas legales /privacy y /terms responden 200', async ({ page }) => {
 });
 
 test('rutas protegidas redirigen a /login?next=... sin sesión', async ({ page }) => {
-  for (const route of ['/calendar', '/overtime', '/team', '/settings']) {
+  for (const route of ['/calendar', '/overtime', '/team', '/settings', '/meds']) {
     await page.goto(route);
     await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(route)}`));
   }
+});
+
+test('cabeceras HTTP de seguridad presentes en /login y /api/health', async ({ request }) => {
+  for (const path of ['/login', '/api/health']) {
+    const res = await request.get(path);
+    expect(res.status()).toBe(200);
+    const headers = res.headers();
+    expect(headers['content-security-policy']).toContain("default-src 'self'");
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+  }
+});
+
+test('endpoints protegidos rechazan peticiones sin credenciales válidas', async ({ request }) => {
+  const icsRes = await request.get('/api/calendar/ics?token=invalido');
+  expect(icsRes.status()).toBe(401);
+
+  // Sin sesión, proxy.ts redirige (307) a /login y la propia ruta devuelve 401.
+  const diagRes = await request.post('/api/push/diagnostic', { maxRedirects: 0 });
+  expect([401, 307]).toContain(diagRes.status());
+
+  const testPushRes = await request.post('/api/push/test', { maxRedirects: 0 });
+  expect([401, 307]).toContain(testPushRes.status());
+
+  const cronRes = await request.get('/api/cron/reminders');
+  expect([401, 503]).toContain(cronRes.status());
 });

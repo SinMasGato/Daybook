@@ -3,6 +3,9 @@ import type { Database, MembershipStatus, OrganizationRole } from '@/types/datab
 import type { Result } from '@/lib/types/result';
 import { recordAuditEvent } from '@/lib/services/auditService';
 import {
+  MEMBERSHIP_BASE_SELECT,
+  MEMBERSHIP_FULL_SELECT,
+  ORG_FULL_SELECT,
   generateInviteCode,
   isMissingSchemaError,
   type MembershipRow,
@@ -10,6 +13,14 @@ import {
   type OrganizationWithRole,
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
+
+const PROFILE_SELECT = 'id, full_name, email, phone, created_at, updated_at';
+const ORG_INVITATION_SELECT =
+  'id, organization_id, code, invited_name, invited_email, role, department_id, job_title, weekly_contract_hours, expires_at, used_at, used_by, revoked_at, created_by, created_at';
+const AUDIT_LOG_FULL_SELECT =
+  'id, organization_id, actor_id, action, entity_type, entity_id, target_type, target_id, metadata, created_at';
+const AUDIT_LOG_BASE_SELECT =
+  'id, organization_id, actor_id, action, entity_type, entity_id, metadata, created_at';
 import {
   createInvitationSchema,
   deactivateMemberSchema,
@@ -157,11 +168,21 @@ export async function listOrgMembersWithProfiles(
   supabase: SupabaseClient<Database>,
   organizationId: string,
 ): Promise<Result<MemberWithProfile[]>> {
-  const { data: memberships, error: memError } = await supabase
+  let { data: memberships, error: memError } = await supabase
     .from('memberships')
-    .select('*')
+    .select(MEMBERSHIP_FULL_SELECT)
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: true });
+
+  if (memError && isMissingSchemaError(memError)) {
+    const fallback = await supabase
+      .from('memberships')
+      .select(MEMBERSHIP_BASE_SELECT)
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: true });
+    memberships = fallback.data as typeof memberships;
+    memError = fallback.error;
+  }
 
   if (memError) {
     return {
@@ -181,7 +202,7 @@ export async function listOrgMembersWithProfiles(
 
   const { data: profiles, error: profError } = await supabase
     .from('profiles')
-    .select('*')
+    .select(PROFILE_SELECT)
     .in('id', userIds);
 
   if (!profError && profiles) {
@@ -236,7 +257,7 @@ export async function updateOrganizationPolicies(
       require_manager_2fa: parsed.data.require_manager_2fa,
     })
     .eq('id', organizationId)
-    .select('*')
+    .select(ORG_FULL_SELECT)
     .single();
 
   if (error || !data) {
@@ -298,7 +319,7 @@ export async function createOrganizationInvitation(
       expires_at: expiresAt,
       created_by: actorId,
     })
-    .select('*')
+    .select(ORG_INVITATION_SELECT)
     .single();
 
   if (error || !data) {
@@ -445,12 +466,23 @@ export async function listOrgAuditLogs(
   limit = 100,
 ): Promise<Result<AuditLogRow[]>> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 200);
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('audit_logs')
-    .select('*')
+    .select(AUDIT_LOG_FULL_SELECT)
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: false })
     .limit(safeLimit);
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('audit_logs')
+      .select(AUDIT_LOG_BASE_SELECT)
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: false })
+      .limit(safeLimit);
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingSchemaError(error)) {
@@ -572,7 +604,7 @@ export async function updateMemberHr(
     .update(updates)
     .eq('id', params.membershipId)
     .eq('organization_id', params.organizationId)
-    .select('*')
+    .select(MEMBERSHIP_FULL_SELECT)
     .single();
 
   if (error || !data) {
@@ -619,7 +651,7 @@ export async function listOrgInvitations(
 ): Promise<Result<OrganizationInvitationRow[]>> {
   const { data, error } = await supabase
     .from('organization_invitations')
-    .select('*')
+    .select(ORG_INVITATION_SELECT)
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: false })
     .limit(100);

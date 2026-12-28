@@ -14,6 +14,11 @@ import {
 export type TimeClockEntryRow = Database['public']['Tables']['time_clock_entries']['Row'];
 type OvertimeEntryRow = Database['public']['Tables']['overtime_entries']['Row'];
 
+const TIME_CLOCK_FULL_SELECT =
+  'id, organization_id, user_id, employee_id, shift_id, clock_in, clock_out, planned_start, planned_end, worked_minutes, overtime_generated_minutes, generated_overtime_id, status, notes, external_provider, external_id, external_synced_at, voided_at, created_at';
+const TIME_CLOCK_BASE_SELECT =
+  'id, organization_id, user_id, employee_id, shift_id, clock_in, clock_out, planned_start, planned_end, worked_minutes, overtime_generated_minutes, generated_overtime_id, status, notes, created_at';
+
 /**
  * Calcula los minutos extra generados al comparar el fin planificado vs. la salida real
  * aplicando el margen de cortesía. Si no hay fin planificado o no supera el margen, devuelve 0.
@@ -40,14 +45,27 @@ export async function getActiveClockEntry(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<Result<TimeClockEntryRow | null>> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('time_clock_entries')
-    .select('*')
+    .select(TIME_CLOCK_FULL_SELECT)
     .eq('user_id', userId)
     .is('clock_out', null)
     .order('clock_in', { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('time_clock_entries')
+      .select(TIME_CLOCK_BASE_SELECT)
+      .eq('user_id', userId)
+      .is('clock_out', null)
+      .order('clock_in', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingSchemaError(error)) {
@@ -78,7 +96,7 @@ export async function listTimeClockEntries(
 ): Promise<Result<TimeClockEntryRow[]>> {
   let query = supabase
     .from('time_clock_entries')
-    .select('*')
+    .select(TIME_CLOCK_FULL_SELECT)
     .order('clock_in', { ascending: false })
     .limit(params?.limit ?? 20);
 
@@ -92,7 +110,27 @@ export async function listTimeClockEntries(
     query = query.gte('clock_in', params.sinceIso);
   }
 
-  const { data, error } = await query;
+  let { data, error } = await query;
+
+  if (error && isMissingSchemaError(error)) {
+    let fallbackQuery = supabase
+      .from('time_clock_entries')
+      .select(TIME_CLOCK_BASE_SELECT)
+      .order('clock_in', { ascending: false })
+      .limit(params?.limit ?? 20);
+    if (params?.userId) {
+      fallbackQuery = fallbackQuery.eq('user_id', params.userId);
+    }
+    if (params?.organizationId !== undefined && params.organizationId !== null) {
+      fallbackQuery = fallbackQuery.eq('organization_id', params.organizationId);
+    }
+    if (params?.sinceIso) {
+      fallbackQuery = fallbackQuery.gte('clock_in', params.sinceIso);
+    }
+    const fallback = await fallbackQuery;
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingSchemaError(error)) {
