@@ -1,5 +1,4 @@
-import { OvertimeLedger } from '@/components/OvertimeLedger';
-import { VacationHolidayCard } from '@/components/overtime/VacationHolidayCard';
+import { OvertimeWorkspace } from '@/components/overtime/OvertimeWorkspace';
 import { loadAnnualHolidayBalance } from '@/lib/services/holidayBalanceService';
 import {
   computeMonthlyOvertimeSummaries,
@@ -158,25 +157,20 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const initialTotalCount = entriesCount ?? entriesData.length;
 
   return (
-    <div className="space-y-6">
-      <OvertimeLedger
-        userId={user.id}
-        timeZone={timeZone}
-        entries={entriesData}
-        initialTotalCount={initialTotalCount}
-        initialSummary={initialSummary}
-        initialMonthlySummaries={initialMonthlySummaries}
-        workEvents={workEvents}
-        openNewOnLoad={openNewOnLoad}
-        openRequestOnLoad={openRequestOnLoad}
-        organizations={organizations}
-        clockEntries={clockEntries}
-      />
-      <VacationHolidayCard
-        userId={user.id}
-        initialYear={currentYear}
-        initialData={initialHolidayBalance}
-      />
-    </div>
+    <OvertimeWorkspace
+      userId={user.id}
+      timeZone={timeZone}
+      entries={entriesData}
+      initialTotalCount={initialTotalCount}
+      initialSummary={initialSummary}
+      initialMonthlySummaries={initialMonthlySummaries}
+      workEvents={workEvents}
+      openNewOnLoad={openNewOnLoad}
+      openRequestOnLoad={openRequestOnLoad}
+      organizations={organizations}
+      clockEntries={clockEntries}
+      initialYear={currentYear}
+      initialHolidayBalance={initialHolidayBalance}
+    />
   );
 }
