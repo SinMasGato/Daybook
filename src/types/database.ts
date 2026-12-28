@@ -9,6 +9,7 @@ export type Json =
 export type CalendarCategory = 'work' | 'boxing' | 'other';
 export type ShiftType = 'regular' | 'split' | 'night';
 export type OvertimeEntryType = 'earned' | 'used';
+export type LeaveHolidayEntryType = 'vacation' | 'worked_holiday' | 'compensated_holiday';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
 export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voided';
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
@@ -44,6 +45,66 @@ export interface Database {
           endpoint?: string;
           window_start?: string;
           request_count?: number;
+        };
+        Relationships: [];
+      };
+      annual_leave_balances: {
+        Row: {
+          id: string;
+          user_id: string;
+          year: number;
+          annual_allowance_days: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          year: number;
+          annual_allowance_days?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          year?: number;
+          annual_allowance_days?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      leave_and_holiday_entries: {
+        Row: {
+          id: string;
+          user_id: string;
+          entry_date: string;
+          entry_type: LeaveHolidayEntryType;
+          days: number;
+          label: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          entry_date: string;
+          entry_type: LeaveHolidayEntryType;
+          days?: number;
+          label?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          entry_date?: string;
+          entry_type?: LeaveHolidayEntryType;
+          days?: number;
+          label?: string | null;
+          created_at?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };
