@@ -8,11 +8,12 @@ Guía rápida de mantenimiento, rotación de claves y recuperación ante inciden
 
 | Servicio | Para qué se usa | Variables críticas en Vercel |
 | :--- | :--- | :--- |
-| **Vercel** | Alojamiento Next.js (producción y previews) | Todas las variables de entorno |
+| **Vercel (Next.js 16)** | Alojamiento producción y previews (`src/proxy.ts` en runtime Node.js) | Todas las variables de entorno |
 | **Supabase** | PostgreSQL, RLS Multi-Tenant y Auth/MFA | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
 | **Google AI Studio** | Extracción estructurada de capturas | `GEMINI_API_KEY`, `GEMINI_MODELS` (o `GEMINI_MODEL`) |
 | **Web Push (VAPID)** | Notificaciones push iOS / navegador | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` |
 | **cron-job.org** | Dispara `/api/cron/reminders` cada 5-10 min | `CRON_SECRET` (cabecera `Authorization: Bearer <token>`) |
+| **Square POS (opcional)** | Sincronización OAuth, catálogo/fichajes y webhooks | Obligatorias: `SQUARE_APP_ID`, `SQUARE_APP_SECRET`, `SQUARE_TOKEN_ENCRYPTION_KEY`. Opcionales/webhooks: `SQUARE_ENVIRONMENT`, `SQUARE_API_VERSION`, `SQUARE_WEBHOOK_SIGNATURE_KEY`, `SQUARE_WEBHOOK_NOTIFICATION_URL` |
 
 ---
 
@@ -31,6 +32,11 @@ Guía rápida de mantenimiento, rotación de claves y recuperación ante inciden
 ### C. Rotación de `CRON_SECRET` o enlace iCal (`.ics`)
 - **Cron:** genera un secreto aleatorio (`openssl rand -hex 32`), actualízalo en Vercel (`CRON_SECRET`) y en la cabecera HTTP de `cron-job.org`.
 - **Feed iCal:** el usuario afectado puede pulsar **Rotar enlace** o **Revocar** en `/settings` (el token anterior deja de responder al instante con HTTP `401`).
+
+### D. Square POS (`SQUARE_TOKEN_ENCRYPTION_KEY` y secretos)
+- **Formato de clave de cifrado:** `SQUARE_TOKEN_ENCRYPTION_KEY` debe representar exactamente **32 bytes** en **64 caracteres hexadecimales** o en **base64 válido** (validado por `src/lib/security/encryption.ts` para cifrado `aes-256-gcm` versionado `v1:{ivB64}:{tagB64}:{cipherB64}`).
+- **Rotación de `SQUARE_APP_SECRET` y `SQUARE_WEBHOOK_SIGNATURE_KEY`:** genera o rota el secreto en el panel de Square Developer, actualiza la variable correspondiente en **Vercel → Settings → Environment Variables** y ejecuta **Redeploy**.
+- **Rotación de `SQUARE_TOKEN_ENCRYPTION_KEY`:** al cambiar la clave simétrica los tokens guardados dejan de descifrarse con la nueva clave. Tras desplegar, es obligatorio **reconectar las integraciones OAuth de Square en `/settings`** o **re-cifrar** previamente los tokens existentes con la nueva clave.
 
 ---
 
@@ -53,7 +59,30 @@ Para no romper sesiones abiertas ni despliegues en curso:
 
 ---
 
-## 5. Copias de seguridad y simulacro de restauración
+## 5. Checklist post-despliegue (Vercel y Supabase)
+
+### A. Migraciones SQL acumuladas (`001` a `021`)
+Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Editor**. Migraciones recientes clave:
+1. `014_coworker_group_and_preferences.sql` (`coworker_group` y preferencias).
+2. `017_mfa_medications_hardening.sql` (endurecimiento MFA en medicación).
+3. `018_personal_notes.sql` (tabla `personal_notes`).
+4. `019_personal_note_notifications.sql` (notificaciones de notas personales).
+5. `020_medication_days_of_week.sql` (`days_of_week` en medicación).
+6. `021_vacations_and_holidays.sql` (vacaciones y festivos).
+
+**Resiliencia controlada ante esquema pendiente:** si se despliega código antes de aplicar una migración SQL en Supabase, el helper `isMissingSchemaError` detecta códigos de tabla o columna ausente (`PGRST205` / `42P01`) y evita caídas totales degradando el módulo afectado de forma controlada hasta completar el SQL.
+
+### B. Verificación de salud y cabeceras (`/api/health`)
+- Comprueba que `GET /api/health` responde **HTTP `200`** con cuerpo JSON `{ "ok": true, "service": "daybook" }` (más `timestamp`).
+- Verifica en las cabeceras HTTP de la respuesta que `Content-Security-Policy` se aplica correctamente desde `src/proxy.ts` (runtime Node.js).
+
+### C. Web Push y cron de recordatorios
+- Abre `/settings` en una sesión autenticada y revisa el diagnóstico de notificaciones Push.
+- Prueba manualmente `/api/cron/reminders` enviando la cabecera `Authorization: Bearer <CRON_SECRET>` y confirma respuesta correcta sin errores de autenticación.
+
+---
+
+## 6. Copias de seguridad y simulacro de restauración
 
 - **Respaldo de aplicación:** desde **Ajustes**, descarga periódicamente JSON (datos estructurados completos) e informe PDF.
 - **Respaldo de base de datos:** en el panel de Supabase verifica los backups automáticos (o exporta el esquema con `pg_dump` en entorno seguro).
