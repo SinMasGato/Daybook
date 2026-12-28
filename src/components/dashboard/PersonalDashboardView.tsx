@@ -15,7 +15,9 @@ import {
   shouldShowTimeClockWidget,
   type CoworkerTodayShift,
   type DashboardWindowEventItem,
+  type ShiftCountdownInfo,
   type TodayMedSummary,
+  type TodaySplitShiftSummary,
 } from '@/lib/services/dashboardService';
 import type { RestViolationAlert, WeeklyWorkCardSummary } from '@/lib/services/scheduleService';
 import type { TimeClockEntryRow } from '@/lib/services/timeClockService';
@@ -56,6 +58,8 @@ export interface PersonalDashboardViewProps {
   weeklyWorkSummary: WeeklyWorkCardSummary | null;
   personalRestAlerts: RestViolationAlert[];
   myUpcomingWorkShift: DashboardWindowEventItem | null;
+  upcomingShiftCountdown?: ShiftCountdownInfo | null;
+  todaySplitShiftSummary?: TodaySplitShiftSummary | null;
   myPersonalEvents: DashboardWindowEventItem[];
   calendarMetaById: Record<string, PersonalDashboardCalendarMeta>;
   myTodayShifts: ClockShiftOption[];
@@ -90,6 +94,8 @@ export function PersonalDashboardView({
   weeklyWorkSummary,
   personalRestAlerts,
   myUpcomingWorkShift,
+  upcomingShiftCountdown = null,
+  todaySplitShiftSummary = null,
   myPersonalEvents,
   calendarMetaById,
   myTodayShifts,
@@ -308,11 +314,24 @@ export function PersonalDashboardView({
 
           {myUpcomingWorkShift ? (
             <div className="mt-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-              <p className="text-xs font-semibold text-[#1E3A8A] tabular-nums">
-                {formatShortDateEs(
-                  getLocalDateParts(new Date(myUpcomingWorkShift.start_time), timeZone).dateStr,
-                )}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#1E3A8A] tabular-nums">
+                  {formatShortDateEs(
+                    getLocalDateParts(new Date(myUpcomingWorkShift.start_time), timeZone).dateStr,
+                  )}
+                </p>
+                {upcomingShiftCountdown ? (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      upcomingShiftCountdown.status === 'in_progress'
+                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                        : 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200/80'
+                    }`}
+                  >
+                    {upcomingShiftCountdown.label}
+                  </span>
+                ) : null}
+              </div>
               <p className="mt-1 text-base font-bold text-[#0F172A]">
                 {myUpcomingWorkShift.title}
               </p>
@@ -320,11 +339,23 @@ export function PersonalDashboardView({
                 {formatTimeInZone(myUpcomingWorkShift.start_time, timeZone)} -{' '}
                 {formatTimeInZone(myUpcomingWorkShift.end_time, timeZone)}
               </p>
+              {todaySplitShiftSummary ? (
+                <p className="mt-2 rounded-md border border-amber-200/80 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium tabular-nums text-amber-900">
+                  {todaySplitShiftSummary.label}
+                </p>
+              ) : null}
             </div>
           ) : (
-            <p className="mt-4 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
-              No tienes turnos próximos asignados en este momento.
-            </p>
+            <div className="mt-4 space-y-2">
+              <p className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+                No tienes turnos próximos asignados en este momento.
+              </p>
+              {todaySplitShiftSummary ? (
+                <p className="rounded-md border border-amber-200/80 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium tabular-nums text-amber-900">
+                  {todaySplitShiftSummary.label}
+                </p>
+              ) : null}
+            </div>
           )}
 
           <Link

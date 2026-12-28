@@ -370,6 +370,118 @@ export function computeOvertimeMinutesFromExitTime(
   };
 }
 
+/**
+ * Selecciona el turno más relevante de `todayStr` (en `timeZone`) para preseleccionarlo
+ * al abrir un registro nuevo de horas extras.
+ * Prioridad:
+ * 1) Turno ya finalizado hoy (endMs <= nowMs), el más reciente primero.
+ * 2) Turno en curso hoy (startMs <= nowMs < endMs), el que termina antes primero.
+ * 3) Próximo turno de hoy (nowMs < startMs), el más cercano primero.
+ */
+export function selectDefaultTodayWorkEvent(params: {
+  workEvents: WorkEventOption[];
+  todayStr: string;
+  timeZone: string;
+  nowMs?: number;
+}): WorkEventOption | null {
+  const { workEvents, todayStr, timeZone, nowMs = Date.now() } = params;
+
+  const finished: Array<{ ev: WorkEventOption; startMs: number; endMs: number }> = [];
+  const inProgress: Array<{ ev: WorkEventOption; startMs: number; endMs: number }> = [];
+  const upcoming: Array<{ ev: WorkEventOption; startMs: number; endMs: number }> = [];
+
+  for (const ev of workEvents) {
+    const startMs = Date.parse(ev.start_time);
+    const endMs = Date.parse(ev.end_time);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      continue;
+    }
+
+    const startDateStr = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+    if (startDateStr !== todayStr) {
+      continue;
+    }
+
+    if (endMs <= nowMs) {
+      finished.push({ ev, startMs, endMs });
+    } else if (startMs <= nowMs && nowMs < endMs) {
+      inProgress.push({ ev, startMs, endMs });
+    } else {
+      upcoming.push({ ev, startMs, endMs });
+    }
+  }
+
+  if (finished.length > 0) {
+    finished.sort((a, b) => b.endMs - a.endMs);
+    return finished[0].ev;
+  }
+
+  if (inProgress.length > 0) {
+    inProgress.sort((a, b) => a.endMs - b.endMs);
+    return inProgress[0].ev;
+  }
+
+  if (upcoming.length > 0) {
+    upcoming.sort((a, b) => a.startMs - b.startMs);
+    return upcoming[0].ev;
+  }
+
+  return null;
+}
+
+/**
+ * Calcula los minutos extra usando la hora actual en `timeZone` como `actualExitTime`,
+ * delegando en `computeOvertimeMinutesFromExitTime`.
+ */
+export function computeQuickExitOvertimeNow(params: {
+  shiftEndIso: string;
+  shiftStartIso?: string | null;
+  now?: Date;
+  timeZone: string;
+}): ExitOvertimeResult {
+  let actualExitTime: string;
+  try {
+    actualExitTime = getLocalDateParts(params.now ?? new Date(), params.timeZone).timeStr;
+  } catch {
+    return { ok: false, error: 'No se pudo interpretar la zona horaria del turno.' };
+  }
+
+  return computeOvertimeMinutesFromExitTime({
+    shiftEndIso: params.shiftEndIso,
+    shiftStartIso: params.shiftStartIso,
+    actualExitTime,
+    timeZone: params.timeZone,
+  });
+}
+
+/**
+ * Calcula la hora local `HH:MM` coherente tras sumar `extraMinutes` (1..1440)
+ * al fin previsto del turno (`shiftEndIso`) en `timeZone`.
+ * Devuelve `null` si `shiftEndIso` es inválido o `extraMinutes` está fuera de rango.
+ */
+export function computeExitTimeForOvertimeMinutes(params: {
+  shiftEndIso: string;
+  extraMinutes: number;
+  timeZone: string;
+}): string | null {
+  const { shiftEndIso, extraMinutes, timeZone } = params;
+  if (!Number.isInteger(extraMinutes) || extraMinutes < 1 || extraMinutes > 1440) {
+    return null;
+  }
+
+  const shiftEndMs = Date.parse(shiftEndIso);
+  if (!Number.isFinite(shiftEndMs)) {
+    return null;
+  }
+
+  try {
+    const exitDate = new Date(shiftEndMs + extraMinutes * 60_000);
+    return getLocalDateParts(exitDate, timeZone).timeStr;
+  } catch {
+    return null;
+  }
+}
+
 export async function reviewOvertimeEntry(
   supabase: SupabaseClient<Database>,
   entryId: string,

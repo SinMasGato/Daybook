@@ -9,7 +9,14 @@ import {
   type RosterEmployeeCandidate,
   type ScheduleEventItem,
 } from '@/lib/services/scheduleService';
-import { formatTimeInZone, getLocalDateParts, isMedicationScheduledOnDate } from '@/lib/time';
+import {
+  addDaysToIsoDate,
+  formatDurationMinutesCompact,
+  formatShortDateEs,
+  formatTimeInZone,
+  getLocalDateParts,
+  isMedicationScheduledOnDate,
+} from '@/lib/time';
 
 export interface DashboardEventItem {
   id: string;
@@ -532,4 +539,141 @@ export function computeCoworkerTodayShifts(params: {
     if (nameCmp !== 0) return nameCmp;
     return a.id.localeCompare(b.id);
   });
+}
+
+export type ShiftCountdownStatus =
+  | 'in_progress'
+  | 'upcoming_today'
+  | 'upcoming_tomorrow'
+  | 'upcoming_future';
+
+export interface ShiftCountdownInfo {
+  status: ShiftCountdownStatus;
+  label: string;
+  remainingMinutes: number;
+}
+
+/**
+ * Calcula la cuenta atrás legible para el próximo turno o turno en curso.
+ * Devuelve `null` si no hay turno válido o ya ha finalizado (`nowMs >= endMs`).
+ */
+export function computeShiftCountdown(params: {
+  shift: Pick<DashboardWindowEventItem, 'start_time' | 'end_time'> | null;
+  nowMs: number;
+  todayStr: string;
+  timeZone: string;
+}): ShiftCountdownInfo | null {
+  const { shift, nowMs, todayStr, timeZone } = params;
+  if (!shift) return null;
+
+  const startMs = Date.parse(shift.start_time);
+  const endMs = Date.parse(shift.end_time);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return null;
+  }
+
+  if (nowMs >= endMs) {
+    return null;
+  }
+
+  if (startMs <= nowMs && nowMs < endMs) {
+    const remainingMinutes = Math.max(1, Math.ceil((endMs - nowMs) / 60_000));
+    const endLabel = formatTimeInZone(shift.end_time, timeZone);
+    const remainingText =
+      remainingMinutes < 60
+        ? `${remainingMinutes} min`
+        : formatDurationMinutesCompact(remainingMinutes);
+
+    return {
+      status: 'in_progress',
+      label: `En curso · Sales a las ${endLabel} (quedan ${remainingText})`,
+      remainingMinutes,
+    };
+  }
+
+  const remainingMinutes = Math.max(1, Math.ceil((startMs - nowMs) / 60_000));
+  const startDateStr = getLocalDateParts(new Date(startMs), timeZone).dateStr;
+  const startLabel = formatTimeInZone(shift.start_time, timeZone);
+
+  if (startDateStr === todayStr) {
+    const remainingText =
+      remainingMinutes < 60
+        ? `${remainingMinutes} min`
+        : formatDurationMinutesCompact(remainingMinutes);
+    return {
+      status: 'upcoming_today',
+      label: `Empiezas en ${remainingText}`,
+      remainingMinutes,
+    };
+  }
+
+  if (startDateStr === addDaysToIsoDate(todayStr, 1)) {
+    return {
+      status: 'upcoming_tomorrow',
+      label: `Empiezas mañana a las ${startLabel}`,
+      remainingMinutes,
+    };
+  }
+
+  return {
+    status: 'upcoming_future',
+    label: `Empiezas el ${formatShortDateEs(startDateStr)} a las ${startLabel}`,
+    remainingMinutes,
+  };
+}
+
+export interface TodaySplitShiftSummary {
+  blocksCount: number;
+  breakMinutes: number;
+  breakStartLabel: string;
+  breakEndLabel: string;
+  label: string;
+}
+
+/**
+ * Detecta si existen >= 2 bloques laborales propios hoy con descanso intermedio (> 0 min)
+ * y genera el resumen breve de turno partido.
+ */
+export function computeTodaySplitShiftSummary(params: {
+  ownTodayWorkEvents: Array<Pick<DashboardWindowEventItem, 'start_time' | 'end_time'>>;
+  timeZone: string;
+}): TodaySplitShiftSummary | null {
+  const { ownTodayWorkEvents, timeZone } = params;
+
+  const valid = ownTodayWorkEvents
+    .map((ev) => ({
+      ev,
+      startMs: Date.parse(ev.start_time),
+      endMs: Date.parse(ev.end_time),
+    }))
+    .filter(
+      (item) =>
+        Number.isFinite(item.startMs) &&
+        Number.isFinite(item.endMs) &&
+        item.endMs > item.startMs,
+    )
+    .sort((a, b) => a.startMs - b.startMs);
+
+  if (valid.length < 2) {
+    return null;
+  }
+
+  const first = valid[0];
+  const second = valid[1];
+  const breakMinutes = Math.round((second.startMs - first.endMs) / 60_000);
+  if (breakMinutes <= 0) {
+    return null;
+  }
+
+  const breakStartLabel = formatTimeInZone(first.ev.end_time, timeZone);
+  const breakEndLabel = formatTimeInZone(second.ev.start_time, timeZone);
+  const durationLabel = formatDurationMinutesCompact(breakMinutes);
+
+  return {
+    blocksCount: valid.length,
+    breakMinutes,
+    breakStartLabel,
+    breakEndLabel,
+    label: `Turno partido hoy · descanso ${durationLabel} entre ${breakStartLabel} y ${breakEndLabel}`,
+  };
 }
