@@ -1,5 +1,6 @@
-const CACHE_NAME = 'daybook-static-v2';
+const CACHE_NAME = 'daybook-static-v3';
 const STATIC_ASSETS = [
+  '/offline',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -38,6 +39,16 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Para navegaciones al mismo origen (fuera de /api/*), solo red y fallback /offline ante fallo.
+  if (request.mode === 'navigate' && !url.pathname.startsWith('/api/')) {
+    event.respondWith(
+      fetch(request).catch(() =>
+        caches.match('/offline').then((cachedOffline) => cachedOffline || Response.error()),
+      ),
+    );
+    return;
+  }
 
   // Nunca interceptar ni cachear rutas de API o páginas autenticadas dinámicas.
   if (!STATIC_ASSETS.includes(url.pathname)) return;

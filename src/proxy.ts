@@ -10,6 +10,7 @@ import { isMissingSchemaError } from '@/lib/services/organizationService';
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 const SESSIONLESS_PUBLIC_PATHS = [
+  '/offline',
   '/privacy',
   '/terms',
   '/api/health',

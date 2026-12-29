@@ -12,6 +12,7 @@ import {
   startTimeClockBreak,
   type TimeClockEntryRow,
 } from '@/lib/services/timeClockService';
+import { enqueueOfflineTimeClock } from '@/lib/offlineMutationQueue';
 import { formatDurationMinutesCompact, formatTimeInZone } from '@/lib/time';
 
 export interface ClockShiftOption {
@@ -23,6 +24,7 @@ export interface ClockShiftOption {
 }
 
 interface TimeClockWidgetProps {
+  userId?: string;
   timeZone: string;
   primaryOrgId: string | null;
   activeEntry: TimeClockEntryRow | null;
@@ -33,6 +35,7 @@ interface TimeClockWidgetProps {
 }
 
 export function TimeClockWidget({
+  userId,
   timeZone,
   primaryOrgId,
   activeEntry: initialActiveEntry,
@@ -49,6 +52,7 @@ export function TimeClockWidget({
   const [selectedShiftId, setSelectedShiftId] = useState<string>(todayShifts[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offlineQueuedNotice, setOfflineQueuedNotice] = useState<string | null>(null);
   const [lastOvertimeGenerated, setLastOvertimeGenerated] = useState<{
     minutes: number;
     isOrg: boolean;
@@ -96,24 +100,57 @@ export function TimeClockWidget({
   async function handleClockIn() {
     if (busy) return;
     setError(null);
+    setOfflineQueuedNotice(null);
     setBusy(true);
+    const chosenShift = todayShifts.find((shift) => shift.id === selectedShiftId) ?? null;
+    const payload = forcePersonalMode
+      ? {
+          organizationId: null,
+          shiftId: chosenShift?.organizationId === null ? chosenShift.id : null,
+        }
+      : {
+          organizationId: chosenShift ? chosenShift.organizationId : primaryOrgId,
+          shiftId: chosenShift?.id ?? null,
+        };
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false && userId) {
+      try {
+        await enqueueOfflineTimeClock({
+          userId,
+          action: 'clock_in',
+          organizationId: payload.organizationId ?? null,
+          shiftId: payload.shiftId ?? null,
+          entryId: null,
+          notes: null,
+          clientTimestamp: new Date().toISOString(),
+        });
+        setOfflineQueuedNotice('Fichaje guardado sin conexión. Se enviará al recuperar la señal.');
+      } catch {
+        setError('No se pudo guardar el fichaje sin conexión.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     try {
       const supabase = createClient();
-      const chosenShift = todayShifts.find((shift) => shift.id === selectedShiftId) ?? null;
-      const result = await clockInShift(
-        supabase,
-        forcePersonalMode
-          ? {
-              organizationId: null,
-              shiftId: chosenShift?.organizationId === null ? chosenShift.id : null,
-            }
-          : {
-              organizationId: chosenShift ? chosenShift.organizationId : primaryOrgId,
-              shiftId: chosenShift?.id ?? null,
-            },
-      );
+      const result = await clockInShift(supabase, payload);
 
       if (!result.ok) {
+        if (userId && /fetch|network|offline|conexi[oó]n/i.test(result.error)) {
+          await enqueueOfflineTimeClock({
+            userId,
+            action: 'clock_in',
+            organizationId: payload.organizationId ?? null,
+            shiftId: payload.shiftId ?? null,
+            entryId: null,
+            notes: null,
+            clientTimestamp: new Date().toISOString(),
+          });
+          setOfflineQueuedNotice('Fichaje guardado sin conexión. Se enviará al recuperar la señal.');
+          return;
+        }
         setError(result.error);
         return;
       }
@@ -123,6 +160,23 @@ export function TimeClockWidget({
       setNowMs(Date.now());
       router.refresh();
     } catch {
+      if (userId) {
+        try {
+          await enqueueOfflineTimeClock({
+            userId,
+            action: 'clock_in',
+            organizationId: payload.organizationId ?? null,
+            shiftId: payload.shiftId ?? null,
+            entryId: null,
+            notes: null,
+            clientTimestamp: new Date().toISOString(),
+          });
+          setOfflineQueuedNotice('Fichaje guardado sin conexión. Se enviará al recuperar la señal.');
+          return;
+        } catch {
+          // Si falla también IndexedDB, mostramos error genérico.
+        }
+      }
       setError('Error de conexión al fichar entrada.');
     } finally {
       setBusy(false);
@@ -132,7 +186,29 @@ export function TimeClockWidget({
   async function handleClockOut() {
     if (busy || !activeEntry) return;
     setError(null);
+    setOfflineQueuedNotice(null);
     setBusy(true);
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false && userId) {
+      try {
+        await enqueueOfflineTimeClock({
+          userId,
+          action: 'clock_out',
+          organizationId: activeEntry.organization_id,
+          shiftId: activeEntry.shift_id,
+          entryId: activeEntry.id,
+          notes: null,
+          clientTimestamp: new Date().toISOString(),
+        });
+        setOfflineQueuedNotice('Fichaje guardado sin conexión. Se enviará al recuperar la señal.');
+      } catch {
+        setError('No se pudo guardar el fichaje sin conexión.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     try {
       const supabase = createClient();
       const result = await clockOutShift(supabase, {
@@ -140,6 +216,19 @@ export function TimeClockWidget({
       });
 
       if (!result.ok) {
+        if (userId && /fetch|network|offline|conexi[oó]n/i.test(result.error)) {
+          await enqueueOfflineTimeClock({
+            userId,
+            action: 'clock_out',
+            organizationId: activeEntry.organization_id,
+            shiftId: activeEntry.shift_id,
+            entryId: activeEntry.id,
+            notes: null,
+            clientTimestamp: new Date().toISOString(),
+          });
+          setOfflineQueuedNotice('Fichaje guardado sin conexión. Se enviará al recuperar la señal.');
+          return;
+        }
         setError(result.error);
         return;
       }
@@ -153,6 +242,23 @@ export function TimeClockWidget({
       }
       router.refresh();
     } catch {
+      if (userId) {
+        try {
+          await enqueueOfflineTimeClock({
+            userId,
+            action: 'clock_out',
+            organizationId: activeEntry.organization_id,
+            shiftId: activeEntry.shift_id,
+            entryId: activeEntry.id,
+            notes: null,
+            clientTimestamp: new Date().toISOString(),
+          });
+          setOfflineQueuedNotice('Fichaje guardado sin conexión. Se enviará al recuperar la señal.');
+          return;
+        } catch {
+          // Si falla también IndexedDB, mostramos error genérico.
+        }
+      }
       setError('Error de conexión al fichar salida.');
     } finally {
       setBusy(false);
@@ -469,6 +575,15 @@ export function TimeClockWidget({
             <strong>+{formatDurationMinutesCompact(lastCompletedWithOvertime.minutes)}</strong> de
             horas extras ({lastCompletedWithOvertime.isOrg ? 'Pendiente' : 'Aprobada'}).
           </span>
+        </div>
+      ) : null}
+
+      {offlineQueuedNotice ? (
+        <div
+          role="status"
+          className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-200"
+        >
+          {offlineQueuedNotice}
         </div>
       ) : null}
 
