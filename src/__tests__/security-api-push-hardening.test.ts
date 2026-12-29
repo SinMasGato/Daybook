@@ -208,94 +208,101 @@ describe('A1: Endurecimiento de seguridad en API, Push, Rate Limit y SW', () => 
   });
 
   it('GET /api/cron/reminders omite endpoints push no seguros (SSRF) sin enviar notificación', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-29T11:35:00.000Z')); // 12:35 Europe/Madrid
+
     process.env.CRON_SECRET = 'cron-secret-test';
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = 'pub';
     process.env.VAPID_PRIVATE_KEY = 'priv';
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    mockCreateAdminClient.mockReturnValue({
-      from: vi.fn((table: string) => {
-        if (table === 'push_subscriptions') {
-          return {
-            select: async () => ({
-              data: [
-                {
-                  id: 'sub-unsafe-1',
-                  user_id: 'u1',
-                  endpoint: 'http://127.0.0.1:8080/internal',
-                  p256dh: 'p',
-                  auth: 'a',
-                },
-              ],
-              error: null,
-            }),
-          };
-        }
-        if (table === 'user_settings') {
-          return {
-            select: () => ({
-              in: async () => ({
-                data: [{ user_id: 'u1', timezone: 'Europe/Madrid', show_medications: true }],
+    try {
+      mockCreateAdminClient.mockReturnValue({
+        from: vi.fn((table: string) => {
+          if (table === 'push_subscriptions') {
+            return {
+              select: async () => ({
+                data: [
+                  {
+                    id: 'sub-unsafe-1',
+                    user_id: 'u1',
+                    endpoint: 'http://127.0.0.1:8080/internal',
+                    p256dh: 'p',
+                    auth: 'a',
+                  },
+                ],
                 error: null,
               }),
-            }),
-          };
-        }
-        if (table === 'medications') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: async () => ({
-                  data: [
-                    {
-                      id: 'med-1',
-                      name: 'Ibuprofeno',
-                      dosage: '600mg',
-                      schedule_times: ['12:30'],
-                      days_of_week: null,
-                    },
-                  ],
+            };
+          }
+          if (table === 'user_settings') {
+            return {
+              select: () => ({
+                in: async () => ({
+                  data: [{ user_id: 'u1', timezone: 'Europe/Madrid', show_medications: true }],
                   error: null,
                 }),
               }),
-            }),
-          };
-        }
-        return {
-          select: () => ({
-            eq: () => ({
-              is: async () => ({ data: [], error: null }),
+            };
+          }
+          if (table === 'medications') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: async () => ({
+                    data: [
+                      {
+                        id: 'med-1',
+                        name: 'Ibuprofeno',
+                        dosage: '600mg',
+                        schedule_times: ['12:30'],
+                        days_of_week: null,
+                      },
+                    ],
+                    error: null,
+                  }),
+                }),
+              }),
+            };
+          }
+          return {
+            select: () => ({
               eq: () => ({
-                eq: async () => ({ data: [], error: null }),
+                is: async () => ({ data: [], error: null }),
+                eq: () => ({
+                  eq: async () => ({ data: [], error: null }),
+                }),
               }),
             }),
-          }),
-          insert: () => ({
-            select: () => ({
-              single: async () => ({ data: { id: 'log-1' }, error: null }),
+            insert: () => ({
+              select: () => ({
+                single: async () => ({ data: { id: 'log-1' }, error: null }),
+              }),
             }),
-          }),
-          delete: () => ({
-            eq: () => ({
-              eq: async () => ({ error: null }),
+            delete: () => ({
+              eq: () => ({
+                eq: async () => ({ error: null }),
+              }),
             }),
-          }),
-        };
-      }),
-    });
+          };
+        }),
+      });
 
-    const { GET } = await import('@/app/api/cron/reminders/route');
-    const req = new Request('http://localhost/api/cron/reminders', {
-      headers: { authorization: 'Bearer cron-secret-test' },
-    });
-    const res = await GET(req);
-    expect(res.status).toBe(200);
-    expect(mockSendNotification).not.toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledWith(
-      'Suscripción push omitida por endpoint no seguro.',
-      { subscriptionId: 'sub-unsafe-1' },
-    );
-    warnSpy.mockRestore();
+      const { GET } = await import('@/app/api/cron/reminders/route');
+      const req = new Request('http://localhost/api/cron/reminders', {
+        headers: { authorization: 'Bearer cron-secret-test' },
+      });
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+      expect(mockSendNotification).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Suscripción push omitida por endpoint no seguro.',
+        { subscriptionId: 'sub-unsafe-1' },
+      );
+    } finally {
+      warnSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
