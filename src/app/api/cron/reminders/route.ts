@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as webpush from 'web-push';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isSafePushEndpoint } from '@/lib/security/push-endpoint';
 import { getLocalDateParts, isMedicationScheduledOnDate } from '@/lib/time';
 import {
   PERSONAL_24H_MAX_MINUTES,
@@ -61,7 +62,7 @@ export async function GET(request: Request) {
 
   const vapidPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const vapidPrivate = process.env.VAPID_PRIVATE_KEY;
-  const vapidSubject = process.env.VAPID_SUBJECT ?? 'mailto:admin@mi-agenda.local';
+  const vapidSubject = process.env.VAPID_SUBJECT ?? 'mailto:admin@daybook.local';
 
   if (!vapidPublic || !vapidPrivate) {
     return NextResponse.json(
@@ -146,13 +147,27 @@ export async function GET(request: Request) {
   async function sendToUser(
     userId: string,
     payload: { title: string; body: string; url: string },
-  ): Promise<{ delivered: boolean; sentCount: number; cleanedCount: number }> {
+  ): Promise<{
+    delivered: boolean;
+    sentCount: number;
+    cleanedCount: number;
+    skippedUnsafeCount: number;
+  }> {
     const userSubs = subsByUser.get(userId) ?? [];
     let delivered = false;
     let sentCount = 0;
     let cleanedCount = 0;
+    let skippedUnsafeCount = 0;
 
     for (const sub of userSubs) {
+      if (!isSafePushEndpoint(sub.endpoint)) {
+        skippedUnsafeCount += 1;
+        console.warn('Suscripción push omitida por endpoint no seguro.', {
+          subscriptionId: sub.id,
+        });
+        continue;
+      }
+
       try {
         await webpush.sendNotification(
           {
@@ -175,7 +190,7 @@ export async function GET(request: Request) {
       }
     }
 
-    return { delivered, sentCount, cleanedCount };
+    return { delivered, sentCount, cleanedCount, skippedUnsafeCount };
   }
 
   async function processUserReminders(userId: string): Promise<{ sent: number; cleaned: number }> {

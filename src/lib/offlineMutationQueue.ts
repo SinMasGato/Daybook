@@ -143,11 +143,11 @@ function getDefaultStorageAdapter(): OfflineQueueStorageAdapter {
     async getAll() {
       try {
         const db = await openIndexedDb();
-        return await new Promise<OfflineMedLogMutation[]>((resolve, reject) => {
+        return await new Promise<OfflineMutationItem[]>((resolve, reject) => {
           const tx = db.transaction(STORE_NAME, 'readonly');
           const store = tx.objectStore(STORE_NAME);
           const req = store.getAll();
-          req.onsuccess = () => resolve((req.result as OfflineMedLogMutation[]) ?? []);
+          req.onsuccess = () => resolve((req.result as OfflineMutationItem[]) ?? []);
           req.onerror = () => reject(req.error);
           tx.oncomplete = () => db.close();
         });

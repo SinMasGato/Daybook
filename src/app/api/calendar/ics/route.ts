@@ -8,6 +8,10 @@ import {
 } from '@/lib/export/ical';
 import { fetchWorkEventsForUser, resolveUserWorkContext } from '@/lib/cron/reminders';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
+import {
+  checkAdminUserRateLimit,
+  checkInMemoryIpRateLimit,
+} from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +45,24 @@ function getOrganizationMode(organizations: RawMembershipRow['organizations']): 
  * Permite suscribirse desde Apple Calendar o Google Calendar sin OAuth bidireccional.
  */
 export async function GET(request: NextRequest) {
+  const clientIp =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('x-real-ip')?.trim() ||
+    'unknown';
+
+  if (
+    !checkInMemoryIpRateLimit({
+      key: `calendar_ics_ip:${clientIp}`,
+      maxRequests: 30,
+      windowSeconds: 300,
+    })
+  ) {
+    return NextResponse.json(
+      { error: 'Demasiadas solicitudes. Inténtalo de nuevo en unos minutos.' },
+      { status: 429 },
+    );
+  }
+
   const token = request.nextUrl.searchParams.get('token')?.trim() ?? '';
   if (!isValidIcalToken(token)) {
     return NextResponse.json({ error: 'Token iCal inválido.' }, { status: 401 });
@@ -76,6 +98,20 @@ export async function GET(request: NextRequest) {
 
     const userId = settings.user_id;
     const rosterName = settings.roster_name ?? null;
+
+    const allowedForUser = await checkAdminUserRateLimit(admin, {
+      userId,
+      endpoint: 'calendar_ics',
+      maxRequests: 60,
+      windowSeconds: 300,
+    });
+
+    if (!allowedForUser) {
+      return NextResponse.json(
+        { error: 'Demasiadas solicitudes. Inténtalo de nuevo en unos minutos.' },
+        { status: 429 },
+      );
+    }
 
     let rawMemberships: RawMembershipRow[] = [];
     const membershipRes = await admin
