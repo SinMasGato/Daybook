@@ -32,6 +32,7 @@ import {
 } from '@/lib/services/timeClockService';
 import type { PayrollEventInput } from '@/lib/services/payrollExportService';
 import { TeamManagerView } from '@/components/TeamManagerView';
+import { listOrgShiftSwaps, type ShiftSwapRequestRow } from '@/lib/services/shiftSwapService';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,6 +121,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
   let auditLogs: AuditLogRow[] = [];
   let orgEvents: PayrollEventInput[] = [];
   let orgClockEntries: TimeClockEntryRow[] = [];
+  let shiftSwaps: ShiftSwapRequestRow[] = [];
+  let swapsSchemaPending = false;
+  const swapEventsById: Record<string, { id: string; title: string; start_time: string; end_time: string }> = {};
   const mfaStatusByUserId: Record<string, boolean | null> = {};
   const settings = await getCurrentUserSettings(user.id);
   const timeZone = settings?.timezone ?? 'Europe/Madrid';
@@ -181,6 +185,30 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
     }
     if (clockResult.ok) {
       orgClockEntries = clockResult.data;
+    }
+
+    if (selectedOrg.mode === 'company' && isManager) {
+      const swapsRes = await listOrgShiftSwaps(supabase, selectedOrg.id);
+      if (swapsRes.ok) {
+        shiftSwaps = swapsRes.data;
+        swapsSchemaPending = swapsRes.schemaPending;
+        const swapEventIds = Array.from(
+          new Set(
+            shiftSwaps
+              .flatMap((s) => [s.requester_event_id, s.target_event_id])
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
+        if (swapEventIds.length > 0) {
+          const { data: swapEvents } = await supabase
+            .from('events')
+            .select('id, title, start_time, end_time')
+            .in('id', swapEventIds);
+          for (const ev of swapEvents ?? []) {
+            swapEventsById[ev.id] = ev;
+          }
+        }
+      }
     }
 
     if (membersResult.ok) {
@@ -276,6 +304,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       orgEvents={orgEvents}
       orgClockEntries={orgClockEntries}
       timeZone={timeZone}
+      shiftSwaps={shiftSwaps}
+      swapEventsById={swapEventsById}
+      swapsSchemaPending={swapsSchemaPending}
       squareCallbackStatus={squareCallbackStatus ?? null}
       initialJoinCode={initialJoinCode}
     />

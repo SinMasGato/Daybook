@@ -12,6 +12,7 @@ export type OvertimeEntryType = 'earned' | 'used';
 export type OvertimeCompensationMode = 'time_off' | 'paid';
 export type LeaveHolidayEntryType = 'vacation' | 'worked_holiday' | 'compensated_holiday';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
+export type ShiftSwapStatus = 'pending_peer' | 'pending_approval' | 'approved' | 'rejected' | 'cancelled';
 export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voided';
 export type OrganizationRole = 'owner' | 'manager' | 'employee' | 'advisor';
 export type OrganizationMode = 'company' | 'coworker_group';
@@ -1123,6 +1124,54 @@ export interface Database {
         };
         Relationships: [];
       };
+      shift_swap_requests: {
+        Row: {
+          id: string;
+          organization_id: string;
+          requester_user_id: string;
+          requester_event_id: string;
+          target_user_id: string;
+          target_event_id: string | null;
+          status: ShiftSwapStatus;
+          note: string | null;
+          peer_responded_at: string | null;
+          manager_reviewed_by: string | null;
+          manager_reviewed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          requester_user_id: string;
+          requester_event_id: string;
+          target_user_id: string;
+          target_event_id?: string | null;
+          status?: ShiftSwapStatus;
+          note?: string | null;
+          peer_responded_at?: string | null;
+          manager_reviewed_by?: string | null;
+          manager_reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          requester_user_id?: string;
+          requester_event_id?: string;
+          target_user_id?: string;
+          target_event_id?: string | null;
+          status?: ShiftSwapStatus;
+          note?: string | null;
+          peer_responded_at?: string | null;
+          manager_reviewed_by?: string | null;
+          manager_reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       organization_members: {
@@ -1131,6 +1180,14 @@ export interface Database {
       };
     };
     Functions: {
+      respond_shift_swap: {
+        Args: { p_swap_id: string; p_accept: boolean };
+        Returns: Database['public']['Tables']['shift_swap_requests']['Row'];
+      };
+      resolve_shift_swap_approval: {
+        Args: { p_swap_id: string; p_approve: boolean };
+        Returns: Database['public']['Tables']['shift_swap_requests']['Row'];
+      };
       is_org_member: {
         Args: { org_id: string };
         Returns: boolean;
