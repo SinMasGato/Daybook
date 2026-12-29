@@ -383,12 +383,20 @@ export function PersonalNotesCard({
         </div>
 
         {!schemaPending && !loadError ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            <button
+              type="button"
+              onClick={openNewForm}
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nuevo apunte
+            </button>
             <button
               type="button"
               disabled={exportingPdf || (filteredNotes.length === 0 && (adherenceSummary?.items.length ?? 0) === 0)}
               onClick={handleExportMedicalPdf}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] disabled:opacity-50"
             >
               {exportingPdf ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1E3A8A]" />
@@ -396,14 +404,6 @@ export function PersonalNotesCard({
                 <FileText className="h-3.5 w-3.5 text-[#1E3A8A]" />
               )}
               Exportar PDF médico
-            </button>
-            <button
-              type="button"
-              onClick={openNewForm}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Nuevo apunte
             </button>
           </div>
         ) : null}
@@ -434,11 +434,11 @@ export function PersonalNotesCard({
         <>
           {/* Filtros por categoría y búsqueda */}
           <div className="mt-4 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1">
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}
-                className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
+                className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-semibold transition ${
                   categoryFilter === 'all'
                     ? 'border-[#0F172A] bg-[#0F172A] text-white'
                     : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100'
@@ -451,7 +451,7 @@ export function PersonalNotesCard({
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
+                  className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-semibold transition ${
                     categoryFilter === cat
                       ? 'border-[#0F172A] bg-[#0F172A] text-white'
                       : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100'
@@ -463,7 +463,7 @@ export function PersonalNotesCard({
               <button
                 type="button"
                 onClick={() => setUpcomingOnly((prev) => !prev)}
-                className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
+                className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-semibold transition ${
                   upcomingOnly
                     ? 'border-emerald-700 bg-emerald-700 text-white'
                     : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100'
@@ -473,11 +473,11 @@ export function PersonalNotesCard({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1">
               <button
                 type="button"
                 onClick={() => setTagFilter('all')}
-                className={`min-h-8 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                className={`min-h-8 shrink-0 rounded-full border px-2.5 text-[11px] font-semibold transition ${
                   tagFilter === 'all'
                     ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
                     : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-slate-50'
@@ -490,7 +490,7 @@ export function PersonalNotesCard({
                   key={tag}
                   type="button"
                   onClick={() => setTagFilter(tag)}
-                  className={`min-h-8 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                  className={`min-h-8 shrink-0 rounded-full border px-2.5 text-[11px] font-semibold transition ${
                     tagFilter === tag
                       ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
                       : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-slate-50'

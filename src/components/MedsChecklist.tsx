@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
-  Circle,
   Loader2,
   Pause,
   Pencil,
@@ -25,7 +24,10 @@ import {
   getLocalDateParts,
   isMedicationScheduledOnDate,
 } from '@/lib/time';
-import { findNextPendingMedicationSlot } from '@/lib/services/medicationAdherenceService';
+import {
+  findNextPendingMedicationSlot,
+  formatMedicationDosageLabel,
+} from '@/lib/services/medicationAdherenceService';
 import {
   mapMedLogErrorMessage,
   medicationSchema,
@@ -39,6 +41,7 @@ type MedicationRow = Database['public']['Tables']['medications']['Row'];
 type MedicationLogRow = Database['public']['Tables']['medication_logs']['Row'];
 
 interface MedsChecklistProps {
+  sectionMode?: 'all' | 'today' | 'catalog';
   userId: string;
   timeZone: string;
   logDate: string;
@@ -106,6 +109,7 @@ function buildSlotStateMap(logs: MedicationLogRow[]): Map<string, SlotState> {
 }
 
 export function MedsChecklist({
+  sectionMode = 'all',
   userId,
   timeZone,
   logDate,
@@ -670,25 +674,32 @@ export function MedsChecklist({
     }
   }, [focusNext, nextPendingSlot]);
 
+  const showToday = sectionMode === 'all' || sectionMode === 'today';
+  const showCatalog = sectionMode === 'all' || sectionMode === 'catalog';
+
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Medicinas</h1>
-          <p className="text-xs tabular-nums text-[#6B7280]">
-            {isToday ? `Hoy (${logDate})` : formatShortDateEs(logDate)}: {completedCount}/
-            {dailySlots.length} tomas completadas
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openNewMedModal}
-          className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
-        >
-          <Plus className="h-4 w-4" />
-          Añadir medicina
-        </button>
-      </div>
+      {showToday ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Medicinas</h1>
+              <p className="text-xs tabular-nums text-[#6B7280]">
+                {isToday ? `Hoy · ${formatShortDateEs(logDate)}` : formatShortDateEs(logDate)}:{' '}
+                {completedCount}/{dailySlots.length} tomas completadas
+              </p>
+            </div>
+            {sectionMode === 'all' ? (
+              <button
+                type="button"
+                onClick={openNewMedModal}
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-2xl bg-[#2D6A4F] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
+              >
+                <Plus className="h-4 w-4" />
+                Añadir medicina
+              </button>
+            ) : null}
+          </div>
 
       {/* Navegación rápida de fecha (hasta 14 días atrás) */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-900/[0.06] bg-white p-2.5 shadow-xs">
@@ -800,12 +811,15 @@ export function MedsChecklist({
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <Circle className="h-6 w-6 shrink-0 text-stone-300" />
+                    <Pill className="h-5 w-5 shrink-0 text-[#2D6A4F]/70" aria-hidden="true" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[#1C1917]">
                         {medication.name}
-                        {medication.dosage ? (
-                          <span className="font-normal text-[#6B7280]"> · {medication.dosage}</span>
+                        {formatMedicationDosageLabel(medication.dosage) ? (
+                          <span className="font-normal text-[#6B7280]">
+                            {' '}
+                            · {formatMedicationDosageLabel(medication.dosage)}
+                          </span>
                         ) : null}
                       </p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
@@ -903,8 +917,11 @@ export function MedsChecklist({
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-sm font-semibold text-[#1C1917]">
                         {med.name}
-                        {med.dosage ? (
-                          <span className="font-normal text-[#6B7280]"> · {med.dosage}</span>
+                        {formatMedicationDosageLabel(med.dosage) ? (
+                          <span className="font-normal text-[#6B7280]">
+                            {' '}
+                            · {formatMedicationDosageLabel(med.dosage)}
+                          </span>
                         ) : null}
                       </p>
                       <span className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
@@ -935,11 +952,27 @@ export function MedsChecklist({
         </div>
       ) : null}
 
+        </>
+      ) : null}
+
       {/* Catálogo de medicamentos */}
-      <div className="space-y-2">
-        <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
-          Catálogo
-        </h2>
+      {showCatalog ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+              Catálogo
+            </h2>
+            {sectionMode === 'catalog' ? (
+              <button
+                type="button"
+                onClick={openNewMedModal}
+                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
+              >
+                <Plus className="h-4 w-4" />
+                Añadir medicina
+              </button>
+            ) : null}
+          </div>
         {medList.length === 0 ? (
           <p className="px-1 text-xs text-[#6B7280]">No has añadido medicamentos todavía.</p>
         ) : (
@@ -960,8 +993,10 @@ export function MedsChecklist({
                       <span className="ml-1.5 text-xs font-normal text-[#6B7280]">(Pausada)</span>
                     ) : null}
                   </p>
-                  {med.dosage ? (
-                    <p className="text-xs text-[#6B7280]">{med.dosage}</p>
+                  {formatMedicationDosageLabel(med.dosage) ? (
+                    <p className="text-xs text-[#6B7280]">
+                      {formatMedicationDosageLabel(med.dosage)}
+                    </p>
                   ) : null}
                   <div className="flex flex-wrap gap-1.5">
                     {med.is_prn ? (
@@ -1017,7 +1052,8 @@ export function MedsChecklist({
             ))}
           </ul>
         )}
-      </div>
+        </div>
+      ) : null}
 
       {/* Modal crear / editar medicamento (Bottom Sheet en móvil) */}
       {modalOpen ? (
@@ -1025,7 +1061,7 @@ export function MedsChecklist({
           role="dialog"
           aria-modal="true"
           aria-labelledby="med-modal-title"
-          className="fixed inset-0 z-30 flex items-end justify-center bg-stone-900/40 backdrop-blur-xs sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/40 backdrop-blur-xs sm:items-center sm:p-4"
         >
           <div className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl sm:pb-5">
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />

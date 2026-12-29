@@ -48,6 +48,7 @@ export interface MedicationAdherenceSummary {
 }
 
 export type MedsFocusMode = 'next' | null;
+export type MedsTab = 'today' | 'catalog' | 'notes';
 
 /**
  * Valida con lista blanca estricta el parámetro `?focus=` de `/meds`.
@@ -57,6 +58,38 @@ export function parseMedsFocusParam(
 ): MedsFocusMode {
   const value = Array.isArray(rawFocus) ? rawFocus[0] : rawFocus;
   return value === 'next' ? 'next' : null;
+}
+
+/**
+ * Valida con lista blanca estricta el parámetro `?tab=` de `/meds`.
+ */
+export function parseMedsTabParam(
+  rawTab: string | string[] | undefined,
+  rawFocus?: string | string[] | undefined,
+): MedsTab {
+  const value = Array.isArray(rawTab) ? rawTab[0] : rawTab;
+  if (value === 'today' || value === 'catalog' || value === 'notes') {
+    return value;
+  }
+  if (parseMedsFocusParam(rawFocus) === 'next') {
+    return 'today';
+  }
+  return 'today';
+}
+
+/**
+ * Formatea la dosis de una medicación añadiendo "dosis" si es un valor puramente numérico.
+ */
+export function formatMedicationDosageLabel(
+  dosage: string | null | undefined,
+): string | null {
+  if (!dosage) return null;
+  const trimmed = dosage.trim();
+  if (!trimmed) return null;
+  if (/^\d+(?:[.,]\d+)?$/.test(trimmed)) {
+    return `${trimmed} dosis`;
+  }
+  return trimmed;
 }
 
 export interface NextPendingMedicationSlotInput {
