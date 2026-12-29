@@ -66,3 +66,66 @@ export function resolveShellContextLabel(params: {
   }
   return `${activeOrgName} · Operaciones`;
 }
+
+export interface IosShortcutOption {
+  id: 'overtime_now' | 'meds_next';
+  label: string;
+  description: string;
+  path: '/overtime?quick=now' | '/meds?focus=next';
+}
+
+/**
+ * Devuelve las opciones de atajos rápidos de iOS disponibles según preferencias.
+ */
+export function getIosShortcutOptions(params: {
+  showMedications: boolean;
+}): IosShortcutOption[] {
+  const options: IosShortcutOption[] = [
+    {
+      id: 'overtime_now',
+      label: 'Registrar horas extras ahora',
+      description: 'Abre directamente el formulario rápido de horas extras.',
+      path: '/overtime?quick=now',
+    },
+  ];
+
+  if (params.showMedications) {
+    options.push({
+      id: 'meds_next',
+      label: 'Siguiente toma de medicación',
+      description: 'Abre la vista de medicación enfocada en la próxima toma.',
+      path: '/meds?focus=next',
+    });
+  }
+
+  return options;
+}
+
+/**
+ * Construye una URL segura para atajos externos validando origen y ruta relativa.
+ */
+export function buildSafeShortcutUrl(
+  origin: string | null | undefined,
+  shortcutPath: string
+): string {
+  const safePath =
+    shortcutPath.startsWith('/') && !shortcutPath.startsWith('//') ? shortcutPath : '/';
+  if (!origin) {
+    return safePath;
+  }
+
+  try {
+    const parsed = new URL(origin);
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.origin + safePath;
+    }
+  } catch {
+    // Origen inválido: devolvemos solo la ruta relativa segura.
+  }
+
+  return safePath;
+}

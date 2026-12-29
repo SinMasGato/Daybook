@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { SettingsDataAndAccountSection } from '@/components/settings/SettingsDataAndAccountSection';
+import { buildSafeShortcutUrl, getIosShortcutOptions } from '@/lib/navigation';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -82,6 +83,8 @@ export function SettingsView({
   const [icalToken, setIcalToken] = useState<string | null>(initialIcalToken);
   const [icalBusy, setIcalBusy] = useState(false);
   const [copiedIcal, setCopiedIcal] = useState(false);
+  const [copiedShortcutId, setCopiedShortcutId] = useState<string | null>(null);
+  const [shortcutCopyError, setShortcutCopyError] = useState<string | null>(null);
   const [icalMessage, setIcalMessage] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
@@ -930,6 +933,72 @@ export function SettingsView({
         </h2>
         <div className="overflow-hidden rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
           <MfaSetupCard />
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+          Atajos de iOS (Accesos rápidos)
+        </h2>
+        <div className="space-y-4 rounded-2xl border border-stone-900/[0.06] bg-white p-4 shadow-sm">
+          <p className="text-xs text-stone-600">
+            Crea accesos directos en tu iPhone para abrir estas acciones con un toque:
+          </p>
+          <div className="space-y-2.5">
+            {getIosShortcutOptions({ showMedications }).map((option) => {
+              const safeUrl = buildSafeShortcutUrl(
+                typeof window !== 'undefined' ? window.location.origin : null,
+                option.path
+              );
+              const isCopied = copiedShortcutId === option.id;
+
+              return (
+                <div
+                  key={option.id}
+                  className="flex flex-col gap-2 rounded-xl border border-stone-200/80 bg-[#FAF8F5] p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-semibold text-[#1C1917]">{option.label}</p>
+                    <p className="text-xs text-stone-600">{option.description}</p>
+                    <p className="truncate font-mono text-[11px] text-stone-500">{safeUrl}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShortcutCopyError(null);
+                      try {
+                        if (!navigator.clipboard?.writeText) {
+                          throw new Error('Portapapeles no disponible');
+                        }
+                        await navigator.clipboard.writeText(safeUrl);
+                        setCopiedShortcutId(option.id);
+                        setTimeout(() => {
+                          setCopiedShortcutId((current) =>
+                            current === option.id ? null : current
+                          );
+                        }, 2500);
+                      } catch {
+                        setShortcutCopyError(
+                          'No se pudo copiar automáticamente. Copia la ruta manualmente.'
+                        );
+                      }
+                    }}
+                    className="inline-flex min-h-10 shrink-0 select-none items-center justify-center rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] transition-all duration-150 hover:bg-stone-100 active:scale-[0.98]"
+                  >
+                    {isCopied ? '¡Copiada!' : 'Copiar URL'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {shortcutCopyError ? (
+            <p className="text-xs font-medium text-amber-700">{shortcutCopyError}</p>
+          ) : null}
+          <ol className="list-inside list-decimal space-y-1 text-xs text-stone-600">
+            <li>Abre la app <strong>Atajos</strong> en tu iPhone y pulsa <strong>+</strong>.</li>
+            <li>Añade la acción <strong>Abrir URL</strong> y pega la URL copiada.</li>
+            <li>Guarda el atajo o añádelo a la pantalla de inicio.</li>
+          </ol>
         </div>
       </section>
 
