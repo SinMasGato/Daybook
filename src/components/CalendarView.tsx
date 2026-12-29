@@ -24,8 +24,11 @@ import {
   hasActiveSwapForEvent,
   resolveSwapTargetCandidates,
   respondShiftSwapRequest,
+  evaluateSwapAcceptRestImpact,
   type ShiftSwapRequestRow,
+  type SwapRestImpactResult,
 } from '@/lib/services/shiftSwapService';
+import { ShiftSwapRestConfirmModal } from '@/components/calendar/ShiftSwapRestConfirmModal';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
@@ -141,6 +144,10 @@ export function CalendarView({
   const [swapTargetEventId, setSwapTargetEventId] = useState<string>('');
   const [swapNote, setSwapNote] = useState<string>('');
   const [swapBusy, setSwapBusy] = useState(false);
+  const [pendingRestSwapConfirm, setPendingRestSwapConfirm] = useState<{
+    swapId: string;
+    impact: SwapRestImpactResult;
+  } | null>(null);
   const [swapFeedback, setSwapFeedback] = useState<string | null>(null);
 
   const swapCandidates = useMemo(
@@ -1871,6 +1878,19 @@ export function CalendarView({
                               type="button"
                               disabled={swapBusy}
                               onClick={async () => {
+                                const receiverEmployee = employees.find(
+                                  (emp) => emp.user_id === userId && emp.is_active,
+                                );
+                                const impact = evaluateSwapAcceptRestImpact({
+                                  swap,
+                                  receiverEmployeeId: receiverEmployee?.id ?? null,
+                                  events,
+                                  timezone: timeZone,
+                                });
+                                if (impact.alerts.length > 0 && impact.summary) {
+                                  setPendingRestSwapConfirm({ swapId: swap.id, impact });
+                                  return;
+                                }
                                 setSwapBusy(true);
                                 const res = await respondShiftSwapRequest(createClient(), {
                                   swapId: swap.id,
@@ -2473,6 +2493,32 @@ export function CalendarView({
           </div>
         </div>
       ) : null}
+      <ShiftSwapRestConfirmModal
+        open={Boolean(pendingRestSwapConfirm)}
+        summary={pendingRestSwapConfirm?.impact.summary ?? ''}
+        alerts={pendingRestSwapConfirm?.impact.alerts ?? []}
+        busy={swapBusy}
+        onCancel={() => setPendingRestSwapConfirm(null)}
+        onConfirm={async () => {
+          if (!pendingRestSwapConfirm) return;
+          const targetSwapId = pendingRestSwapConfirm.swapId;
+          setSwapBusy(true);
+          const res = await respondShiftSwapRequest(createClient(), {
+            swapId: targetSwapId,
+            accept: true,
+          });
+          setSwapBusy(false);
+          setPendingRestSwapConfirm(null);
+          if (res.ok) {
+            setShiftSwaps((prev) =>
+              prev.map((item) => (item.id === targetSwapId ? res.data : item)),
+            );
+            router.refresh();
+          } else {
+            setSwapFeedback(res.error);
+          }
+        }}
+      />
     </section>
   );
 }

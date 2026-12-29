@@ -8,6 +8,7 @@ import {
   resolveShiftSwapApprovalRequest,
   resolveSwapTargetCandidates,
   respondShiftSwapRequest,
+  evaluateSwapAcceptRestImpact,
   type ShiftSwapRequestRow,
 } from '@/lib/services/shiftSwapService';
 import {
@@ -191,5 +192,52 @@ describe('operaciones de shiftSwapService con Supabase simulado', () => {
     const res = await cancelShiftSwapRequest({ from } as never, { swapId: SWAP_ID, userId: USER_A });
     expect(update).toHaveBeenCalledWith({ status: 'cancelled' });
     expect(res).toEqual({ ok: true, data: cancelled });
+  });
+
+  it('evaluateSwapAcceptRestImpact detecta incumplimiento < 12h al recibir turno de mañana tras noche previa', () => {
+    const impact = evaluateSwapAcceptRestImpact({
+      swap: {
+        requester_event_id: EVENT_A,
+        target_event_id: null,
+      },
+      receiverEmployeeId: 'emp-b',
+      timezone: 'Europe/Madrid',
+      minRestHours: 12,
+      events: [
+        {
+          id: 'ev-prev-night',
+          employee_id: 'emp-b',
+          start_time: '2026-12-10T15:00:00.000Z',
+          end_time: '2026-12-10T23:00:00.000Z', // 00:00 CET del 11
+        },
+        {
+          id: EVENT_A,
+          employee_id: 'emp-a',
+          start_time: '2026-12-11T07:00:00.000Z', // 08:00 CET -> 8h de descanso (< 12h)
+          end_time: '2026-12-11T15:00:00.000Z',
+        },
+      ],
+    });
+
+    expect(impact.hasInsufficientData).toBe(false);
+    expect(impact.alerts.length).toBeGreaterThan(0);
+    expect(impact.alerts[0]?.severity).toBe('critical');
+    expect(impact.summary).toContain('8h');
+  });
+
+  it('evaluateSwapAcceptRestImpact degrada de forma segura cuando falta receiverEmployeeId o evento en ventana', () => {
+    const noEmployee = evaluateSwapAcceptRestImpact({
+      swap: { requester_event_id: EVENT_A, target_event_id: null },
+      receiverEmployeeId: null,
+      events: [],
+    });
+    expect(noEmployee).toEqual({ hasInsufficientData: true, alerts: [], summary: null });
+
+    const missingEvent = evaluateSwapAcceptRestImpact({
+      swap: { requester_event_id: EVENT_A, target_event_id: null },
+      receiverEmployeeId: 'emp-b',
+      events: [],
+    });
+    expect(missingEvent).toEqual({ hasInsufficientData: true, alerts: [], summary: null });
   });
 });
