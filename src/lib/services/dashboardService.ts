@@ -1,4 +1,5 @@
 import type { ShiftType } from '@/types/database';
+import type { EmployeeRow } from '@/lib/services/organizationService';
 import { matchesRosterWord, normalizeRosterKey } from '@/lib/rosterMatching';
 import {
   evaluateRestCompliance,
@@ -807,4 +808,207 @@ export function computeMedShiftOverlapAlerts(params: {
     alerts,
     count: alerts.length,
   };
+}
+
+export interface GroupedCompanyTodayEvent {
+  groupKey: string;
+  employeeId: string | null;
+  employeeName: string;
+  initials: string;
+  deptLabel: string;
+  color: string;
+  timeRangesLabel: string;
+  totalMinutes: number;
+  durationLabel: string;
+  isLive: boolean;
+  shiftBadge: 'Partido' | 'Nocturno' | null;
+  events: DashboardWindowEventItem[];
+}
+
+/**
+ * Agrupa los turnos de hoy en el panel de empresa por empleado o evento personal,
+ * evitando que un calendario legado tape turnos con nombre explícito de otro empleado.
+ */
+export function groupCompanyTodayEvents(params: {
+  todayEvents: DashboardWindowEventItem[];
+  calendarMap: Map<string, { name: string; color: string; category: string }>;
+  departmentNameById: Map<string, string>;
+  employeeById: Map<string, EmployeeRow>;
+  employeeByLegacyCalId: Map<string, EmployeeRow>;
+  activeEventIds: string[];
+  timeZone: string;
+}): GroupedCompanyTodayEvent[] {
+  const {
+    todayEvents,
+    calendarMap,
+    departmentNameById,
+    employeeById,
+    employeeByLegacyCalId,
+    activeEventIds,
+    timeZone,
+  } = params;
+
+  const activeEventIdSet = new Set(activeEventIds);
+  const allEmployees = Array.from(employeeById.values());
+
+  interface ValidEventEntry {
+    ev: DashboardWindowEventItem;
+    startMs: number;
+    endMs: number;
+    cal: { name: string; color: string; category: string } | undefined;
+    emp: EmployeeRow | null;
+    employeeName: string;
+  }
+
+  const groupsMap = new Map<string, ValidEventEntry[]>();
+
+  for (const ev of todayEvents) {
+    const startMs = new Date(ev.start_time).getTime();
+    const endMs = new Date(ev.end_time).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      continue;
+    }
+
+    const cal = calendarMap.get(ev.calendar_id);
+    const extractedName = extractEmployeeDisplayName(ev.title, cal?.name);
+    const extractedKey = normalizeRosterKey(extractedName);
+
+    // Prioridad 1: employee_id explícito (solo en eventos de organización).
+    let emp: EmployeeRow | null =
+      ev.organization_id && ev.employee_id
+        ? (employeeById.get(ev.employee_id) ?? null)
+        : null;
+
+    // Prioridad 2: coincidencia única por nombre en el título cuando employee_id es null.
+    if (ev.organization_id && !emp) {
+      const candidates = allEmployees.filter((candidate) => {
+        if (candidate.is_active === false) return false;
+        if (ev.organization_id && candidate.organization_id !== ev.organization_id) {
+          return false;
+        }
+        const candKey = normalizeRosterKey(candidate.full_name);
+        return (
+          (extractedKey.length > 0 && candKey === extractedKey) ||
+          matchesRosterWord(ev.title, candidate.full_name)
+        );
+      });
+      if (candidates.length === 1) {
+        emp = candidates[0];
+      }
+    }
+
+    // Prioridad 3: calendario legado, solo si no nombra a otro empleado distinto.
+    if (ev.organization_id && !emp) {
+      const legacyEmp = employeeByLegacyCalId.get(ev.calendar_id) ?? null;
+      if (legacyEmp) {
+        const legacyKey = normalizeRosterKey(legacyEmp.full_name);
+        const matchesLegacy =
+          (extractedKey.length > 0 && legacyKey === extractedKey) ||
+          matchesRosterWord(ev.title, legacyEmp.full_name);
+
+        if (matchesLegacy) {
+          emp = legacyEmp;
+        } else {
+          const namesOtherEmployee = allEmployees.some((other) => {
+            if (other.id === legacyEmp.id || other.is_active === false) return false;
+            if (ev.organization_id && other.organization_id !== ev.organization_id) {
+              return false;
+            }
+            const otherKey = normalizeRosterKey(other.full_name);
+            return (
+              (extractedKey.length > 0 && otherKey === extractedKey) ||
+              matchesRosterWord(ev.title, other.full_name)
+            );
+          });
+
+          const hasExplicitOtherTurnoPrefix =
+            /^(turno|servicio|jornada)\s+/i.test(ev.title.trim()) &&
+            extractedKey.length > 0 &&
+            extractedKey !== legacyKey;
+
+          if (!namesOtherEmployee && !hasExplicitOtherTurnoPrefix) {
+            emp = legacyEmp;
+          }
+        }
+      }
+    }
+
+    const employeeName = emp?.full_name ?? extractedName;
+    let groupKey: string;
+    if (emp) {
+      groupKey = `emp:${emp.id}`;
+    } else if (ev.organization_id) {
+      groupKey = `org-name:${normalizeRosterKey(employeeName) || ev.id}`;
+    } else {
+      groupKey = `personal:${ev.id}`;
+    }
+
+    const existing = groupsMap.get(groupKey);
+    if (existing) {
+      existing.push({ ev, startMs, endMs, cal, emp, employeeName });
+    } else {
+      groupsMap.set(groupKey, [{ ev, startMs, endMs, cal, emp, employeeName }]);
+    }
+  }
+
+  const grouped: Array<{ firstStartMs: number; item: GroupedCompanyTodayEvent }> = [];
+
+  for (const [groupKey, entries] of groupsMap.entries()) {
+    entries.sort((a, b) => {
+      if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+      if (a.endMs !== b.endMs) return a.endMs - b.endMs;
+      return a.ev.id.localeCompare(b.ev.id);
+    });
+
+    const first = entries[0];
+    const blocks = entries.map((e) => e.ev);
+    const timeRangesLabel = blocks
+      .map((b) => `${formatTimeInZone(b.start_time, timeZone)} - ${formatTimeInZone(b.end_time, timeZone)}`)
+      .join(' / ');
+
+    const totalMinutes = entries.reduce(
+      (sum, e) => sum + Math.round((e.endMs - e.startMs) / 60_000),
+      0,
+    );
+    const durationLabel = formatDurationMinutesCompact(totalMinutes);
+    const isLive = blocks.some((b) => activeEventIdSet.has(b.id));
+
+    const shiftBadge: 'Partido' | 'Nocturno' | null =
+      blocks.length >= 2 || blocks.some((b) => b.shift_type === 'split')
+        ? 'Partido'
+        : blocks.some((b) => b.shift_type === 'night')
+          ? 'Nocturno'
+          : null;
+
+    const realDeptId = first.ev.department_id ?? first.emp?.department_id ?? null;
+    const deptLabel = !first.ev.organization_id
+      ? 'Personal'
+      : ((realDeptId ? departmentNameById.get(realDeptId) : undefined) ??
+          getDepartmentLabel(first.cal?.category ?? 'work', first.ev.title));
+
+    grouped.push({
+      firstStartMs: first.startMs,
+      item: {
+        groupKey,
+        employeeId: first.emp?.id ?? null,
+        employeeName: first.employeeName,
+        initials: getInitials(first.employeeName),
+        deptLabel,
+        color: first.cal?.color ?? '#1E3A8A',
+        timeRangesLabel,
+        totalMinutes,
+        durationLabel,
+        isLive,
+        shiftBadge,
+        events: blocks,
+      },
+    });
+  }
+
+  grouped.sort((a, b) => {
+    if (a.firstStartMs !== b.firstStartMs) return a.firstStartMs - b.firstStartMs;
+    return a.item.employeeName.localeCompare(b.item.employeeName, 'es');
+  });
+
+  return grouped.map((g) => g.item);
 }

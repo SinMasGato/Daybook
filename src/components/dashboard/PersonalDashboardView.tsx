@@ -53,6 +53,7 @@ export interface PersonalDashboardViewProps {
   netMinutes: number;
   earnedMinutes: number;
   usedMinutes: number;
+  overtimeAlertThresholdMinutes?: number | null;
   pendingCount: number;
   showMedications: boolean;
   todayMedSummary: TodayMedSummary | null;
@@ -90,6 +91,7 @@ export function PersonalDashboardView({
   netMinutes,
   earnedMinutes,
   usedMinutes,
+  overtimeAlertThresholdMinutes = null,
   pendingCount,
   showMedications,
   todayMedSummary,
@@ -421,6 +423,26 @@ export function PersonalDashboardView({
               {pendingCount === 1 ? '1 pendiente' : `${pendingCount} pendientes`}
             </span>
           </div>
+
+          {overtimeAlertThresholdMinutes && overtimeAlertThresholdMinutes > 0 ? (
+            <>
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-[#1E3A8A] transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((Math.max(0, netMinutes) / overtimeAlertThresholdMinutes) * 100),
+                    )}%`,
+                  }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] font-medium tabular-nums text-[#64748B]">
+                {formatMinutesToHoursMinutes(Math.max(0, netMinutes))} / límite{' '}
+                {formatMinutesToHoursMinutes(overtimeAlertThresholdMinutes)}
+              </p>
+            </>
+          ) : null}
 
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">

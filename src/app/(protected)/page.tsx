@@ -381,6 +381,9 @@ export default async function TodayPage() {
         netMinutes={netMinutes}
         earnedMinutes={earnedMinutes}
         usedMinutes={usedMinutes}
+        overtimeAlertThresholdMinutes={
+          primaryOrg ? (primaryOrg.overtime_alert_threshold_minutes ?? 900) : null
+        }
         pendingCount={pendingCount}
         showMedications={showMedications}
         todayMedSummary={todayMedSummary}
@@ -455,6 +458,8 @@ export default async function TodayPage() {
       earnedMinutes={earnedMinutes}
       usedMinutes={usedMinutes}
       earnedRatio={earnedRatio}
+      showMedications={showMedications}
+      overtimeAlertThresholdMinutes={primaryOrg?.overtime_alert_threshold_minutes ?? 900}
       myTodayShifts={myTodayShifts}
       activeClockEntry={activeClockEntry}
       recentClockEntries={recentClockEntries}
