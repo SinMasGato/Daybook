@@ -30,6 +30,7 @@ interface OvertimeWorkspaceProps {
   openNewOnLoad: boolean;
   openRequestOnLoad: boolean;
   quickActionOnLoad?: OvertimeQuickAction;
+  initialCutoffReview?: boolean;
   organizations: OrganizationWithRole[];
   clockEntries: TimeClockEntryRow[];
   initialYear: number;
@@ -55,6 +56,7 @@ export function OvertimeWorkspace({
   openNewOnLoad,
   openRequestOnLoad,
   quickActionOnLoad = null,
+  initialCutoffReview = false,
   organizations,
   clockEntries,
   initialYear,
@@ -79,6 +81,7 @@ export function OvertimeWorkspace({
         openNewOnLoad={openNewOnLoad}
         openRequestOnLoad={openRequestOnLoad}
         quickActionOnLoad={quickActionOnLoad}
+        initialCutoffReview={initialCutoffReview}
         organizations={organizations}
         clockEntries={clockEntries}
         holidayBalance={holidayBalance}

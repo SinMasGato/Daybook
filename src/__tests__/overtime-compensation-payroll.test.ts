@@ -149,4 +149,26 @@ describe('overtime compensation & payroll cutoff', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('filtra correctamente registros pendientes de verificación en el periodo de corte activo', () => {
+    const activePeriod = resolvePayrollPeriodKey('2026-12-20', 20);
+    expect(activePeriod).toBe('2027-01');
+
+    const entries = [
+      { id: '1', entry_date: '2026-12-10', status: 'approved', voided_at: null, payroll_verified: false },
+      { id: '2', entry_date: '2026-12-22', status: 'approved', voided_at: null, payroll_verified: true },
+      { id: '3', entry_date: '2026-12-23', status: 'rejected', voided_at: null, payroll_verified: false },
+      { id: '4', entry_date: '2026-12-24', status: 'approved', voided_at: '2026-12-24T12:00:00Z', payroll_verified: false },
+      { id: '5', entry_date: '2026-12-21', status: 'approved', voided_at: null, payroll_verified: false },
+    ];
+
+    const pending = entries.filter(
+      (entry) =>
+        !entry.voided_at &&
+        entry.status !== 'rejected' &&
+        entry.payroll_verified !== true &&
+        resolvePayrollPeriodKey(entry.entry_date, 20) === activePeriod,
+    );
+    expect(pending.map((e) => e.id)).toEqual(['5']);
+  });
 });

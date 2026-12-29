@@ -71,6 +71,7 @@ interface OvertimeLedgerProps {
   openNewOnLoad: boolean;
   openRequestOnLoad?: boolean;
   quickActionOnLoad?: OvertimeQuickAction;
+  initialCutoffReview?: boolean;
   organizations?: OrganizationWithRole[];
   clockEntries?: TimeClockEntryRow[];
   holidayBalance?: HolidayBalanceLoadResult | null;
@@ -93,6 +94,7 @@ export function OvertimeLedger({
   openNewOnLoad,
   openRequestOnLoad = false,
   quickActionOnLoad = null,
+  initialCutoffReview = false,
   organizations = [],
   clockEntries = [],
   holidayBalance = null,
@@ -158,7 +160,14 @@ export function OvertimeLedger({
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'pending' | 'approved' | 'rejected' | 'voided'
   >('all');
-  const [monthFilter, setMonthFilter] = useState('');
+  const activeCutoffPeriodKey = useMemo(
+    () => resolvePayrollPeriodKey(todayStr, initialPayrollCutoffDay),
+    [todayStr, initialPayrollCutoffDay],
+  );
+  const [monthFilter, setMonthFilter] = useState(() =>
+    initialCutoffReview ? (resolvePayrollPeriodKey(todayStr, initialPayrollCutoffDay) ?? '') : '',
+  );
+  const [verifyingCutoffPeriod, setVerifyingCutoffPeriod] = useState(false);
   const [voidingEntryId, setVoidingEntryId] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [voidBusy, setVoidBusy] = useState(false);
@@ -748,6 +757,37 @@ export function OvertimeLedger({
   const hasValidHolidayBalance = Boolean(
     holidayBalance && !holidayBalance.schemaPending && !holidayBalance.error,
   );
+  const cutoffPendingEntries = useMemo(() => {
+    const targetPeriod = monthFilter || activeCutoffPeriodKey;
+    return entries.filter(
+      (entry) =>
+        !entry.voided_at &&
+        entry.status !== 'rejected' &&
+        entry.payroll_verified !== true &&
+        resolvePayrollPeriodKey(entry.entry_date, payrollCutoffDay) === targetPeriod,
+    );
+  }, [entries, monthFilter, activeCutoffPeriodKey, payrollCutoffDay]);
+
+  async function handleVerifyCutoffPeriod() {
+    if (cutoffPendingEntries.length === 0 || verifyingCutoffPeriod) return;
+    setVerifyingCutoffPeriod(true);
+    const supabase = createClient();
+    const ids = cutoffPendingEntries.map((entry) => entry.id);
+    const verifiedAt = new Date().toISOString();
+    const { error: verifyError } = await supabase
+      .from('overtime_entries')
+      .update({
+        payroll_verified: true,
+        payroll_verified_at: verifiedAt,
+      })
+      .in('id', ids)
+      .eq('user_id', userId);
+    setVerifyingCutoffPeriod(false);
+    if (!verifyError) {
+      router.refresh();
+    }
+  }
+
   const canExportPdf = entries.some((e) => !e.voided_at) || hasValidHolidayBalance;
 
   async function handleExportPdf() {
@@ -859,6 +899,53 @@ export function OvertimeLedger({
           </button>
         </div>
       </div>
+
+      {initialCutoffReview ? (
+        <div
+          data-testid="payroll-cutoff-review-banner"
+          className="rounded-xl border border-amber-200 bg-amber-50/90 p-4 shadow-xs"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-amber-950">
+                Revisión de cierre mensual ({monthFilter || activeCutoffPeriodKey})
+              </h2>
+              <p className="mt-0.5 text-xs text-amber-900">
+                {cutoffPendingEntries.length === 0
+                  ? 'Todos los registros activos de este periodo están verificados en nómina.'
+                  : cutoffPendingEntries.length === 1
+                    ? 'Tienes 1 registro pendiente de verificar en este periodo.'
+                    : `Tienes ${cutoffPendingEntries.length} registros pendientes de verificar en este periodo.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {cutoffPendingEntries.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={verifyingCutoffPeriod}
+                  onClick={handleVerifyCutoffPeriod}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-800 disabled:opacity-50"
+                >
+                  {verifyingCutoffPeriod ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : null}
+                  Marcar periodo como verificado
+                </button>
+              ) : null}
+              {canExportPdf ? (
+                <button
+                  type="button"
+                  onClick={handleExportPdf}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Exportar PDF del periodo
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Alerta discreta de bolsa acumulada para mandos */}
       {managedOrgAlertThreshold !== null && totals.net > managedOrgAlertThreshold ? (

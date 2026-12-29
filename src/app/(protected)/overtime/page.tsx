@@ -73,6 +73,7 @@ interface OvertimePageProps {
     new?: string | string[];
     kind?: string | string[];
     quick?: string | string[];
+    cutoff?: string | string[];
   }>;
 }
 
@@ -84,6 +85,8 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
 
   const params = await searchParams;
   const quickActionOnLoad = parseOvertimeQuickParam(params.quick);
+  const rawCutoff = Array.isArray(params.cutoff) ? params.cutoff[0] : params.cutoff;
+  const initialCutoffReview = rawCutoff === 'review';
   const openNewOnLoad =
     params.new === 'true' ||
     (Array.isArray(params.new) && params.new[0] === 'true') ||
@@ -225,6 +228,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       openNewOnLoad={openNewOnLoad}
       openRequestOnLoad={openRequestOnLoad}
       quickActionOnLoad={quickActionOnLoad}
+      initialCutoffReview={initialCutoffReview}
       organizations={organizations}
       clockEntries={clockEntries}
       initialYear={currentYear}

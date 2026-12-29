@@ -23,10 +23,15 @@ import {
   isAuthorizedCronHeader,
   isMissingColumnError,
   isTimeInWindow,
+  PAYROLL_CUTOFF_REMINDER_TIME,
+  PAYROLL_CUTOFF_WINDOW_MINUTES,
+  isPayrollCutoffDay,
+  buildPayrollCutoffReminderPayload,
   resolveUserWorkContext,
   shouldMaskPushContent,
   shouldSendMedicationReminders,
 } from '@/lib/cron/reminders';
+import { resolvePayrollPeriodKey } from '@/lib/services/overtimeService';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
 import type { NotificationType } from '@/types/database';
 
@@ -43,6 +48,7 @@ interface UserReminderSettings {
   overtime_reminder_delay_minutes: number;
   shift_reminder_1h_enabled?: boolean;
   shift_reminder_30m_enabled?: boolean;
+  payroll_cutoff_day?: number | null;
   push_discrete_mode?: boolean;
   show_medications?: boolean;
 }
@@ -106,7 +112,7 @@ export async function GET(request: Request) {
   const { data: fullSettingsRows, error: fullSettingsError } = await supabase
     .from('user_settings')
     .select(
-      'user_id, timezone, roster_name, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, push_discrete_mode, show_medications',
+      'user_id, timezone, roster_name, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, push_discrete_mode, show_medications, payroll_cutoff_day',
     )
     .in('user_id', userIds);
 
@@ -308,6 +314,13 @@ export async function GET(request: Request) {
             notificationType: 'personal_event',
             targetTime: `${params.targetTime}#note`,
           });
+        } else if (params.notificationType === 'payroll_cutoff') {
+          // Fallback temporal si la migración 028 aún no se ejecutó en Supabase.
+          await reserveAndSendWithType({
+            ...params,
+            notificationType: 'overtime_check',
+            targetTime: `${params.targetTime}#cutoff`,
+          });
         }
       }
     }
@@ -505,6 +518,50 @@ export async function GET(request: Request) {
           discrete,
         }),
       });
+    }
+
+    // 5. Aviso de cierre mensual de nómina (día de corte a las 10:00 local)
+    const cutoffDay = settings?.payroll_cutoff_day ?? 1;
+    if (
+      settings?.overtime_reminder_enabled !== false &&
+      isPayrollCutoffDay(localNow.dateStr, cutoffDay) &&
+      isTimeInWindow(
+        PAYROLL_CUTOFF_REMINDER_TIME,
+        localNow.timeStr,
+        PAYROLL_CUTOFF_WINDOW_MINUTES,
+      )
+    ) {
+      const { data: pendingEntries, error: pendingError } = await supabase
+        .from('overtime_entries')
+        .select('id, entry_date, status, voided_at, payroll_verified')
+        .eq('user_id', userId)
+        .is('voided_at', null);
+
+      if (!pendingError && pendingEntries) {
+        const activePeriodKey = resolvePayrollPeriodKey(localNow.dateStr, cutoffDay);
+        const pendingVerificationCount = pendingEntries.filter(
+          (entry) =>
+            entry.status !== 'rejected' &&
+            entry.payroll_verified !== true &&
+            resolvePayrollPeriodKey(entry.entry_date, cutoffDay) === activePeriodKey,
+        ).length;
+
+        const cutoffPayload = buildPayrollCutoffReminderPayload({
+          cutoffDay,
+          pendingVerificationCount,
+          discrete,
+        });
+
+        if (cutoffPayload) {
+          await tryReserveAndSendNotification({
+            notificationType: 'payroll_cutoff',
+            referenceId: userId,
+            targetDate: localNow.dateStr,
+            targetTime: PAYROLL_CUTOFF_REMINDER_TIME,
+            payload: cutoffPayload,
+          });
+        }
+      }
     }
 
     return { sent: userSent, cleaned: userCleaned };
