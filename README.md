@@ -21,13 +21,14 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 - **Próximo turno** con cuenta atrás y detección de turno partido.
 - **Fichaje rápido** (`TimeClockWidget`) para control de entrada y salida en modo empresa.
 - **Tomas rápidas en 1 clic** (`TodayMedQuickCard`) con confirmación y opción **Deshacer**.
-- **Notas privadas** (`PersonalNotesCard`) con búsqueda, etiquetas rápidas (`025_personal_notes_tags.sql`), filtrado y densidad compacta, y filtro en la exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
+- **Notas privadas** (`PersonalNotesCard`) con búsqueda, etiquetas rápidas (`025_personal_notes_tags.sql`), soporte offline IndexedDB (`offlineMutationQueue.ts`), filtrado y densidad compacta, y filtro en la exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
 - **Modo snapshot offline** (`TodayOfflineBanner`) para consultar el resumen del día sin conexión.
 
 ### Calendario y Cuadrante (`/calendar`)
 - Ámbitos y filtros: `Todo`, `Solo Trabajo` y `Personal`.
 - Vistas: `Cuadrante`, `Día`, `Semana` y `Mes`, con capas *sticky* optimizadas para no solapar el header.
-- Filtro/desplegable de empleados sin cuadrante asignado y solicitudes de intercambio/cesión de turnos (`027_shift_swaps.sql`, `shiftSwapService.ts`).
+- Filtro/desplegable de empleados sin cuadrante asignado, solicitudes de intercambio/cesión de turnos (`027_shift_swaps.sql`, `shiftSwapService.ts`) y alerta preventiva de descanso mínimo al aceptar intercambios (`evaluateSwapAcceptRestImpact` y `ShiftSwapRestConfirmModal`).
+- Pausas no retribuidas / comida (`029_shift_template_breaks.sql`, `break_minutes`) en plantillas/turnos y cómputo neto (`computeNetShiftMinutes`).
 - Comparador `Comparar con…` para contrastar turnos con compañeros del grupo.
 - Botón `Copiar mi horario` para compartir la semana por WhatsApp (`weekShareText.ts`, sin datos personales identificables).
 - `Duplicar semana anterior` con previsualización y conservación de hora local ante cambios de horario (DST) (`scheduleService.ts`).
@@ -38,7 +39,7 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 - Workspace unificado: `OvertimeWorkspace`, `OvertimeLedger` y `OvertimeEntryModal` (con cola offline IndexedDB en `offlineMutationQueue.ts` y disposición móvil mejorada).
 - Preselección automática del turno de hoy y botones rápidos (`Salí ahora`, `+15m`, `+30m`, `+1h`), junto con solicitudes y anulaciones auditables.
 - **Vacaciones y festivos** (`VacationHolidayCard`): saldo anual privado de vacaciones, soporte de medios días (`0.5`) y registro de festivos trabajados/compensados.
-- **Exportación PDF** (`pdfReport.ts`): incluye las vacaciones y festivos como sección adicional independiente en el informe de horas extras, sin duplicar registros ni convertir festivos en horas extras.
+- **Exportación PDF** (`pdfReport.ts`): incluye las vacaciones y festivos como sección adicional independiente en el informe de horas extras, sin duplicar registros ni convertir festivos en horas extras, además de aviso Web Push en `payroll_cutoff_day` (`028_payroll_cutoff_notifications.sql`) y vista de revisión mensual `/overtime?cutoff=review` para verificar el periodo en lote y exportar PDF.
 
 ### Medicación (`/meds`)
 - `MedsWorkspace` con subpestañas `Hoy`, `Catálogo` y `Bitácora`, junto con `MedsChecklist` con pautas por horas y días de la semana (`days_of_week`).
@@ -86,6 +87,7 @@ flowchart LR
 | **Subidas en memoria** | Validación de tamaño, MIME y *magic bytes* antes de enviar el `Buffer` a Gemini. | Evita *spoofing* y que capturas laborales o médicas se guarden en disco o Storage. |
 | **Consultas y errores** | *Explicit selects* sin `select('*')` y tolerancia controlada con `isMissingSchemaError`. | Minimiza exposición de columnas y permite despliegues graduales seguros. |
 | **Cron y secretos** | Verificación de `CRON_SECRET` en tiempo constante (`timingSafeEqual`) y cifrado de tokens de Square (`src/lib/security/encryption.ts`). | Protege contra *timing attacks* y resguarda credenciales de terceros. |
+| **Push, SSRF y Rate Limit** | Protección SSRF `isSafePushEndpoint` en `/api/cron/reminders`, `rate-limit.ts` (`checkInMemoryIpRateLimit` + `checkAdminUserRateLimit` en `/api/calendar/ics` y `check_rate_limit` en `/api/push/subscribe`) y `sanitizeRelativeUrl` en `public/sw.js`. | Previene SSRF, abuso de endpoints y redirecciones inseguras en notificaciones. |
 
 ---
 
@@ -108,7 +110,8 @@ flowchart LR
 ├── docs/
 │   └── RUNBOOK.md                    # Guía operativa y mantenimiento
 ├── e2e/
-│   └── smoke.spec.ts                 # Pruebas E2E de humo (Playwright)
+│   ├── smoke.spec.ts                 # Pruebas E2E de humo (Playwright)
+│   └── pwa-and-auth-ui.spec.ts       # Pruebas E2E de PWA offline, auth y UI móvil
 ├── public/
 │   ├── manifest.webmanifest          # Configuración PWA
 │   ├── sw.js                         # Service Worker (Push y actualizaciones)
@@ -137,15 +140,15 @@ flowchart LR
 │   │   ├── overtime/                 # OvertimeWorkspace, OvertimeEntryModal, VacationHolidayCard
 │   │   ├── settings/                 # SettingsDataAndAccountSection
 │   │   ├── team/                     # StructureTab, ApprovalsTab, AccessAuditTab, InviteQuickSheet, MemberDetailSheet, CenterSelectorSheet
-│   │   └── ...                       # CalendarView, MedsChecklist, OvertimeLedger, PersonalNotesCard, ScreenshotImporter, SettingsView, TeamManagerView, TimeClockWidget, TodayMedQuickCard, TodayOfflineBanner, WeeklyScheduleMatrix
+│   │   ├── calendar/                 # CalendarDuplicateWeekModal, CalendarShiftTemplatesBar, ShiftSwapRestConfirmModal, ...
 │   ├── lib/
 │   │   ├── ai/                       # models, provider, schemas
 │   │   ├── cron/                     # reminders
 │   │   ├── export/                   # ical, pdfReport, weekShareText
 │   │   ├── integrations/square/      # auth, client, config, squareService
 │   │   ├── push/                     # diagnostic, vapid
-│   │   ├── security/                 # csp, encryption, mfa, push-endpoint, recovery, redirect
-│   │   ├── services/                 # requestContextService, scheduleService, shiftSwapService, shiftTemplateService, holidayBalanceService, overtimeService, personalNotesService, medicationAdherenceService, dashboardService, hrService, organizationService, payrollExportService, timeClockService, auditService
+│   │   ├── security/                 # csp, encryption, mfa, push-endpoint, rate-limit, recovery, redirect
+│   │   ├── services/                 # requestContextService, scheduleService (barrel de schedule/{rosterResolution,restCompliance,matrixAndComparison,agendaAndPlanning}), shiftSwapService, shiftTemplateService, holidayBalanceService, overtimeService, personalNotesService, medicationAdherenceService, dashboardService, hrService, organizationService, payrollExportService, timeClockService, auditService
 │   │   ├── supabase/                 # client, server, admin
 │   │   └── validation/               # calendar, hr, medications, overtime, personalNotes, shiftSwaps, shiftTemplates, square, timeClock
 │   ├── __tests__/                    # Suite unitaria con Vitest
@@ -185,6 +188,8 @@ flowchart LR
 - `025_personal_notes_tags.sql` — Etiquetas rápidas en notas privadas.
 - `026_meds_stock_and_prn.sql` — Medicación PRN y control de stock.
 - `027_shift_swaps.sql` — Solicitudes de intercambio y cesión de turnos entre empleados (`shift_swap_requests`, RPCs `respond_shift_swap` y `resolve_shift_swap_approval`, RLS y MFA).
+- `028_payroll_cutoff_notifications.sql` — Notificación `'payroll_cutoff'` para cierre mensual de nómina.
+- `029_shift_template_breaks.sql` — Pausa no retribuida `break_minutes` en `shift_templates` y `events`.
 
 ---
 
@@ -197,7 +202,7 @@ flowchart LR
 2. **Configurar variables de entorno:**
    Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`), `CRON_SECRET` y, si corresponde, el bloque opcional de **Square POS**. No subas secretos reales al repositorio.
 3. **Aplicar migraciones SQL:**
-   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `027_shift_swaps.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `029_shift_template_breaks.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 4. **Comandos principales:**
    ```bash
    npm run dev        # Servidor de desarrollo local
