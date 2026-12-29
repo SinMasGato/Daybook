@@ -8,8 +8,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { isOvernightShiftInZone } from '@/lib/services/scheduleService';
-import { formatShortDateEs, formatTimeInZone } from '@/lib/time';
+import {
+  groupAgendaDayEvents,
+  type RosterCalendarCandidate,
+  type RosterEmployeeCandidate,
+} from '@/lib/services/scheduleService';
+import { formatShortDateEs } from '@/lib/time';
 import type { Database } from '@/types/database';
 
 type CalendarRow = Database['public']['Tables']['calendars']['Row'];
@@ -49,6 +53,9 @@ export interface CalendarAgendaViewsProps {
   weekDates: string[];
   eventsByDate: Map<string, EventRow[]>;
   calendarMap: Map<string, CalendarRow>;
+  employees?: RosterEmployeeCandidate[];
+  calendars?: RosterCalendarCandidate[];
+  ownWorkCalendarIds?: ReadonlySet<string>;
   displayedEvents: Array<{ dateStr: string; event: EventRow }>;
   canManage: boolean;
   employeeOnly: boolean;
@@ -82,6 +89,9 @@ export function CalendarAgendaViews({
   weekDates,
   eventsByDate,
   calendarMap,
+  employees = [],
+  calendars = [],
+  ownWorkCalendarIds,
   displayedEvents,
   selectionMode,
   onToggleSelectionMode,
@@ -271,28 +281,40 @@ export function CalendarAgendaViews({
                     <p className="text-xs text-slate-400">Sin eventos</p>
                   ) : (
                     <ul className="space-y-2">
-                      {dayEvents.map((event) => {
-                        const cal = calendarMap.get(event.calendar_id);
-                        const isWorkEvent = Boolean(event.organization_id || cal?.category === 'work');
-                        const color = cal?.color ?? (isWorkEvent ? '#1E3A8A' : '#059669');
-                        const startLabel = formatTimeInZone(event.start_time, timeZone);
-                        const endLabel = formatTimeInZone(event.end_time, timeZone);
-                        const isOvernight = isOvernightShiftInZone({
-                          startIso: event.start_time,
-                          endIso: event.end_time,
-                          timeZone,
-                        });
-                        const checked = selectedEventIds.has(event.id);
+                      {groupAgendaDayEvents({
+                        dateStr,
+                        events: dayEvents,
+                        employees,
+                        calendars,
+                        ownWorkCalendarIds,
+                        calendarMap,
+                        timeZone,
+                      }).map((group) => {
+                        const event = group.primaryEvent;
+                        const cal = event.calendar_id ? calendarMap.get(event.calendar_id) : undefined;
+                        const color = cal?.color ?? (group.isWorkEvent ? '#1E3A8A' : '#059669');
+                        const checked = group.eventIds.every((id) => selectedEventIds.has(id));
+                        const toggleGroupSelection = () => {
+                          if (checked) {
+                            for (const id of group.eventIds) {
+                              if (selectedEventIds.has(id)) onToggleEventSelection(id);
+                            }
+                          } else {
+                            for (const id of group.eventIds) {
+                              if (!selectedEventIds.has(id)) onToggleEventSelection(id);
+                            }
+                          }
+                        };
 
                         return (
-                          <li key={event.id} className="flex items-stretch gap-2">
+                          <li key={group.groupKey} className="flex items-stretch gap-2">
                             {selectionMode ? (
                               <label className="flex min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] bg-white">
                                 <input
                                   type="checkbox"
                                   checked={checked}
-                                  onChange={() => onToggleEventSelection(event.id)}
-                                  aria-label={`Seleccionar ${event.title}`}
+                                  onChange={toggleGroupSelection}
+                                  aria-label={`Seleccionar ${group.displayTitle}`}
                                   className="h-5 w-5 rounded border-slate-300 text-[#0F172A]"
                                 />
                               </label>
@@ -301,7 +323,7 @@ export function CalendarAgendaViews({
                               type="button"
                               onClick={() =>
                                 selectionMode
-                                  ? onToggleEventSelection(event.id)
+                                  ? toggleGroupSelection()
                                   : onSelectEvent(event)
                               }
                               className={`flex w-full items-stretch overflow-hidden rounded-xl border bg-[#F8FAFC] text-left transition hover:border-slate-300 active:scale-[0.99] ${
@@ -312,20 +334,20 @@ export function CalendarAgendaViews({
                               <div className="min-w-0 flex-1 px-3 py-2.5">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <p className="truncate text-sm font-semibold text-[#0F172A]">
-                                    {event.title}
+                                    {group.displayTitle}
                                   </p>
                                   {scope === 'all' ? (
                                     <span
                                       className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                        isWorkEvent
+                                        group.isWorkEvent
                                           ? 'bg-blue-50 text-[#1E3A8A]'
                                           : 'bg-emerald-50 text-emerald-700'
                                       }`}
                                     >
-                                      {isWorkEvent ? 'Trabajo' : 'Personal'}
+                                      {group.isWorkEvent ? group.durationLabel : 'Personal'}
                                     </span>
                                   ) : null}
-                                  {isOvernight ? (
+                                  {group.hasOvernight ? (
                                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
                                       <Moon className="h-2.5 w-2.5" />
                                       Nocturno (+1d)
@@ -334,8 +356,8 @@ export function CalendarAgendaViews({
                                 </div>
                                 <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#64748B]">
                                   <span>
-                                    {startLabel} - {endLabel}
-                                    {isOvernight ? ' (+1d)' : ''}
+                                    {group.timeRangeLabel}
+                                    {group.hasOvernight ? ' (+1d)' : ''}
                                   </span>
                                   {cal ? (
                                     <span className="inline-flex items-center gap-1">
@@ -402,28 +424,40 @@ export function CalendarAgendaViews({
             </div>
           ) : (
             <ul className="space-y-2">
-              {displayedEvents.map(({ event }) => {
-                const cal = calendarMap.get(event.calendar_id);
-                const isWorkEvent = Boolean(event.organization_id || cal?.category === 'work');
-                const color = cal?.color ?? (isWorkEvent ? '#1E3A8A' : '#059669');
-                const startLabel = formatTimeInZone(event.start_time, timeZone);
-                const endLabel = formatTimeInZone(event.end_time, timeZone);
-                const isOvernight = isOvernightShiftInZone({
-                  startIso: event.start_time,
-                  endIso: event.end_time,
-                  timeZone,
-                });
-                const checked = selectedEventIds.has(event.id);
+              {groupAgendaDayEvents({
+                dateStr: selectedDate,
+                events: displayedEvents.map((d) => d.event),
+                employees,
+                calendars,
+                ownWorkCalendarIds,
+                calendarMap,
+                timeZone,
+              }).map((group) => {
+                const event = group.primaryEvent;
+                const cal = event.calendar_id ? calendarMap.get(event.calendar_id) : undefined;
+                const color = cal?.color ?? (group.isWorkEvent ? '#1E3A8A' : '#059669');
+                const checked = group.eventIds.every((id) => selectedEventIds.has(id));
+                const toggleGroupSelection = () => {
+                  if (checked) {
+                    for (const id of group.eventIds) {
+                      if (selectedEventIds.has(id)) onToggleEventSelection(id);
+                    }
+                  } else {
+                    for (const id of group.eventIds) {
+                      if (!selectedEventIds.has(id)) onToggleEventSelection(id);
+                    }
+                  }
+                };
 
                 return (
-                  <li key={event.id} className="flex items-stretch gap-2">
+                  <li key={group.groupKey} className="flex items-stretch gap-2">
                     {selectionMode ? (
                       <label className="flex min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] bg-white">
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() => onToggleEventSelection(event.id)}
-                          aria-label={`Seleccionar ${event.title}`}
+                          onChange={toggleGroupSelection}
+                          aria-label={`Seleccionar ${group.displayTitle}`}
                           className="h-5 w-5 rounded border-slate-300 text-[#0F172A]"
                         />
                       </label>
@@ -432,7 +466,7 @@ export function CalendarAgendaViews({
                       type="button"
                       onClick={() =>
                         selectionMode
-                          ? onToggleEventSelection(event.id)
+                          ? toggleGroupSelection()
                           : onSelectEvent(event)
                       }
                       className={`flex w-full items-stretch overflow-hidden rounded-xl border bg-white text-left shadow-xs transition hover:border-slate-300 active:scale-[0.99] ${
@@ -444,20 +478,20 @@ export function CalendarAgendaViews({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="truncate text-sm font-semibold text-[#0F172A]">
-                              {event.title}
+                              {group.displayTitle}
                             </p>
                             {scope === 'all' ? (
                               <span
                                 className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  isWorkEvent
+                                  group.isWorkEvent
                                     ? 'bg-blue-50 text-[#1E3A8A]'
                                     : 'bg-emerald-50 text-emerald-700'
                                 }`}
                               >
-                                {isWorkEvent ? 'Trabajo' : 'Personal'}
+                                {group.isWorkEvent ? group.durationLabel : 'Personal'}
                               </span>
                             ) : null}
-                            {isOvernight ? (
+                            {group.hasOvernight ? (
                               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
                                 <Moon className="h-2.5 w-2.5" />
                                 Nocturno (+1d)
@@ -466,8 +500,8 @@ export function CalendarAgendaViews({
                           </div>
                           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#64748B]">
                             <span>
-                              {startLabel} - {endLabel}
-                              {isOvernight ? ' (+1d)' : ''}
+                              {group.timeRangeLabel}
+                              {group.hasOvernight ? ' (+1d)' : ''}
                             </span>
                             {cal ? (
                               <span className="inline-flex items-center gap-1">

@@ -798,7 +798,7 @@ export function ScreenshotImporter({
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-dialog-title"
-      className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4"
     >
       <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-[#E2E8F0] bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
