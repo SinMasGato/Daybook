@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildMedLogMutationId,
   buildOvertimeMutationId,
+  buildPersonalNoteMutationId,
   enqueueOfflineMedMutation,
   enqueueOfflineOvertimeMutation,
+  enqueueOfflinePersonalNote,
   flushOfflineMedMutations,
   flushOfflineMutations,
   isOfflineNetworkError,
@@ -395,5 +397,166 @@ describe('offlineMutationQueue', () => {
     });
     expect(r2.authError).toBe(false);
     expect(r2.remainingCount).toBe(0);
+  });
+
+  it('enqueueOfflinePersonalNote deduplica por clave natural y aísla por userId', async () => {
+    const storage = createMemoryStorage();
+    const res1 = await enqueueOfflinePersonalNote(
+      {
+        userId: USER_A,
+        note_date: '2026-12-29',
+        category: 'appointment',
+        note_tag: 'health',
+        title: 'Dentista',
+        content: 'Revisión anual',
+      },
+      storage,
+    );
+    const res2 = await enqueueOfflinePersonalNote(
+      {
+        userId: USER_A,
+        note_date: '2026-12-29',
+        category: 'appointment',
+        note_tag: 'health',
+        title: 'Dentista',
+      },
+      storage,
+    );
+    const resB = await enqueueOfflinePersonalNote(
+      {
+        userId: USER_B,
+        note_date: '2026-12-29',
+        category: 'appointment',
+        title: 'Dentista',
+      },
+      storage,
+    );
+
+    expect(res1.ok).toBe(true);
+    expect(res2.ok).toBe(true);
+    expect(resB.ok).toBe(true);
+    const pendingA = await listPendingOfflineMutations(USER_A, storage);
+    const pendingB = await listPendingOfflineMutations(USER_B, storage);
+    expect(pendingA).toHaveLength(1);
+    expect(pendingB).toHaveLength(1);
+    expect(pendingA[0].id).toBe(
+      buildPersonalNoteMutationId({
+        userId: USER_A,
+        noteDate: '2026-12-29',
+        category: 'appointment',
+        title: 'Dentista',
+      }),
+    );
+  });
+
+  it('flushOfflineMutations inserta personal_note con fallback pre-025 y evita duplicados', async () => {
+    const storage = createMemoryStorage();
+    await enqueueOfflinePersonalNote(
+      {
+        userId: USER_A,
+        note_date: '2026-12-29',
+        category: 'reminder',
+        note_tag: 'general',
+        title: 'Llamar a gestoría',
+      },
+      storage,
+    );
+
+    const insertMock = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { code: '42703', message: 'column note_tag does not exist' } })
+      .mockResolvedValueOnce({ error: null });
+
+    const supabaseMock = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                eq: () => ({
+                  limit: async () => ({ data: [], error: null }),
+                }),
+              }),
+            }),
+          }),
+        }),
+        insert: insertMock,
+      }),
+    };
+
+    const res = await flushOfflineMutations({
+      supabase: supabaseMock as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'],
+      currentUserId: USER_A,
+      storage,
+    });
+
+    expect(res.syncedCount).toBe(1);
+    expect(res.remainingCount).toBe(0);
+    expect(insertMock).toHaveBeenCalledTimes(2);
+    expect(insertMock).toHaveBeenNthCalledWith(
+      2,
+      expect.not.objectContaining({ note_tag: expect.anything() }),
+    );
+  });
+
+  it('flushOfflineMutations detiene personal_note ante error 401/42501 y ante error de red', async () => {
+    const storage = createMemoryStorage();
+    await enqueueOfflinePersonalNote(
+      {
+        userId: USER_A,
+        note_date: '2026-12-29',
+        category: 'note',
+        title: 'Apunte offline',
+      },
+      storage,
+    );
+
+    const authFailSupabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                eq: () => ({
+                  limit: async () => ({ data: null, error: { code: '42501', message: 'RLS' } }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+
+    const rAuth = await flushOfflineMutations({
+      supabase: authFailSupabase as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'],
+      currentUserId: USER_A,
+      storage,
+    });
+    expect(rAuth.authError).toBe(true);
+    expect(rAuth.remainingCount).toBe(1);
+
+    const netFailSupabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                eq: () => ({
+                  limit: async () => ({ data: null, error: { message: 'Failed to fetch' } }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+
+    const rNet = await flushOfflineMutations({
+      supabase: netFailSupabase as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'],
+      currentUserId: USER_A,
+      storage,
+    });
+    expect(rNet.networkError).toBe(true);
+    expect(rNet.remainingCount).toBe(1);
   });
 });

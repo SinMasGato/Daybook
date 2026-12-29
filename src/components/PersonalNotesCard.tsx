@@ -18,6 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import {
+  enqueueOfflinePersonalNote,
+  isOfflineNetworkError,
+} from '@/lib/offlineMutationQueue';
 import { exportPersonalNotesPdf } from '@/lib/export/pdfReport';
 import type { MedicationAdherenceSummary } from '@/lib/services/medicationAdherenceService';
 import {
@@ -229,6 +233,38 @@ export function PersonalNotesCard({
         );
       } else {
         const resolvedTag = resolvePersonalNoteTag(parsed.data.note_tag);
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          const queued = await enqueueOfflinePersonalNote({
+            userId,
+            note_date: parsed.data.note_date,
+            category: parsed.data.category,
+            note_tag: resolvedTag,
+            title: parsed.data.title,
+            content: parsed.data.content,
+          });
+          if (queued.ok) {
+            const optimistic: PersonalNoteRow = {
+              id: `offline-pending:${queued.item.id}`,
+              user_id: userId,
+              note_date: parsed.data.note_date,
+              category: parsed.data.category,
+              note_tag: resolvedTag,
+              title: parsed.data.title,
+              content: parsed.data.content ?? null,
+              created_at: queued.item.queuedAt,
+              updated_at: queued.item.queuedAt,
+            };
+            setNotes((prev) =>
+              [optimistic, ...prev].sort((a, b) => b.note_date.localeCompare(a.note_date)),
+            );
+            setFormOpen(false);
+            setEditingNote(null);
+            return;
+          }
+          setFormError(queued.error);
+          return;
+        }
+
         const insertPayload = {
           user_id: userId,
           note_date: parsed.data.note_date,
@@ -271,6 +307,35 @@ export function PersonalNotesCard({
         }
 
         if (error || !inserted) {
+          if (error && isOfflineNetworkError(error)) {
+            const queued = await enqueueOfflinePersonalNote({
+              userId,
+              note_date: parsed.data.note_date,
+              category: parsed.data.category,
+              note_tag: resolvedTag,
+              title: parsed.data.title,
+              content: parsed.data.content,
+            });
+            if (queued.ok) {
+              const optimistic: PersonalNoteRow = {
+                id: `offline-pending:${queued.item.id}`,
+                user_id: userId,
+                note_date: parsed.data.note_date,
+                category: parsed.data.category,
+                note_tag: resolvedTag,
+                title: parsed.data.title,
+                content: parsed.data.content ?? null,
+                created_at: queued.item.queuedAt,
+                updated_at: queued.item.queuedAt,
+              };
+              setNotes((prev) =>
+                [optimistic, ...prev].sort((a, b) => b.note_date.localeCompare(a.note_date)),
+              );
+              setFormOpen(false);
+              setEditingNote(null);
+              return;
+            }
+          }
           setFormError('No se pudo guardar el apunte. Inténtalo de nuevo.');
           return;
         }
