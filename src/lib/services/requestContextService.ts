@@ -6,7 +6,6 @@ import type { User } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import {
   ACTIVE_ORG_COOKIE_NAME,
-  isMissingSchemaError,
   listUserOrganizations,
   resolveActiveOrganization,
   type OrganizationWithRole,
@@ -29,19 +28,9 @@ const userIdSchema = z.string().uuid();
 
 const SAFE_SETTINGS_FULL_COLUMNS =
   'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, push_discrete_mode, show_medications, roster_name, payroll_cutoff_day, overtime_hourly_rate_cents, created_at';
-const SAFE_SETTINGS_PRE_024_COLUMNS =
-  'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, push_discrete_mode, show_medications, roster_name, created_at';
-const SAFE_SETTINGS_PRE_022_COLUMNS =
-  'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, shift_reminder_1h_enabled, shift_reminder_30m_enabled, show_medications, roster_name, created_at';
-const SAFE_SETTINGS_MID_COLUMNS =
-  'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, show_medications, roster_name, created_at';
-const SAFE_SETTINGS_BASE_COLUMNS =
-  'user_id, timezone, overtime_reminder_enabled, overtime_reminder_delay_minutes, created_at';
 
 const CALENDARS_FULL_COLUMNS =
   'id, user_id, organization_id, name, category, color, is_visible, deleted_at, created_at';
-const CALENDARS_BASE_COLUMNS =
-  'id, user_id, organization_id, name, category, color, is_visible, created_at';
 
 function sanitizeSafeSettings(row: unknown): SafeUserSettings | null {
   if (!row || typeof row !== 'object') return null;
@@ -93,31 +82,17 @@ export const getCurrentUserSettings = cache(
     }
 
     const supabase = await getRequestSupabase();
-    const projections = [
-      SAFE_SETTINGS_FULL_COLUMNS,
-      SAFE_SETTINGS_PRE_024_COLUMNS,
-      SAFE_SETTINGS_PRE_022_COLUMNS,
-      SAFE_SETTINGS_MID_COLUMNS,
-      SAFE_SETTINGS_BASE_COLUMNS,
-    ];
+    const { data, error } = await supabase
+      .from('user_settings')
+      .select(SAFE_SETTINGS_FULL_COLUMNS)
+      .eq('user_id', parsed.data)
+      .maybeSingle();
 
-    for (const columns of projections) {
-      const { data, error } = await supabase
-        .from('user_settings')
-        .select(columns)
-        .eq('user_id', parsed.data)
-        .maybeSingle();
-
-      if (!error) {
-        return sanitizeSafeSettings(data);
-      }
-
-      if (!isMissingSchemaError(error)) {
-        return null;
-      }
+    if (error) {
+      return null;
     }
 
-    return null;
+    return sanitizeSafeSettings(data);
   },
 );
 
@@ -170,25 +145,13 @@ export const getCurrentUserCalendars = cache(async (): Promise<UserCalendarsCont
   }
 
   const supabase = await getRequestSupabase();
-  let rows: CalendarRow[] = [];
-
   const fullRes = await supabase
     .from('calendars')
     .select(CALENDARS_FULL_COLUMNS)
     .order('created_at', { ascending: true });
 
-  if (fullRes.error && isMissingSchemaError(fullRes.error)) {
-    const baseRes = await supabase
-      .from('calendars')
-      .select(CALENDARS_BASE_COLUMNS)
-      .order('created_at', { ascending: true });
-
-    if (!baseRes.error && baseRes.data) {
-      rows = baseRes.data as CalendarRow[];
-    }
-  } else if (!fullRes.error && fullRes.data) {
-    rows = fullRes.data as CalendarRow[];
-  }
+  const rows: CalendarRow[] =
+    !fullRes.error && fullRes.data ? (fullRes.data as CalendarRow[]) : [];
 
   const activeCalendars: CalendarRow[] = [];
   const trashedIds = new Set<string>();

@@ -178,7 +178,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
     entriesCount = legacyEntries.count;
   }
 
-  let totalsData: Array<{
+  const totalsData: Array<{
     entry_date: string;
     entry_type: 'earned' | 'used';
     compensation_mode?: string | null;
@@ -187,27 +187,6 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
     voided_at?: string | null;
     payroll_verified?: boolean | null;
   }> = totalsResult.data ?? [];
-  if (totalsResult.error && isMissingSchemaError(totalsResult.error)) {
-    const pre024Totals = await supabase
-      .from('overtime_entries')
-      .select('entry_date, entry_type, minutes, status, voided_at')
-      .eq('user_id', user.id);
-    if (pre024Totals.error) {
-      const legacyTotals = await supabase
-        .from('overtime_entries')
-        .select('entry_date, entry_type, minutes, status')
-        .eq('user_id', user.id);
-      totalsData = legacyTotals.data ?? [];
-    } else {
-      totalsData = pre024Totals.data ?? [];
-    }
-  } else if (totalsResult.error) {
-    const legacyTotals = await supabase
-      .from('overtime_entries')
-      .select('entry_date, entry_type, minutes, status')
-      .eq('user_id', user.id);
-    totalsData = legacyTotals.data ?? [];
-  }
 
   const clockEntries: TimeClockEntryRow[] = clockResult.ok ? clockResult.data : [];
   const initialSummary = computeOvertimeSummary(totalsData);

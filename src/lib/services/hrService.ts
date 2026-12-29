@@ -5,7 +5,6 @@ import type { Database, MembershipStatus, OrganizationRole } from '@/types/datab
 import type { Result } from '@/lib/types/result';
 import { recordAuditEvent } from '@/lib/services/auditService';
 import {
-  MEMBERSHIP_BASE_SELECT,
   MEMBERSHIP_FULL_SELECT,
   ORG_FULL_SELECT,
   generateInviteCode,
@@ -170,21 +169,11 @@ export async function listOrgMembersWithProfiles(
   supabase: SupabaseClient<Database>,
   organizationId: string,
 ): Promise<Result<MemberWithProfile[]>> {
-  let { data: memberships, error: memError } = await supabase
+  const { data: memberships, error: memError } = await supabase
     .from('memberships')
     .select(MEMBERSHIP_FULL_SELECT)
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: true });
-
-  if (memError && isMissingSchemaError(memError)) {
-    const fallback = await supabase
-      .from('memberships')
-      .select(MEMBERSHIP_BASE_SELECT)
-      .eq('organization_id', organizationId)
-      .order('created_at', { ascending: true });
-    memberships = fallback.data as typeof memberships;
-    memError = fallback.error;
-  }
 
   if (memError) {
     return {

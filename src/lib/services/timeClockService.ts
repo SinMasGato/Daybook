@@ -20,8 +20,8 @@ type OvertimeEntryRow = Database['public']['Tables']['overtime_entries']['Row'];
 
 const TIME_CLOCK_FULL_SELECT =
   'id, organization_id, user_id, employee_id, shift_id, clock_in, clock_out, planned_start, planned_end, worked_minutes, overtime_generated_minutes, generated_overtime_id, status, notes, external_provider, external_id, external_synced_at, voided_at, break_started_at, break_minutes_accumulated, adjusted_at, adjusted_by, adjustment_reason, created_at';
-const TIME_CLOCK_BASE_SELECT =
-  'id, organization_id, user_id, employee_id, shift_id, clock_in, clock_out, planned_start, planned_end, worked_minutes, overtime_generated_minutes, generated_overtime_id, status, notes, created_at';
+const TIME_CLOCK_PRE_031_SELECT =
+  'id, organization_id, user_id, employee_id, shift_id, clock_in, clock_out, planned_start, planned_end, worked_minutes, overtime_generated_minutes, generated_overtime_id, status, notes, external_provider, external_id, external_synced_at, voided_at, created_at';
 
 /**
  * Calcula los minutos netos trabajados descontando las pausas acumuladas.
@@ -79,7 +79,7 @@ export async function getActiveClockEntry(
   if (error && isMissingSchemaError(error)) {
     const fallback = await supabase
       .from('time_clock_entries')
-      .select(TIME_CLOCK_BASE_SELECT)
+      .select(TIME_CLOCK_PRE_031_SELECT)
       .eq('user_id', userId)
       .is('clock_out', null)
       .order('clock_in', { ascending: false })
@@ -137,7 +137,7 @@ export async function listTimeClockEntries(
   if (error && isMissingSchemaError(error)) {
     let fallbackQuery = supabase
       .from('time_clock_entries')
-      .select(TIME_CLOCK_BASE_SELECT)
+      .select(TIME_CLOCK_PRE_031_SELECT)
       .order('clock_in', { ascending: false })
       .limit(params?.limit ?? 20);
     if (params?.userId) {

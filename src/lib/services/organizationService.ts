@@ -153,21 +153,11 @@ export async function listUserOrganizations(
     roleByOrg.set(m.organization_id, m.role);
   }
 
-  let { data: organizations, error: orgError } = await supabase
+  const { data: organizations, error: orgError } = await supabase
     .from('organizations')
     .select(ORG_FULL_SELECT)
     .in('id', orgIds)
     .order('created_at', { ascending: true });
-
-  if (orgError && isMissingSchemaError(orgError)) {
-    const fallback = await supabase
-      .from('organizations')
-      .select(ORG_BASE_SELECT)
-      .in('id', orgIds)
-      .order('created_at', { ascending: true });
-    organizations = fallback.data as typeof organizations;
-    orgError = fallback.error;
-  }
 
   if (orgError) {
     return {
@@ -315,21 +305,11 @@ export async function listOrgMembers(
   supabase: SupabaseClient<Database>,
   organizationId: string,
 ): Promise<Result<MembershipRow[]>> {
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from('memberships')
     .select(MEMBERSHIP_FULL_SELECT)
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: true });
-
-  if (error && isMissingSchemaError(error)) {
-    const fallback = await supabase
-      .from('memberships')
-      .select(MEMBERSHIP_BASE_SELECT)
-      .eq('organization_id', organizationId)
-      .order('created_at', { ascending: true });
-    data = fallback.data as typeof data;
-    error = fallback.error;
-  }
 
   if (error) {
     return { ok: false, error: 'No se pudieron cargar los miembros del equipo.' };
