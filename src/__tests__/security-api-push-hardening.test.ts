@@ -150,7 +150,7 @@ describe('A1: Endurecimiento de seguridad en API, Push, Rate Limit y SW', () => 
     expect(postFailOpen.status).toBe(200);
   });
 
-  it('checkInMemoryIpRateLimit y checkAdminUserRateLimit aplican límites y fail-open', async () => {
+  it('checkInMemoryIpRateLimit y checkAdminUserRateLimit aplican límites, degradación pre-030 y fail-closed', async () => {
     for (let i = 0; i < 30; i++) {
       expect(
         checkInMemoryIpRateLimit({
@@ -170,24 +170,70 @@ describe('A1: Endurecimiento de seguridad en API, Push, Rate Limit y SW', () => 
       }),
     ).toBe(false);
 
-    const brokenAdmin = {
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({ data: null, error: { code: '42P01' } }),
-              }),
-            }),
-          }),
-        }),
-      }),
+    // 1) RPC devuelve true cuando está dentro del límite y false al superarlo
+    const okAdmin = { rpc: async () => ({ data: true, error: null }) };
+    expect(
+      await checkAdminUserRateLimit(
+        okAdmin as unknown as Parameters<typeof checkAdminUserRateLimit>[0],
+        { userId: 'u1', endpoint: 'calendar_ics', maxRequests: 60, windowSeconds: 300 },
+      ),
+    ).toBe(true);
+
+    const exceededAdmin = { rpc: async () => ({ data: false, error: null }) };
+    expect(
+      await checkAdminUserRateLimit(
+        exceededAdmin as unknown as Parameters<typeof checkAdminUserRateLimit>[0],
+        { userId: 'u1', endpoint: 'calendar_ics', maxRequests: 60, windowSeconds: 300 },
+      ),
+    ).toBe(false);
+
+    // 2) Degradación segura si la migración 030 aún no está aplicada (PGRST202 / 42883)
+    const missingSchemaAdmin = {
+      rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'does not exist' } }),
     };
-    const allowedOnError = await checkAdminUserRateLimit(
-      brokenAdmin as unknown as Parameters<typeof checkAdminUserRateLimit>[0],
-      { userId: 'u1', endpoint: 'calendar_ics', maxRequests: 60, windowSeconds: 300 },
-    );
-    expect(allowedOnError).toBe(true);
+    expect(
+      await checkAdminUserRateLimit(
+        missingSchemaAdmin as unknown as Parameters<typeof checkAdminUserRateLimit>[0],
+        { userId: 'u1', endpoint: 'calendar_ics', maxRequests: 60, windowSeconds: 300 },
+      ),
+    ).toBe(true);
+
+    // 3) Fail-closed ante error operativo de DB o excepción
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const dbErrorAdmin = {
+        rpc: async () => ({ data: null, error: { message: 'connection timeout' } }),
+      };
+      expect(
+        await checkAdminUserRateLimit(
+          dbErrorAdmin as unknown as Parameters<typeof checkAdminUserRateLimit>[0],
+          { userId: 'u1', endpoint: 'calendar_ics', maxRequests: 60, windowSeconds: 300 },
+        ),
+      ).toBe(false);
+
+      const throwingAdmin = {
+        rpc: async () => {
+          throw new Error('network failure');
+        },
+      };
+      expect(
+        await checkAdminUserRateLimit(
+          throwingAdmin as unknown as Parameters<typeof checkAdminUserRateLimit>[0],
+          { userId: 'u1', endpoint: 'calendar_ics', maxRequests: 60, windowSeconds: 300 },
+        ),
+      ).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('030_atomic_rate_limit.sql define SECURITY DEFINER, search_path y permisos mínimos', () => {
+    const sqlPath = path.join(process.cwd(), 'supabase/migrations/030_atomic_rate_limit.sql');
+    const sql = fs.readFileSync(sqlPath, 'utf8');
+    expect(sql).toContain('SECURITY DEFINER');
+    expect(sql).toContain('SET search_path = public');
+    expect(sql).toContain('REVOKE ALL ON FUNCTION public.check_admin_rate_limit(uuid, text, integer, integer) FROM PUBLIC, anon, authenticated');
+    expect(sql).toContain('GRANT EXECUTE ON FUNCTION public.check_admin_rate_limit(uuid, text, integer, integer) TO service_role');
   });
 
   it('GET /api/calendar/ics devuelve 429 al exceder el límite por IP', async () => {

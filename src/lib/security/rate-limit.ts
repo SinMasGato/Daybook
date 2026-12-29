@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 
 interface InMemoryRateLimitEntry {
   count: number;
@@ -50,7 +51,9 @@ export function checkInMemoryIpRateLimit(params: {
 }
 
 /**
- * Limita peticiones por usuario usando la tabla `api_rate_limits` con fail-open ante errores de DB.
+ * Limita peticiones por usuario de forma atómica mediante la RPC `check_admin_rate_limit`.
+ * Degrada a `true` solo si la migración 030 aún no existe (`isMissingSchemaError`);
+ * ante cualquier otro error operativo de DB o excepción devuelve `false` (fail-closed).
  */
 export async function checkAdminUserRateLimit(
   admin: SupabaseClient<Database>,
@@ -62,44 +65,33 @@ export async function checkAdminUserRateLimit(
     nowMs?: number;
   },
 ): Promise<boolean> {
-  const { userId, endpoint, maxRequests, windowSeconds, nowMs = Date.now() } = params;
-  const windowMs = windowSeconds * 1000;
-  const windowStart = new Date(Math.floor(nowMs / windowMs) * windowMs).toISOString();
+  // El cálculo de ventana reside ahora atómicamente en PostgreSQL; `nowMs` se conserva por compatibilidad de firma.
+  const { userId, endpoint, maxRequests, windowSeconds } = params;
 
   try {
-    const { data: existing, error: selectError } = await admin
-      .from('api_rate_limits')
-      .select('request_count')
-      .eq('user_id', userId)
-      .eq('endpoint', endpoint)
-      .eq('window_start', windowStart)
-      .maybeSingle();
+    const { data, error } = await admin.rpc('check_admin_rate_limit', {
+      p_user_id: userId,
+      p_endpoint: endpoint,
+      p_max_requests: maxRequests,
+      p_window_seconds: windowSeconds,
+    });
 
-    if (selectError) {
-      return true;
-    }
-
-    if (!existing) {
-      await admin.from('api_rate_limits').insert({
-        user_id: userId,
+    if (error) {
+      if (isMissingSchemaError(error)) {
+        return true;
+      }
+      console.warn('Error en check_admin_rate_limit; aplicando fail-closed.', {
         endpoint,
-        window_start: windowStart,
-        request_count: 1,
       });
-      return true;
+      return false;
     }
 
-    const nextCount = (existing.request_count ?? 0) + 1;
-    await admin
-      .from('api_rate_limits')
-      .update({ request_count: nextCount })
-      .eq('user_id', userId)
-      .eq('endpoint', endpoint)
-      .eq('window_start', windowStart);
-
-    return nextCount <= maxRequests;
+    return data === true;
   } catch {
-    return true;
+    console.warn('Excepción en check_admin_rate_limit; aplicando fail-closed.', {
+      endpoint,
+    });
+    return false;
   }
 }
 

@@ -1187,6 +1187,15 @@ export interface Database {
       };
     };
     Functions: {
+      check_admin_rate_limit: {
+        Args: {
+          p_user_id: string;
+          p_endpoint: string;
+          p_max_requests?: number;
+          p_window_seconds?: number;
+        };
+        Returns: boolean;
+      };
       respond_shift_swap: {
         Args: { p_swap_id: string; p_accept: boolean };
         Returns: Database['public']['Tables']['shift_swap_requests']['Row'];
