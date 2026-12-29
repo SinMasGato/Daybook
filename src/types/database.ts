@@ -596,6 +596,7 @@ export interface Database {
           notes: string | null;
           start_time: string;
           end_time: string;
+          break_minutes?: number;
           created_at: string;
         };
         Insert: {
@@ -612,6 +613,7 @@ export interface Database {
           notes?: string | null;
           start_time: string;
           end_time: string;
+          break_minutes?: number;
           created_at?: string;
         };
         Update: {
@@ -628,6 +630,7 @@ export interface Database {
           notes?: string | null;
           start_time?: string;
           end_time?: string;
+          break_minutes?: number;
           created_at?: string;
         };
         Relationships: [
@@ -1098,6 +1101,7 @@ export interface Database {
           end_time: string;
           color: string;
           sort_order: number;
+          break_minutes?: number;
           created_at: string;
           updated_at: string;
         };
@@ -1109,6 +1113,7 @@ export interface Database {
           end_time: string;
           color?: string;
           sort_order?: number;
+          break_minutes?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -1120,6 +1125,7 @@ export interface Database {
           end_time?: string;
           color?: string;
           sort_order?: number;
+          break_minutes?: number;
           created_at?: string;
           updated_at?: string;
         };

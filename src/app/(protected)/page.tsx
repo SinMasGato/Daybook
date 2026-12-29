@@ -92,7 +92,7 @@ export default async function TodayPage() {
 
   const [
     calendarsContext,
-    eventsResult,
+    initialEventsResult,
     overtimeResult,
     orgsResult,
     activeClockRes,
@@ -105,7 +105,7 @@ export default async function TodayPage() {
     supabase
       .from('events')
       .select(
-        'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time',
+        'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time, break_minutes',
       )
       .gte('end_time', windowStart)
       .lt('start_time', windowEnd)
@@ -172,6 +172,19 @@ export default async function TodayPage() {
     (!activeClockRes.ok && activeClockRes.code === 'MISSING_SCHEMA') ||
     (!recentClockRes.ok && recentClockRes.code === 'MISSING_SCHEMA');
   const activeClockEntry: TimeClockEntryRow | null = activeClockRes.ok ? activeClockRes.data : null;
+  let rawEventsData = initialEventsResult.data ?? [];
+  if (initialEventsResult.error && isMissingSchemaError(initialEventsResult.error)) {
+    const legacyEventsResult = await supabase
+      .from('events')
+      .select(
+        'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time',
+      )
+      .gte('end_time', windowStart)
+      .lt('start_time', windowEnd)
+      .order('start_time', { ascending: true });
+    rawEventsData = (legacyEventsResult.data ?? []).map((row) => ({ ...row, break_minutes: 0 }));
+  }
+
   const recentClockEntries: TimeClockEntryRow[] = recentClockRes.ok ? recentClockRes.data : [];
 
   const organizations = orgsResult.ok ? [...orgsResult.data] : [];
@@ -214,7 +227,7 @@ export default async function TodayPage() {
     calendarMetaById[cal.id] = meta;
   }
 
-  const allWindowEvents = (eventsResult.data ?? []).filter(
+  const allWindowEvents = rawEventsData.filter(
     (ev) => !trashedIds.has(ev.calendar_id) && calendarMap.has(ev.calendar_id),
   );
   const todayEvents = allWindowEvents.filter(

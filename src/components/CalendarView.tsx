@@ -30,6 +30,7 @@ import {
 } from '@/lib/services/shiftSwapService';
 import { ShiftSwapRestConfirmModal } from '@/components/calendar/ShiftSwapRestConfirmModal';
 import { createClient } from '@/lib/supabase/client';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
 import { CalendarEventModal } from '@/components/calendar/CalendarEventModal';
@@ -256,6 +257,7 @@ export function CalendarView({
   const [newTplName, setNewTplName] = useState('');
   const [newTplStart, setNewTplStart] = useState('08:00');
   const [newTplEnd, setNewTplEnd] = useState('16:00');
+  const [newTplBreakMinutes, setNewTplBreakMinutes] = useState('0');
   const [newTplColor, setNewTplColor] = useState('#1E3A8A');
   const [tplBusy, setTplBusy] = useState(false);
 
@@ -418,7 +420,15 @@ export function CalendarView({
       }
 
       const supabase = createClient();
-      const { error } = await supabase.from('events').insert(result.payloads);
+      let { error } = await supabase.from('events').insert(result.payloads);
+      if (error && isMissingSchemaError(error)) {
+        const legacyPayloads = result.payloads.map((item) => {
+          const rest = { ...item };
+          delete (rest as { break_minutes?: number }).break_minutes;
+          return rest;
+        });
+        ({ error } = await supabase.from('events').insert(legacyPayloads));
+      }
       if (error) {
         setPaintFeedback({
           type: 'error',
@@ -453,6 +463,7 @@ export function CalendarView({
         name: newTplName,
         startTime: newTplStart,
         endTime: newTplEnd,
+        breakMinutes: Number(newTplBreakMinutes) || 0,
         color: newTplColor,
         sortOrder: shiftTemplates.length,
       });
@@ -469,6 +480,7 @@ export function CalendarView({
       setShiftTemplates((prev) => [...prev, result.template!]);
       setSelectedTemplateId(result.template.id);
       setNewTplName('');
+      setNewTplBreakMinutes('0');
       setNewTplOpen(false);
       setPaintFeedback({ type: 'success', text: `Plantilla «${result.template.name}» guardada.` });
     } catch {
@@ -687,7 +699,15 @@ export function CalendarView({
     setDuplicatingWeek(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.from('events').insert(duplicatePreviewPlan.toInsert);
+      let { error } = await supabase.from('events').insert(duplicatePreviewPlan.toInsert);
+      if (error && isMissingSchemaError(error)) {
+        const legacyToInsert = duplicatePreviewPlan.toInsert.map((item) => {
+          const rest = { ...item };
+          delete (rest as { break_minutes?: number }).break_minutes;
+          return rest;
+        });
+        ({ error } = await supabase.from('events').insert(legacyToInsert));
+      }
       if (error) {
         setDuplicateError('No se pudo duplicar la semana anterior. Inténtalo de nuevo.');
         setDuplicatingWeek(false);
@@ -2174,6 +2194,7 @@ export function CalendarView({
                         <span>{tpl.name}</span>
                         <span className={`tabular-nums ${selected ? 'text-slate-200' : 'text-[#64748B]'}`}>
                           {tpl.startTime}–{tpl.endTime}
+                          {tpl.breakMinutes > 0 ? ` · ${tpl.breakMinutes}m pausa` : ''}
                         </span>
                       </button>
                       {!tpl.isPreset && !templatesSchemaPending ? (
@@ -2193,7 +2214,7 @@ export function CalendarView({
               </div>
 
               {newTplOpen && !templatesSchemaPending ? (
-                <div className="grid grid-cols-1 gap-2 rounded-lg border border-[#E2E8F0] bg-white p-3 sm:grid-cols-5">
+                <div className="grid grid-cols-1 gap-2 rounded-lg border border-[#E2E8F0] bg-white p-3 sm:grid-cols-6">
                   <input
                     type="text"
                     placeholder="Nombre (ej. Guardia)"
@@ -2211,6 +2232,16 @@ export function CalendarView({
                     type="time"
                     value={newTplEnd}
                     onChange={(e) => setNewTplEnd(e.target.value)}
+                    className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={240}
+                    aria-label="Pausa comida (min)"
+                    placeholder="Pausa (min)"
+                    value={newTplBreakMinutes}
+                    onChange={(e) => setNewTplBreakMinutes(e.target.value)}
                     className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm tabular-nums"
                   />
                   <div className="flex items-center gap-1.5">
