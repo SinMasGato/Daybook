@@ -560,3 +560,137 @@ describe('offlineMutationQueue', () => {
     expect(rNet.remainingCount).toBe(1);
   });
 });
+
+describe('cola offline de fichajes (time_clock)', () => {
+  it('encola clock_in y clock_out y los sincroniza ordenados por clientTimestamp ASC con p_recorded_at', async () => {
+    const {
+      enqueueOfflineTimeClock,
+      flushOfflineMutations,
+    } = await import('@/lib/offlineMutationQueue');
+
+    const store = new Map<string, import('@/lib/offlineMutationQueue').OfflineMutationItem>();
+    const storage: import('@/lib/offlineMutationQueue').OfflineQueueStorageAdapter = {
+      getAll: async () => Array.from(store.values()),
+      put: async (item) => {
+        store.set(item.id, item);
+      },
+      delete: async (id) => {
+        store.delete(id);
+      },
+    };
+
+    const userId = '11111111-1111-4111-8111-111111111111';
+    await enqueueOfflineTimeClock(
+      {
+        userId,
+        action: 'clock_out',
+        organizationId: null,
+        shiftId: null,
+        entryId: '22222222-2222-4222-8222-222222222222',
+        notes: 'Salida offline',
+        clientTimestamp: '2026-12-29T16:00:00.000Z',
+      },
+      storage,
+    );
+    await enqueueOfflineTimeClock(
+      {
+        userId,
+        action: 'clock_in',
+        organizationId: null,
+        shiftId: null,
+        entryId: null,
+        notes: 'Entrada offline',
+        clientTimestamp: '2026-12-29T08:00:00.000Z',
+      },
+      storage,
+    );
+
+    const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+    const supabase = {
+      rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
+        rpcCalls.push({ fn, args });
+        return { data: {}, error: null };
+      }),
+    } as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'];
+
+    const res = await flushOfflineMutations({
+      supabase,
+      currentUserId: userId,
+      storage,
+    });
+
+    expect(res.syncedCount).toBe(2);
+    expect(res.remainingCount).toBe(0);
+    expect(rpcCalls[0].fn).toBe('clock_in_shift');
+    expect(rpcCalls[0].args.p_recorded_at).toBe('2026-12-29T08:00:00.000Z');
+    expect(rpcCalls[1].fn).toBe('clock_out_shift');
+    expect(rpcCalls[1].args.p_recorded_at).toBe('2026-12-29T16:00:00.000Z');
+  });
+
+  it('aplica idempotencia ante 23505 cuando el fichaje abierto coincide en +-60s', async () => {
+    const {
+      enqueueOfflineTimeClock,
+      flushOfflineMutations,
+    } = await import('@/lib/offlineMutationQueue');
+
+    const store = new Map<string, import('@/lib/offlineMutationQueue').OfflineMutationItem>();
+    const storage: import('@/lib/offlineMutationQueue').OfflineQueueStorageAdapter = {
+      getAll: async () => Array.from(store.values()),
+      put: async (item) => {
+        store.set(item.id, item);
+      },
+      delete: async (id) => {
+        store.delete(id);
+      },
+    };
+
+    const userId = '11111111-1111-4111-8111-111111111111';
+    await enqueueOfflineTimeClock(
+      {
+        userId,
+        action: 'clock_in',
+        organizationId: null,
+        shiftId: null,
+        entryId: null,
+        notes: null,
+        clientTimestamp: '2026-12-29T08:00:00.000Z',
+      },
+      storage,
+    );
+
+    const supabase = {
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '23505', message: 'Ya tienes un fichaje abierto.' },
+      }),
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: () => ({
+            is: () => ({
+              order: () => ({
+                limit: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: '33333333-3333-4333-8333-333333333333',
+                      clock_in: '2026-12-29T08:00:25.000Z',
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      })),
+    } as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'];
+
+    const res = await flushOfflineMutations({
+      supabase,
+      currentUserId: userId,
+      storage,
+    });
+
+    expect(res.syncedCount).toBe(1);
+    expect(res.remainingCount).toBe(0);
+  });
+});

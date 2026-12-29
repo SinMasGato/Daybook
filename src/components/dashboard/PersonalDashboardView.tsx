@@ -414,6 +414,7 @@ export function PersonalDashboardView({
         hasActiveClockEntry: activeClockEntry !== null,
       }) ? (
         <TimeClockWidget
+          userId={userId}
           timeZone={timeZone}
           primaryOrgId={primaryOrgId}
           activeEntry={activeClockEntry}

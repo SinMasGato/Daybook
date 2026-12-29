@@ -111,3 +111,10 @@ test.describe('PWA, autenticación y UI móvil', () => {
     await expect(page.getByLabel(/Contraseña/i)).toBeVisible();
   });
 });
+
+test('/offline responde 200 sin sesión y muestra vista de respaldo', async ({ page }) => {
+  const res = await page.goto('/offline');
+  expect(res?.status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Sin conexión' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Reintentar conexión' })).toBeVisible();
+});

@@ -61,10 +61,24 @@ export interface OfflinePersonalNoteMutation {
   queuedAt: string; // ISO-8601
 }
 
+export interface OfflineTimeClockMutation {
+  id: string; // `${userId}|time_clock|${action}|${clientTimestamp}`
+  kind: 'time_clock';
+  userId: string;
+  action: 'clock_in' | 'clock_out';
+  organizationId: string | null;
+  shiftId: string | null;
+  entryId: string | null;
+  notes: string | null;
+  clientTimestamp: string; // ISO-8601 real del clic
+  queuedAt: string;
+}
+
 export type OfflineMutationItem =
   | OfflineMedLogMutation
   | OfflineOvertimeMutation
-  | OfflinePersonalNoteMutation;
+  | OfflinePersonalNoteMutation
+  | OfflineTimeClockMutation;
 
 export interface OfflineQueueStorageAdapter<T = OfflineMutationItem> {
   getAll(): Promise<T[]>;
@@ -585,8 +599,8 @@ export async function flushOfflineMutations(params: {
     };
   }
 
-  const pending = await listPendingOfflineMutations(params.currentUserId, storage);
-  if (pending.length === 0) {
+  const pendingRaw = await listPendingOfflineMutations(params.currentUserId, storage);
+  if (pendingRaw.length === 0) {
     return {
       syncedCount: 0,
       remainingCount: 0,
@@ -596,11 +610,173 @@ export async function flushOfflineMutations(params: {
     };
   }
 
+  const pending = [...pendingRaw].sort((a, b) => {
+    if (a.kind === 'time_clock' && b.kind === 'time_clock') {
+      const diff = Date.parse(a.clientTimestamp) - Date.parse(b.clientTimestamp);
+      if (diff !== 0) return diff;
+      if (a.action === b.action) return 0;
+      return a.action === 'clock_in' ? -1 : 1;
+    }
+    return 0;
+  });
+
   let syncedCount = 0;
   let mutatedQueue = false;
 
   for (let i = 0; i < pending.length; i += 1) {
     const item = pending[i];
+    if (item.kind === 'time_clock') {
+      try {
+        if (item.action === 'clock_in') {
+          let { error } = await params.supabase.rpc('clock_in_shift', {
+            p_organization_id: item.organizationId,
+            p_shift_id: item.shiftId,
+            p_notes: item.notes,
+            p_recorded_at: item.clientTimestamp,
+          });
+
+          if (error && error.code === 'PGRST202') {
+            const fallback = await params.supabase.rpc('clock_in_shift', {
+              p_organization_id: item.organizationId,
+              p_shift_id: item.shiftId,
+              p_notes: item.notes,
+            });
+            error = fallback.error;
+          }
+
+          if (error) {
+            if (error.code === '23505') {
+              const { data: openEntry } = await params.supabase
+                .from('time_clock_entries')
+                .select('id, clock_in')
+                .eq('user_id', item.userId)
+                .is('clock_out', null)
+                .order('clock_in', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+
+              if (
+                openEntry &&
+                Math.abs(Date.parse(openEntry.clock_in) - Date.parse(item.clientTimestamp)) <= 60_000
+              ) {
+                await storage.delete(item.id);
+                syncedCount += 1;
+                mutatedQueue = true;
+                continue;
+              }
+            }
+
+            if (isAuthOrRlsError(error)) {
+              if (mutatedQueue) emitQueueUpdated();
+              const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+              return {
+                syncedCount,
+                remainingCount: remaining.length,
+                authError: true,
+                networkError: false,
+                errorMessage: 'Tu sesión caducó o requiere verificación MFA para sincronizar fichajes.',
+              };
+            }
+
+            if (isOfflineNetworkError(error)) {
+              if (mutatedQueue) emitQueueUpdated();
+              const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+              return {
+                syncedCount,
+                remainingCount: remaining.length,
+                authError: false,
+                networkError: true,
+                errorMessage: 'Sin conexión para sincronizar el fichaje.',
+              };
+            }
+
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: false,
+              networkError: false,
+              errorMessage: error.message ?? 'No se pudo sincronizar el fichaje de entrada.',
+            };
+          }
+
+          await storage.delete(item.id);
+          syncedCount += 1;
+          mutatedQueue = true;
+          continue;
+        }
+
+        let { error } = await params.supabase.rpc('clock_out_shift', {
+          p_entry_id: item.entryId,
+          p_notes: item.notes,
+          p_recorded_at: item.clientTimestamp,
+        });
+
+        if (error && error.code === 'PGRST202') {
+          const fallback = await params.supabase.rpc('clock_out_shift', {
+            p_entry_id: item.entryId,
+            p_notes: item.notes,
+          });
+          error = fallback.error;
+        }
+
+        if (error) {
+          if (isAuthOrRlsError(error)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: true,
+              networkError: false,
+              errorMessage: 'Tu sesión caducó o requiere verificación MFA para sincronizar fichajes.',
+            };
+          }
+
+          if (isOfflineNetworkError(error)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: false,
+              networkError: true,
+              errorMessage: 'Sin conexión para sincronizar el fichaje.',
+            };
+          }
+
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: false,
+            networkError: false,
+            errorMessage: error.message ?? 'No se pudo sincronizar el fichaje de salida.',
+          };
+        }
+
+        await storage.delete(item.id);
+        syncedCount += 1;
+        mutatedQueue = true;
+        continue;
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: false,
+            networkError: true,
+            errorMessage: 'Sin conexión para sincronizar el fichaje.',
+          };
+        }
+        throw err;
+      }
+    }
+
     if (item.kind === 'personal_note') {
       const parsedNote = personalNoteSchema.safeParse({
         note_date: item.noteDate,
@@ -1029,4 +1205,36 @@ export async function flushOfflineMutations(params: {
     networkError: false,
     errorMessage: null,
   };
+}
+
+/**
+ * Encola un fichaje de entrada o salida realizado sin conexión conservando el timestamp exacto del clic.
+ */
+export async function enqueueOfflineTimeClock(
+  input: Omit<OfflineTimeClockMutation, 'id' | 'kind' | 'queuedAt'>,
+  storage: OfflineQueueStorageAdapter = getDefaultStorageAdapter(),
+): Promise<OfflineTimeClockMutation> {
+  if (!Number.isFinite(Date.parse(input.clientTimestamp))) {
+    throw new Error('La marca de tiempo del fichaje no es válida.');
+  }
+  if (input.notes && input.notes.length > 500) {
+    throw new Error('Las notas del fichaje no pueden superar 500 caracteres.');
+  }
+
+  const item: OfflineTimeClockMutation = {
+    id: `${input.userId}|time_clock|${input.action}|${input.clientTimestamp}`,
+    kind: 'time_clock',
+    userId: input.userId,
+    action: input.action,
+    organizationId: input.organizationId ?? null,
+    shiftId: input.shiftId ?? null,
+    entryId: input.entryId ?? null,
+    notes: input.notes ?? null,
+    clientTimestamp: input.clientTimestamp,
+    queuedAt: new Date().toISOString(),
+  };
+
+  await storage.put(item);
+  emitQueueUpdated();
+  return item;
 }

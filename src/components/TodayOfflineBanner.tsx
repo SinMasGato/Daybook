@@ -45,6 +45,11 @@ export function TodayOfflineBanner({
       setIsOffline(offlineNow);
 
       if (!offlineNow) {
+        try {
+          window.localStorage.setItem('daybook_last_user_id', userId);
+        } catch {
+          // Silencioso si localStorage no está disponible.
+        }
         const nextSnapshot: CachedSnapshot = {
           dateStr,
           eventsCount,
