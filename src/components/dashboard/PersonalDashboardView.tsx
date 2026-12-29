@@ -125,6 +125,21 @@ export function PersonalDashboardView({
       }`
     : null;
 
+  const activeClockTimeLabel = activeClockEntry
+    ? formatTimeInZone(activeClockEntry.clock_in, timeZone)
+    : null;
+  const weeklyPlannedHours = weeklyWorkSummary
+    ? Math.round((weeklyWorkSummary.plannedMinutesThisWeek / 60) * 10) / 10
+    : 0;
+  const weeklyTargetHours =
+    weeklyWorkSummary && weeklyWorkSummary.weeklyTargetMinutes > 0
+      ? Math.round((weeklyWorkSummary.weeklyTargetMinutes / 60) * 10) / 10
+      : null;
+  const weeklyProgressPercent =
+    weeklyTargetHours && weeklyTargetHours > 0
+      ? Math.min(100, Math.round((weeklyPlannedHours / weeklyTargetHours) * 100))
+      : null;
+
   return (
     <section className="space-y-5">
       <TodayOfflineBanner
@@ -137,24 +152,39 @@ export function PersonalDashboardView({
         nextMedLabel={nextMedLabel}
       />
 
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+      <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#64748B]">
-              <span className="inline-flex items-center gap-1.5 text-[#1E3A8A]">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink-subtle">
+              <span className="inline-flex items-center gap-1.5 text-brand-primary">
                 <Building2 className="h-3.5 w-3.5" />
                 {primaryOrgName
                   ? `${primaryOrgName} · ${coworkerOnly ? 'Cuadrante compartido' : 'Mi jornada'}`
                   : 'Mi jornada'}
               </span>
               <span aria-hidden="true">/</span>
-              <span className="rounded bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#334155]">
+              <span className="rounded bg-surface-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink-muted">
                 {formattedToday}
               </span>
+              {activeClockEntry ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  En turno ahora · desde {activeClockTimeLabel}
+                </span>
+              ) : upcomingShiftCountdown ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/60 dark:text-blue-300">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  Próximo turno · {upcomingShiftCountdown.label}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+                  Hoy libras / Sin turno activo
+                </span>
+              )}
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">{greeting}</h1>
-            <p className="text-xs font-medium text-[#475569]">{dailyFocusMessage}</p>
-            <p className="text-xs text-[#64748B]">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">{greeting}</h1>
+            <p className="text-xs font-medium text-ink-muted">{dailyFocusMessage}</p>
+            <p className="text-xs text-ink-subtle">
               {coworkerOnly
                 ? `Consulta tus turnos y tus compañeras de hoy (${sharedCoworkersToday} en el cuadrante compartido). Tus horas extras son 100% privadas.`
                 : 'Consulta tu próximo turno, ficha tu jornada y gestiona tu bolsa de horas.'}
@@ -163,11 +193,72 @@ export function PersonalDashboardView({
 
           <Link
             href={coworkerOnly ? '/overtime?new=true' : '/overtime?new=true&kind=request'}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A]"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] dark:bg-brand-primary dark:text-slate-950 dark:hover:opacity-90"
           >
             <Plus className="h-3.5 w-3.5" />
             {coworkerOnly ? 'Apuntar horas' : 'Solicitar día / cambio'}
           </Link>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3.5 text-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            {weeklyWorkSummary ? (
+              <div className="flex items-center gap-2.5">
+                <span className="font-medium text-ink-muted">
+                  Semana:{' '}
+                  <strong className="font-semibold tabular-nums text-ink">
+                    {weeklyPlannedHours}h
+                    {weeklyTargetHours ? ` / ${weeklyTargetHours}h` : ''}
+                  </strong>
+                </span>
+                {weeklyProgressPercent !== null ? (
+                  <div
+                    role="progressbar"
+                    aria-label="Progreso de horas semanales"
+                    aria-valuenow={weeklyProgressPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className="h-2 w-20 overflow-hidden rounded-full bg-surface-muted"
+                  >
+                    <div
+                      className="h-full rounded-full bg-brand-primary transition-all"
+                      style={{ width: `${weeklyProgressPercent}%` }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <span className="font-medium text-ink-muted">
+              Bolsa:{' '}
+              <strong className="font-semibold tabular-nums text-ink">
+                {formatMinutesToHoursMinutes(netMinutes)}
+              </strong>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/calendar"
+              className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-muted px-2.5 py-1.5 text-[11px] font-semibold text-ink transition hover:border-brand-primary/40"
+            >
+              Ver cuadrante
+            </Link>
+            <Link
+              href="/notes"
+              className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-muted px-2.5 py-1.5 text-[11px] font-semibold text-ink transition hover:border-brand-primary/40"
+            >
+              Bitácora
+            </Link>
+            {showMedications ? (
+              <Link
+                href="/meds"
+                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-muted px-2.5 py-1.5 text-[11px] font-semibold text-ink transition hover:border-brand-primary/40"
+              >
+                Medicación
+              </Link>
+            ) : null}
+          </div>
         </div>
       </div>
 
