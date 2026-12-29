@@ -57,6 +57,15 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+function sanitizeRelativeUrl(rawUrl) {
+  return typeof rawUrl === 'string' &&
+    rawUrl.startsWith('/') &&
+    !rawUrl.startsWith('//') &&
+    !rawUrl.includes('\\')
+    ? rawUrl
+    : '/';
+}
+
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'Daybook',
@@ -71,7 +80,7 @@ self.addEventListener('push', (event) => {
         payload = {
           title: typeof parsed.title === 'string' && parsed.title ? parsed.title : payload.title,
           body: typeof parsed.body === 'string' && parsed.body ? parsed.body : payload.body,
-          url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
+          url: sanitizeRelativeUrl(parsed.url),
         };
       }
     } catch {
@@ -92,10 +101,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const rawUrl = event.notification.data?.url;
-  const targetUrl =
-    typeof rawUrl === 'string' && rawUrl.startsWith('/') && !rawUrl.startsWith('//')
-      ? rawUrl
-      : '/';
+  const targetUrl = sanitizeRelativeUrl(rawUrl);
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {

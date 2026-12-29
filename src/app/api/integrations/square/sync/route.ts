@@ -46,8 +46,13 @@ export async function POST(request: NextRequest) {
       actorId: auth.userId,
     });
     return NextResponse.json({ ok: true, summary });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al sincronizar Square POS.';
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    console.error('Error al sincronizar Square POS.', {
+      organizationId: parsed.data.organizationId,
+    });
+    return NextResponse.json(
+      { error: 'No se pudo sincronizar Square POS.' },
+      { status: 500 },
+    );
   }
 }

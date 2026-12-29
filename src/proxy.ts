@@ -9,9 +9,7 @@ import { isMissingSchemaError } from '@/lib/services/organizationService';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-const PUBLIC_PATHS = [
-  '/login',
-  '/auth/update-password',
+const SESSIONLESS_PUBLIC_PATHS = [
   '/privacy',
   '/terms',
   '/api/health',
@@ -23,8 +21,10 @@ const PUBLIC_PATHS = [
   '/favicon.ico',
 ];
 
-function isPublicPath(pathname: string): boolean {
-  if (PUBLIC_PATHS.includes(pathname)) return true;
+const PUBLIC_PATHS = ['/login', '/auth/update-password', ...SESSIONLESS_PUBLIC_PATHS];
+
+function isPublicPath(pathname: string, paths: readonly string[] = PUBLIC_PATHS): boolean {
+  if (paths.includes(pathname)) return true;
   if (pathname.startsWith('/_next/')) return true;
   if (pathname.startsWith('/icons/')) return true;
   return false;
@@ -52,19 +52,7 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // Los endpoints públicos (cron, feed iCal por token, páginas legales y assets) no usan cookie de sesión.
-  if (
-    pathname === '/privacy' ||
-    pathname === '/terms' ||
-    pathname === '/api/health' ||
-    pathname === '/api/cron/reminders' ||
-    pathname === '/api/calendar/ics' ||
-    pathname === '/api/webhooks/square' ||
-    pathname.startsWith('/_next/') ||
-    pathname.startsWith('/icons/') ||
-    pathname === '/manifest.webmanifest' ||
-    pathname === '/sw.js' ||
-    pathname === '/favicon.ico'
-  ) {
+  if (isPublicPath(pathname, SESSIONLESS_PUBLIC_PATHS)) {
     return applySecurityHeaders(response);
   }
 

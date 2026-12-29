@@ -40,6 +40,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
   }
 
+  const { data: allowed, error: rateLimitError } = await supabase.rpc('check_rate_limit', {
+    p_endpoint: 'push_subscribe',
+    p_max_requests: 20,
+    p_window_seconds: 300,
+  });
+
+  if (!rateLimitError && allowed === false) {
+    return NextResponse.json(
+      { error: 'Demasiadas solicitudes. Inténtalo de nuevo en unos minutos.' },
+      { status: 429 },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -84,6 +97,19 @@ export async function DELETE(request: Request) {
 
   if (authError || !user) {
     return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  }
+
+  const { data: allowed, error: rateLimitError } = await supabase.rpc('check_rate_limit', {
+    p_endpoint: 'push_unsubscribe',
+    p_max_requests: 20,
+    p_window_seconds: 300,
+  });
+
+  if (!rateLimitError && allowed === false) {
+    return NextResponse.json(
+      { error: 'Demasiadas solicitudes. Inténtalo de nuevo en unos minutos.' },
+      { status: 429 },
+    );
   }
 
   let body: unknown;

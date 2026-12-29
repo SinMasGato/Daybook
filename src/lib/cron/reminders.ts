@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
 import { matchesRosterWord, normalizeRosterKey } from '@/lib/rosterMatching';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 
 export { matchesRosterWord, normalizeRosterKey };
 
@@ -219,11 +220,9 @@ interface RosterEmployeeRow {
 }
 
 /**
- * Detecta errores de columna inexistente en PostgreSQL (`42703`) o caché PostgREST (`PGRST204`).
+ * Alias de compatibilidad hacia `isMissingSchemaError`.
  */
-export function isMissingColumnError(error: { code?: string } | null | undefined): boolean {
-  return error?.code === '42703' || error?.code === 'PGRST204';
-}
+export const isMissingColumnError = isMissingSchemaError;
 
 /**
  * Determina si deben enviarse recordatorios de medicación según la preferencia del usuario.
