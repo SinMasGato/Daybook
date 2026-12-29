@@ -385,14 +385,3 @@ export function getShiftPeriodInfo(
   }
   return { label: 'Noche', hoursText };
 }
-
-function dateTimePartsToUtcEpochMinutes(dateStr: string, timeStr: string): number {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const [hh, mm] = timeStr.split(':').map(Number);
-  return Math.floor(Date.UTC(y, m - 1, d, hh, mm, 0, 0) / 60_000);
-}
-
-/**
- * Convierte una fecha (`YYYY-MM-DD`) y hora (`HH:MM`) en una zona IANA a ISO UTC,
- * ajustando iterativamente el offset real para preservar la hora local frente a DST.
- */

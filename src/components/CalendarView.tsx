@@ -46,7 +46,6 @@ import type {
 } from '@/lib/services/organizationService';
 import {
   formatMonthYearEs,
-  formatTimeInZone,
   getLocalDateParts,
 } from '@/lib/time';
 import { normalizeRosterKey } from '@/lib/rosterMatching';
