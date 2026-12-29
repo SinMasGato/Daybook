@@ -9,10 +9,10 @@ import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
 import {
   computeMedicationAdherenceSummary,
   parseMedsFocusParam,
+  parseMedsTabParam,
   resolveMedsLogDate,
 } from '@/lib/services/medicationAdherenceService';
-import { MedsChecklist } from '@/components/MedsChecklist';
-import { PersonalNotesCard } from '@/components/PersonalNotesCard';
+import { MedsWorkspace } from '@/components/meds/MedsWorkspace';
 import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
 
@@ -22,6 +22,7 @@ interface MedsPageProps {
   searchParams?: Promise<{
     date?: string | string[];
     focus?: string | string[];
+    tab?: string | string[];
   }>;
 }
 
@@ -29,7 +30,12 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
   const [supabase, user, resolvedSearchParams] = await Promise.all([
     getRequestSupabase(),
     requireAuthenticatedUser(),
-    searchParams ?? Promise.resolve<{ date?: string | string[]; focus?: string | string[] }>({}),
+    searchParams ??
+      Promise.resolve<{
+        date?: string | string[];
+        focus?: string | string[];
+        tab?: string | string[];
+      }>({}),
   ]);
 
   const settings = await getCurrentUserSettings(user.id);
@@ -77,6 +83,7 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
     ? resolvedSearchParams.date[0]
     : resolvedSearchParams.date;
   const focusMode = parseMedsFocusParam(resolvedSearchParams.focus);
+  const initialTab = parseMedsTabParam(resolvedSearchParams.tab, resolvedSearchParams.focus);
   const nowParts = getLocalDateParts(new Date(), timeZone);
   const logDateToday = nowParts.dateStr;
   const selectedDate = resolveMedsLogDate(rawDate, logDateToday, 14);
@@ -188,7 +195,8 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
         </div>
       </div>
 
-      <MedsChecklist
+      <MedsWorkspace
+        initialTab={initialTab}
         userId={user.id}
         timeZone={timeZone}
         logDate={selectedDate}
@@ -197,14 +205,9 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
         initialLogs={selectedLogs}
         focusNext={focusMode === 'next'}
         initialNowTimeStr={nowParts.timeStr}
-      />
-
-      <PersonalNotesCard
-        userId={user.id}
-        todayDateStr={logDateToday}
         initialNotes={personalNotesResult.notes}
-        schemaPending={personalNotesResult.schemaPending}
-        loadError={personalNotesResult.error}
+        notesSchemaPending={personalNotesResult.schemaPending}
+        notesLoadError={personalNotesResult.error}
         adherenceSummary={adherenceSummary}
       />
     </section>
