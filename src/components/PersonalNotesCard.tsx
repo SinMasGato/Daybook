@@ -172,6 +172,39 @@ export function PersonalNotesCard({
     }
 
     setSaving(true);
+
+    const queueOfflineNoteDraft = async () => {
+      const resolvedTag = resolvePersonalNoteTag(parsed.data.note_tag);
+      const queued = await enqueueOfflinePersonalNote({
+        userId,
+        note_date: parsed.data.note_date,
+        category: parsed.data.category,
+        note_tag: resolvedTag,
+        title: parsed.data.title,
+        content: parsed.data.content,
+      });
+      if (!queued.ok) {
+        return { ok: false as const, error: queued.error };
+      }
+      const optimistic: PersonalNoteRow = {
+        id: `offline-pending:${queued.item.id}`,
+        user_id: userId,
+        note_date: parsed.data.note_date,
+        category: parsed.data.category,
+        note_tag: resolvedTag,
+        title: parsed.data.title,
+        content: parsed.data.content ?? null,
+        created_at: queued.item.queuedAt,
+        updated_at: queued.item.queuedAt,
+      };
+      setNotes((prev) =>
+        [optimistic, ...prev].sort((a, b) => b.note_date.localeCompare(a.note_date)),
+      );
+      setFormOpen(false);
+      setEditingNote(null);
+      return { ok: true as const };
+    };
+
     try {
       const supabase = createClient();
 
@@ -234,31 +267,8 @@ export function PersonalNotesCard({
       } else {
         const resolvedTag = resolvePersonalNoteTag(parsed.data.note_tag);
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-          const queued = await enqueueOfflinePersonalNote({
-            userId,
-            note_date: parsed.data.note_date,
-            category: parsed.data.category,
-            note_tag: resolvedTag,
-            title: parsed.data.title,
-            content: parsed.data.content,
-          });
+          const queued = await queueOfflineNoteDraft();
           if (queued.ok) {
-            const optimistic: PersonalNoteRow = {
-              id: `offline-pending:${queued.item.id}`,
-              user_id: userId,
-              note_date: parsed.data.note_date,
-              category: parsed.data.category,
-              note_tag: resolvedTag,
-              title: parsed.data.title,
-              content: parsed.data.content ?? null,
-              created_at: queued.item.queuedAt,
-              updated_at: queued.item.queuedAt,
-            };
-            setNotes((prev) =>
-              [optimistic, ...prev].sort((a, b) => b.note_date.localeCompare(a.note_date)),
-            );
-            setFormOpen(false);
-            setEditingNote(null);
             return;
           }
           setFormError(queued.error);
@@ -308,31 +318,8 @@ export function PersonalNotesCard({
 
         if (error || !inserted) {
           if (error && isOfflineNetworkError(error)) {
-            const queued = await enqueueOfflinePersonalNote({
-              userId,
-              note_date: parsed.data.note_date,
-              category: parsed.data.category,
-              note_tag: resolvedTag,
-              title: parsed.data.title,
-              content: parsed.data.content,
-            });
+            const queued = await queueOfflineNoteDraft();
             if (queued.ok) {
-              const optimistic: PersonalNoteRow = {
-                id: `offline-pending:${queued.item.id}`,
-                user_id: userId,
-                note_date: parsed.data.note_date,
-                category: parsed.data.category,
-                note_tag: resolvedTag,
-                title: parsed.data.title,
-                content: parsed.data.content ?? null,
-                created_at: queued.item.queuedAt,
-                updated_at: queued.item.queuedAt,
-              };
-              setNotes((prev) =>
-                [optimistic, ...prev].sort((a, b) => b.note_date.localeCompare(a.note_date)),
-              );
-              setFormOpen(false);
-              setEditingNote(null);
               return;
             }
           }
@@ -348,7 +335,15 @@ export function PersonalNotesCard({
       setFormOpen(false);
       setEditingNote(null);
       router.refresh();
-    } catch {
+    } catch (caught) {
+      if (!editingNote && isOfflineNetworkError(caught)) {
+        const queued = await queueOfflineNoteDraft();
+        if (queued.ok) {
+          return;
+        }
+        setFormError(queued.error);
+        return;
+      }
       setFormError('Error de conexión al guardar el apunte.');
     } finally {
       setSaving(false);
@@ -806,6 +801,11 @@ export function PersonalNotesCard({
                             Hoy
                           </span>
                         ) : null}
+                        {note.id.startsWith('offline-pending:') ? (
+                          <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            Pendiente de sincronizar
+                          </span>
+                        ) : null}
                       </div>
                       <p className="text-sm font-semibold text-[#0F172A] break-words">
                         {note.title}
@@ -828,29 +828,31 @@ export function PersonalNotesCard({
                       ) : null}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(note)}
-                        aria-label={`Editar apunte ${note.title}`}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-[#0F172A]"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingId === note.id}
-                        onClick={() => handleDelete(note)}
-                        aria-label={`Borrar apunte ${note.title}`}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                      >
-                        {deletingId === note.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
+                    {!note.id.startsWith('offline-pending:') ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(note)}
+                          aria-label={`Editar apunte ${note.title}`}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-[#0F172A]"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === note.id}
+                          onClick={() => handleDelete(note)}
+                          aria-label={`Borrar apunte ${note.title}`}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        >
+                          {deletingId === note.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 </li>
               ))}
