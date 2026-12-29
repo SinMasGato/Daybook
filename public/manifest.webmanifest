@@ -33,7 +33,7 @@
     },
     {
       "name": "Apuntar horas",
-      "url": "/overtime?new=true",
+      "url": "/overtime?quick=now",
       "icons": [
         {
           "src": "/icons/icon-192.png",
