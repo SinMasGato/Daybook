@@ -172,3 +172,133 @@ describe('overtime compensation & payroll cutoff', () => {
     expect(pending.map((e) => e.id)).toEqual(['5']);
   });
 });
+
+describe('resolvePayrollPeriodBounds y computePeriodPlannedVsActualPayroll', () => {
+  it('calcula límites exactos para corte día 1 (febrero bisiesto, no bisiesto y meses 30/31)', async () => {
+    const { resolvePayrollPeriodBounds } = await import('@/lib/services/overtimeService');
+
+    expect(resolvePayrollPeriodBounds('2024-02-15', 1)).toEqual({
+      periodKey: '2024-02',
+      periodLabel: expect.any(String),
+      periodStartDate: '2024-02-01',
+      periodEndDate: '2024-02-29',
+      periodDays: 29,
+    });
+
+    expect(resolvePayrollPeriodBounds('2025-02-15', 1)).toEqual({
+      periodKey: '2025-02',
+      periodLabel: expect.any(String),
+      periodStartDate: '2025-02-01',
+      periodEndDate: '2025-02-28',
+      periodDays: 28,
+    });
+
+    expect(resolvePayrollPeriodBounds('2026-04-10', 1)).toEqual({
+      periodKey: '2026-04',
+      periodLabel: expect.any(String),
+      periodStartDate: '2026-04-01',
+      periodEndDate: '2026-04-30',
+      periodDays: 30,
+    });
+  });
+
+  it('calcula límites exactos para corte día 25 cruzando cambio de año (dic -> ene)', async () => {
+    const { resolvePayrollPeriodBounds } = await import('@/lib/services/overtimeService');
+
+    expect(resolvePayrollPeriodBounds('2026-12-29', 25)).toEqual({
+      periodKey: '2027-01',
+      periodLabel: expect.any(String),
+      periodStartDate: '2026-12-25',
+      periodEndDate: '2027-01-24',
+      periodDays: 31,
+    });
+  });
+
+  it('unifica contrato prorrateado, planificado neto, fichado real y extra abonable', async () => {
+    const { computePeriodPlannedVsActualPayroll } = await import('@/lib/services/overtimeService');
+
+    const baseParams = {
+      todayDateStr: '2026-11-15',
+      timeZone: 'Europe/Madrid',
+      payrollCutoffDay: 1,
+      weeklyContractHours: 40,
+      workEvents: [
+        {
+          id: 'ev-1',
+          title: 'Turno 1',
+          start_time: '2026-11-10T08:00:00.000Z',
+          end_time: '2026-11-10T16:30:00.000Z',
+          break_minutes: 30,
+        },
+        {
+          id: 'ev-out',
+          title: 'Fuera de periodo',
+          start_time: '2026-10-31T08:00:00.000Z',
+          end_time: '2026-10-31T16:00:00.000Z',
+          break_minutes: 0,
+        },
+      ],
+      clockEntries: [
+        {
+          clock_in: '2026-11-10T08:00:00.000Z',
+          clock_out: '2026-11-10T16:45:00.000Z',
+          worked_minutes: 495,
+        },
+        {
+          clock_in: '2026-11-11T08:00:00.000Z',
+          clock_out: null,
+          worked_minutes: null,
+        },
+      ],
+      overtimeEntries: [
+        {
+          entry_date: '2026-11-10',
+          entry_type: 'earned' as const,
+          compensation_mode: 'paid' as const,
+          minutes: 60,
+          status: 'approved',
+          voided_at: null,
+        },
+        {
+          entry_date: '2026-11-11',
+          entry_type: 'earned' as const,
+          compensation_mode: 'time_off' as const,
+          minutes: 30,
+          status: 'pending',
+          voided_at: null,
+        },
+        {
+          entry_date: '2026-11-12',
+          entry_type: 'used' as const,
+          compensation_mode: 'time_off' as const,
+          minutes: 15,
+          status: 'approved',
+          voided_at: null,
+        },
+      ],
+    };
+
+    const withoutRate = computePeriodPlannedVsActualPayroll({
+      ...baseParams,
+      hourlyRateCents: null,
+    });
+    expect(withoutRate).not.toBeNull();
+    expect(withoutRate?.periodDays).toBe(30);
+    expect(withoutRate?.contractMinutes).toBe(Math.round((40 * 60 * 30) / 7));
+    expect(withoutRate?.plannedMinutes).toBe(480);
+    expect(withoutRate?.actualClockedMinutes).toBe(495);
+    expect(withoutRate?.deltaActualVsPlannedMinutes).toBe(15);
+    expect(withoutRate?.earnedApprovedMinutes).toBe(60);
+    expect(withoutRate?.earnedPendingMinutes).toBe(30);
+    expect(withoutRate?.earnedPaidMinutes).toBe(60);
+    expect(withoutRate?.usedMinutes).toBe(15);
+    expect(withoutRate?.netOvertimeMinutes).toBe(45);
+    expect(withoutRate?.estimatedOvertimeGrossPayCents).toBeNull();
+
+    const withRate = computePeriodPlannedVsActualPayroll({
+      ...baseParams,
+      hourlyRateCents: 1500,
+    });
+    expect(withRate?.estimatedOvertimeGrossPayCents).toBe(1500);
+  });
+});
