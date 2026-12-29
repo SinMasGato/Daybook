@@ -129,6 +129,8 @@ export function MedsChecklist({
   const [slotStates, setSlotStates] = useState<Map<string, SlotState>>(() =>
     buildSlotStateMap(initialLogs),
   );
+  const [medList, setMedList] = useState<MedicationRow[]>(medications);
+  const [prevMedications, setPrevMedications] = useState(medications);
   const [prevLogDate, setPrevLogDate] = useState(logDate);
   const [prevInitialLogs, setPrevInitialLogs] = useState(initialLogs);
 
@@ -136,6 +138,11 @@ export function MedsChecklist({
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
+
+  if (medications !== prevMedications) {
+    setPrevMedications(medications);
+    setMedList(medications);
+  }
 
   if (logDate !== prevLogDate || initialLogs !== prevInitialLogs) {
     const dateChanged = logDate !== prevLogDate;
@@ -155,6 +162,9 @@ export function MedsChecklist({
   const [times, setTimes] = useState<string[]>(['08:00']);
   const [newTimeInput, setNewTimeInput] = useState('20:00');
   const [daysOfWeek, setDaysOfWeek] = useState<number[] | null>(null);
+  const [isPrn, setIsPrn] = useState(false);
+  const [stockRemainingInput, setStockRemainingInput] = useState('');
+  const [lowStockThresholdInput, setLowStockThresholdInput] = useState('');
   const [notes, setNotes] = useState('');
   const [active, setActive] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
@@ -173,8 +183,8 @@ export function MedsChecklist({
       scheduledTime: string;
     }> = [];
 
-    for (const med of medications) {
-      if (!med.active) continue;
+    for (const med of medList) {
+      if (!med.active || med.is_prn === true) continue;
       if (!isMedicationScheduledOnDate(med.days_of_week, logDate)) continue;
       for (const scheduledTime of med.schedule_times) {
         list.push({
@@ -186,7 +196,44 @@ export function MedsChecklist({
     }
 
     return list.sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime));
-  }, [medications, logDate]);
+  }, [medList, logDate]);
+
+  const prnMedications = useMemo(
+    () => medList.filter((med) => med.active && med.is_prn === true),
+    [medList],
+  );
+
+  async function adjustMedicationStock(medicationId: string, delta: -1 | 1) {
+    const targetMed = medList.find((m) => m.id === medicationId);
+    if (!targetMed || targetMed.stock_remaining == null) return;
+    const nextStock =
+      delta < 0
+        ? Math.max(0, targetMed.stock_remaining + delta)
+        : Math.min(10000, targetMed.stock_remaining + delta);
+    if (nextStock === targetMed.stock_remaining) return;
+
+    setMedList((prev) =>
+      prev.map((m) => (m.id === medicationId ? { ...m, stock_remaining: nextStock } : m)),
+    );
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from('medications')
+        .update({ stock_remaining: nextStock })
+        .eq('id', medicationId)
+        .eq('user_id', userId);
+      if (error && !isMissingSchemaError(error)) {
+        // Ignorar errores no bloqueantes de stock para no revertir la toma.
+      }
+    } catch {
+      // Ignorar errores de red al ajustar stock.
+    }
+  }
 
   async function persistSlot(
     medicationId: string,
@@ -289,6 +336,56 @@ export function MedsChecklist({
       setUndoAction(null);
     }, UNDO_TIMEOUT_MS);
 
+    await adjustMedicationStock(medication.id, nextState.taken ? -1 : 1);
+
+    if (!result.offlineQueued) {
+      router.refresh();
+    }
+  }
+
+  async function handleRegisterPrnDose(medication: MedicationRow) {
+    setStatusError(null);
+    const nowHHMM = getLocalDateParts(new Date(), timeZone).timeStr;
+    const key = slotKey(medication.id, nowHHMM);
+    const previous = slotStates.get(key) ?? { taken: false, takenAt: null };
+    if (previous.taken) {
+      setStatusError(
+        `Ya registraste una dosis de rescate a las ${nowHHMM}. Espera al siguiente minuto para registrar otra.`,
+      );
+      return;
+    }
+
+    const nextState: SlotState = { taken: true, takenAt: new Date().toISOString() };
+    setSlotStates((prev) => {
+      const next = new Map(prev);
+      next.set(key, nextState);
+      return next;
+    });
+
+    const result = await persistSlot(medication.id, nowHHMM, nextState);
+    if (!result.ok) {
+      setSlotStates((prev) => {
+        const next = new Map(prev);
+        next.set(key, previous);
+        return next;
+      });
+      return;
+    }
+
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoAction({
+      key,
+      medicationId: medication.id,
+      scheduledTime: nowHHMM,
+      medicationName: medication.name,
+      previous,
+    });
+    undoTimerRef.current = setTimeout(() => {
+      setUndoAction(null);
+    }, UNDO_TIMEOUT_MS);
+
+    await adjustMedicationStock(medication.id, -1);
+
     if (!result.offlineQueued) {
       router.refresh();
     }
@@ -318,6 +415,9 @@ export function MedsChecklist({
       });
       return;
     }
+
+    await adjustMedicationStock(action.medicationId, action.previous.taken ? -1 : 1);
+
     if (!result.offlineQueued) {
       router.refresh();
     }
@@ -330,6 +430,9 @@ export function MedsChecklist({
     setTimes(['08:00']);
     setNewTimeInput('20:00');
     setDaysOfWeek(null);
+    setIsPrn(false);
+    setStockRemainingInput('');
+    setLowStockThresholdInput('');
     setNotes('');
     setActive(true);
     setFormError(null);
@@ -343,6 +446,11 @@ export function MedsChecklist({
     setTimes([...med.schedule_times]);
     setNewTimeInput('20:00');
     setDaysOfWeek(med.days_of_week && med.days_of_week.length > 0 ? [...med.days_of_week] : null);
+    setIsPrn(med.is_prn === true);
+    setStockRemainingInput(med.stock_remaining != null ? String(med.stock_remaining) : '');
+    setLowStockThresholdInput(
+      med.low_stock_threshold != null ? String(med.low_stock_threshold) : '',
+    );
     setNotes(med.notes ?? '');
     setActive(med.active);
     setFormError(null);
@@ -379,11 +487,19 @@ export function MedsChecklist({
     e.preventDefault();
     setFormError(null);
 
+    const parsedStockRemaining =
+      stockRemainingInput.trim() === '' ? null : Number(stockRemainingInput.trim());
+    const parsedLowStockThreshold =
+      lowStockThresholdInput.trim() === '' ? null : Number(lowStockThresholdInput.trim());
+
     const parsed = medicationSchema.safeParse({
       name,
       dosage: dosage.trim() ? dosage.trim() : null,
-      schedule_times: times,
-      days_of_week: daysOfWeek,
+      is_prn: isPrn,
+      schedule_times: isPrn ? [] : times,
+      days_of_week: isPrn ? null : daysOfWeek,
+      stock_remaining: parsedStockRemaining,
+      low_stock_threshold: parsedLowStockThreshold,
       notes: notes.trim() ? notes.trim() : null,
       active,
     });
@@ -403,35 +519,59 @@ export function MedsChecklist({
         notes: parsed.data.notes ?? null,
         active: parsed.data.active,
       };
-      const payload = {
+      const payload020 = {
         ...basePayload,
         days_of_week: parsed.data.days_of_week,
+      };
+      const fullPayload = {
+        ...payload020,
+        is_prn: parsed.data.is_prn,
+        stock_remaining: parsed.data.stock_remaining,
+        low_stock_threshold: parsed.data.low_stock_threshold,
       };
 
       let { error } = editingMed
         ? await supabase
             .from('medications')
-            .update(payload)
+            .update(fullPayload)
             .eq('id', editingMed.id)
             .eq('user_id', userId)
-        : await supabase.from('medications').insert({ ...payload, user_id: userId });
+        : await supabase.from('medications').insert({ ...fullPayload, user_id: userId });
 
       if (error && isMissingSchemaError(error)) {
-        if (parsed.data.days_of_week !== null) {
+        if (parsed.data.is_prn) {
           setFormError(
-            'Falta aplicar la migración 020 para guardar pautas por días concretos. Selecciona "Todos los días" mientras tanto.',
+            'Falta aplicar la migración 026 para guardar medicación a demanda (PRN).',
           );
           setSaving(false);
           return;
         }
-        const retryRes = editingMed
+        const retry020Res = editingMed
           ? await supabase
               .from('medications')
-              .update(basePayload)
+              .update(payload020)
               .eq('id', editingMed.id)
               .eq('user_id', userId)
-          : await supabase.from('medications').insert({ ...basePayload, user_id: userId });
-        error = retryRes.error;
+          : await supabase.from('medications').insert({ ...payload020, user_id: userId });
+        error = retry020Res.error;
+
+        if (error && isMissingSchemaError(error)) {
+          if (parsed.data.days_of_week !== null) {
+            setFormError(
+              'Falta aplicar la migración 020 para guardar pautas por días concretos. Selecciona "Todos los días" mientras tanto.',
+            );
+            setSaving(false);
+            return;
+          }
+          const retryBaseRes = editingMed
+            ? await supabase
+                .from('medications')
+                .update(basePayload)
+                .eq('id', editingMed.id)
+                .eq('user_id', userId)
+            : await supabase.from('medications').insert({ ...basePayload, user_id: userId });
+          error = retryBaseRes.error;
+        }
       }
 
       if (error) {
@@ -490,12 +630,37 @@ export function MedsChecklist({
       return { medication_id, scheduled_time, taken: state.taken };
     });
     return findNextPendingMedicationSlot({
-      medications,
+      medications: medList,
       logs: logsForNext,
       todayDateStr: logDate,
       nowTimeStr,
     });
-  }, [focusNext, isToday, slotStates, medications, logDate, nowTimeStr]);
+  }, [focusNext, isToday, slotStates, medList, logDate, nowTimeStr]);
+
+  function renderStockBadge(med: MedicationRow) {
+    if (med.stock_remaining == null) return null;
+    const stock = med.stock_remaining;
+    const threshold = med.low_stock_threshold;
+    if (stock === 0) {
+      return (
+        <span className="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-red-200/80">
+          Sin stock (0 dosis)
+        </span>
+      );
+    }
+    if (threshold != null && stock <= threshold) {
+      return (
+        <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200/80">
+          Quedan {stock} dosis · Reponer pronto
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+        Quedan {stock} dosis
+      </span>
+    );
+  }
 
   useEffect(() => {
     if (!focusNext || !nextPendingSlot || hasScrolledToFocusRef.current) return;
@@ -713,16 +878,73 @@ export function MedsChecklist({
         </div>
       ) : null}
 
+      {/* Medicación a demanda (PRN / rescate) */}
+      {prnMedications.length > 0 ? (
+        <div className="space-y-2.5">
+          <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            Medicación a demanda (PRN / rescate)
+          </h2>
+          <ul className="space-y-2.5">
+            {prnMedications.map((med) => {
+              const prnDosesToday = Array.from(slotStates.entries())
+                .filter(([key, state]) => key.startsWith(`${med.id}__`) && state.taken)
+                .map(([key, state]) => ({
+                  scheduledTime: key.split('__')[1] ?? '',
+                  takenAt: state.takenAt,
+                }))
+                .sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime));
+
+              return (
+                <li
+                  key={med.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-900/[0.06] bg-white px-4 py-3.5 shadow-sm"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-[#1C1917]">
+                        {med.name}
+                        {med.dosage ? (
+                          <span className="font-normal text-[#6B7280]"> · {med.dosage}</span>
+                        ) : null}
+                      </p>
+                      <span className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
+                        A demanda
+                      </span>
+                      {renderStockBadge(med)}
+                    </div>
+                    {prnDosesToday.length > 0 ? (
+                      <p className="text-xs tabular-nums text-[#6B7280]">
+                        Registradas hoy:{' '}
+                        {prnDosesToday.map((d) => d.scheduledTime).join(', ')}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-[#6B7280]">Sin tomas registradas hoy</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRegisterPrnDose(med)}
+                    className="inline-flex min-h-11 shrink-0 select-none items-center justify-center rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-emerald-800 active:scale-[0.98]"
+                  >
+                    Registrar dosis ahora
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       {/* Catálogo de medicamentos */}
       <div className="space-y-2">
         <h2 className="px-1 text-xs font-semibold tracking-wider text-stone-500 uppercase">
           Catálogo
         </h2>
-        {medications.length === 0 ? (
+        {medList.length === 0 ? (
           <p className="px-1 text-xs text-[#6B7280]">No has añadido medicamentos todavía.</p>
         ) : (
           <ul className="space-y-2">
-            {medications.map((med) => (
+            {medList.map((med) => (
               <li
                 key={med.id}
                 className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 shadow-sm ${
@@ -742,17 +964,26 @@ export function MedsChecklist({
                     <p className="text-xs text-[#6B7280]">{med.dosage}</p>
                   ) : null}
                   <div className="flex flex-wrap gap-1.5">
-                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200/70">
-                      {formatDaysOfWeekBadge(med.days_of_week)}
-                    </span>
-                    {med.schedule_times.map((t) => (
-                      <span
-                        key={t}
-                        className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-700"
-                      >
-                        {t}
+                    {med.is_prn ? (
+                      <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-800 ring-1 ring-indigo-200/70">
+                        A demanda (PRN)
                       </span>
-                    ))}
+                    ) : (
+                      <>
+                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200/70">
+                          {formatDaysOfWeekBadge(med.days_of_week)}
+                        </span>
+                        {med.schedule_times.map((t) => (
+                          <span
+                            key={t}
+                            className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-700"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </>
+                    )}
+                    {renderStockBadge(med)}
                   </div>
                 </div>
 
@@ -844,84 +1075,139 @@ export function MedsChecklist({
                 />
               </div>
 
-              <div>
-                <span className="mb-1 block text-xs font-semibold text-stone-700">
-                  Horarios (HH:MM)
-                </span>
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {times.map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F] px-3 py-1 text-xs font-semibold tabular-nums text-white"
-                    >
-                      {t}
-                      <button
-                        type="button"
-                        onClick={() => removeTimeSlot(t)}
-                        aria-label={`Quitar hora ${t}`}
-                        className="rounded-full hover:text-rose-200"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="time"
-                    value={newTimeInput}
-                    onChange={(e) => setNewTimeInput(e.target.value)}
-                    className="min-h-11 flex-1 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={addTimeSlot}
-                    className="min-h-11 rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 text-sm font-semibold text-[#1C1917] transition active:scale-[0.98] hover:bg-stone-100"
-                  >
-                    Añadir
-                  </button>
-                </div>
-              </div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-[#1C1917]">
+                <input
+                  type="checkbox"
+                  checked={isPrn}
+                  onChange={(e) => setIsPrn(e.target.checked)}
+                  className="h-5 w-5 rounded border-stone-300 text-[#2D6A4F]"
+                />
+                A demanda (PRN / rescate)
+              </label>
 
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-stone-700">Días de la semana</span>
-                  <button
-                    type="button"
-                    aria-pressed={daysOfWeek === null}
-                    onClick={() => {
-                      setFormError(null);
-                      setDaysOfWeek(null);
-                    }}
-                    className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
-                      daysOfWeek === null
-                        ? 'bg-[#2D6A4F] text-white'
-                        : 'border border-stone-200 bg-[#FAF8F5] text-stone-700 hover:bg-stone-100'
-                    }`}
-                  >
-                    Todos los días
-                  </button>
-                </div>
-                <div className="grid grid-cols-7 gap-1.5">
-                  {WEEKDAY_OPTIONS.map((opt) => {
-                    const selected = daysOfWeek === null || daysOfWeek.includes(opt.isoDay);
-                    return (
+              {!isPrn ? (
+                <>
+                  <div>
+                    <span className="mb-1 block text-xs font-semibold text-stone-700">
+                      Horarios (HH:MM)
+                    </span>
+                    <div className="mb-2 flex flex-wrap gap-1.5">
+                      {times.map((t) => (
+                        <span
+                          key={t}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#2D6A4F] px-3 py-1 text-xs font-semibold tabular-nums text-white"
+                        >
+                          {t}
+                          <button
+                            type="button"
+                            onClick={() => removeTimeSlot(t)}
+                            aria-label={`Quitar hora ${t}`}
+                            className="rounded-full hover:text-rose-200"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="time"
+                        value={newTimeInput}
+                        onChange={(e) => setNewTimeInput(e.target.value)}
+                        className="min-h-11 flex-1 rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                      />
                       <button
-                        key={opt.isoDay}
                         type="button"
-                        aria-label={opt.fullName}
-                        aria-pressed={selected}
-                        onClick={() => toggleWeekday(opt.isoDay)}
-                        className={`min-h-11 rounded-xl text-xs font-semibold transition active:scale-[0.98] ${
-                          selected
-                            ? 'bg-[#2D6A4F] text-white shadow-xs'
-                            : 'border border-stone-200 bg-[#FAF8F5] text-stone-600 hover:bg-stone-100'
+                        onClick={addTimeSlot}
+                        className="min-h-11 rounded-xl border border-stone-200 bg-[#FAF8F5] px-4 text-sm font-semibold text-[#1C1917] transition active:scale-[0.98] hover:bg-stone-100"
+                      >
+                        Añadir
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-stone-700">Días de la semana</span>
+                      <button
+                        type="button"
+                        aria-pressed={daysOfWeek === null}
+                        onClick={() => {
+                          setFormError(null);
+                          setDaysOfWeek(null);
+                        }}
+                        className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold transition ${
+                          daysOfWeek === null
+                            ? 'bg-[#2D6A4F] text-white'
+                            : 'border border-stone-200 bg-[#FAF8F5] text-stone-700 hover:bg-stone-100'
                         }`}
                       >
-                        {opt.label}
+                        Todos los días
                       </button>
-                    );
-                  })}
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {WEEKDAY_OPTIONS.map((opt) => {
+                        const selected = daysOfWeek === null || daysOfWeek.includes(opt.isoDay);
+                        return (
+                          <button
+                            key={opt.isoDay}
+                            type="button"
+                            aria-label={opt.fullName}
+                            aria-pressed={selected}
+                            onClick={() => toggleWeekday(opt.isoDay)}
+                            className={`min-h-11 rounded-xl text-xs font-semibold transition active:scale-[0.98] ${
+                              selected
+                                ? 'bg-[#2D6A4F] text-white shadow-xs'
+                                : 'border border-stone-200 bg-[#FAF8F5] text-stone-600 hover:bg-stone-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              ) : null}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="med-stock-remaining"
+                    className="mb-1 block text-xs font-semibold text-stone-700"
+                  >
+                    Stock restante
+                  </label>
+                  <input
+                    id="med-stock-remaining"
+                    type="number"
+                    min={0}
+                    max={10000}
+                    step={1}
+                    value={stockRemainingInput}
+                    onChange={(e) => setStockRemainingInput(e.target.value)}
+                    placeholder="Opcional"
+                    className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="med-low-stock-threshold"
+                    className="mb-1 block text-xs font-semibold text-stone-700"
+                  >
+                    Avisar cuando queden ≤
+                  </label>
+                  <input
+                    id="med-low-stock-threshold"
+                    type="number"
+                    min={0}
+                    max={1000}
+                    step={1}
+                    value={lowStockThresholdInput}
+                    onChange={(e) => setLowStockThresholdInput(e.target.value)}
+                    placeholder="Opcional"
+                    className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+                  />
                 </div>
               </div>
 
