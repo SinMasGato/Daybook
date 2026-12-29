@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { OvertimeLedger } from '@/components/OvertimeLedger';
+import { PlannedVsActualPayrollCard } from '@/components/overtime/PlannedVsActualPayrollCard';
+import type { PeriodPlannedVsActualPayroll } from '@/lib/services/overtimeService';
 import { VacationHolidayCard } from '@/components/overtime/VacationHolidayCard';
 import type { HolidayBalanceLoadResult } from '@/lib/services/holidayBalanceService';
 import type {
@@ -36,6 +38,7 @@ interface OvertimeWorkspaceProps {
   clockEntries: TimeClockEntryRow[];
   initialYear: number;
   initialHolidayBalance: HolidayBalanceLoadResult;
+  periodPayrollSummary?: PeriodPlannedVsActualPayroll | null;
 }
 
 /**
@@ -63,12 +66,14 @@ export function OvertimeWorkspace({
   clockEntries,
   initialYear,
   initialHolidayBalance,
+  periodPayrollSummary = null,
 }: OvertimeWorkspaceProps) {
   const [holidayBalance, setHolidayBalance] =
     useState<HolidayBalanceLoadResult>(initialHolidayBalance);
 
   return (
     <div className="space-y-6">
+      <PlannedVsActualPayrollCard summary={periodPayrollSummary} />
       <OvertimeLedger
         userId={userId}
         timeZone={timeZone}

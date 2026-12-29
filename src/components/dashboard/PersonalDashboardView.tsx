@@ -71,6 +71,12 @@ export interface PersonalDashboardViewProps {
   timeClockSchemaPending: boolean;
   personalNotesAvailable: boolean;
   personalNotesCount: number;
+  periodSummaryChip?: {
+    periodLabel: string;
+    plannedMinutes: number;
+    actualClockedMinutes: number;
+    contractMinutes: number | null;
+  } | null;
 }
 
 export function PersonalDashboardView({
@@ -109,6 +115,7 @@ export function PersonalDashboardView({
   timeClockSchemaPending,
   personalNotesAvailable,
   personalNotesCount,
+  periodSummaryChip = null,
 }: PersonalDashboardViewProps) {
   const nextShiftLabel = myUpcomingWorkShift
     ? `${formatShortDateEs(
@@ -235,6 +242,19 @@ export function PersonalDashboardView({
                 {formatMinutesToHoursMinutes(netMinutes)}
               </strong>
             </span>
+
+            {periodSummaryChip ? (
+              <Link
+                href="/overtime"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-muted px-2.5 py-1 text-[11px] font-medium text-ink-muted transition hover:border-brand-primary/40 hover:text-ink"
+              >
+                <span className="capitalize">{periodSummaryChip.periodLabel}:</span>
+                <strong className="font-semibold tabular-nums text-ink">
+                  {formatMinutesToHoursMinutes(periodSummaryChip.actualClockedMinutes)}
+                </strong>
+                <span>/ {formatMinutesToHoursMinutes(periodSummaryChip.plannedMinutes)} plan.</span>
+              </Link>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

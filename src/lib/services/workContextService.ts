@@ -12,6 +12,7 @@ export interface WorkEventCandidate {
   organization_id?: string | null;
   calendar_id?: string | null;
   employee_id?: string | null;
+  break_minutes?: number | null;
 }
 
 /**
@@ -234,7 +235,8 @@ export async function fetchWorkEventsForUser(
   const { userId, context, column, rangeStart, rangeEnd, limitPerQuery } = params;
   const limit = limitPerQuery ?? 100;
   const db = supabase as SupabaseClient;
-  const selectCols = 'id, title, start_time, end_time, user_id, organization_id, calendar_id, employee_id';
+  const selectCols =
+    'id, title, start_time, end_time, user_id, organization_id, calendar_id, employee_id, break_minutes';
   const queries: Array<PromiseLike<{ data: WorkEventCandidate[] | null }>> = [];
 
   if (context.ownWorkCalIds.length > 0) {

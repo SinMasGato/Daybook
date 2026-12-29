@@ -9,6 +9,7 @@ import {
   getLocalDateParts,
 } from '@/lib/time';
 import { recordAuditEvent } from '@/lib/services/auditService';
+import { computeNetShiftMinutes } from '@/lib/services/scheduleService';
 import {
   isCoworkerGroupOnlyView,
   type OrganizationWithRole,
@@ -358,6 +359,7 @@ export interface WorkEventOption {
   start_time: string;
   end_time: string;
   organization_id?: string | null;
+  break_minutes?: number | null;
 }
 
 export interface FormattedWorkEventOption extends WorkEventOption {
@@ -853,4 +855,191 @@ export async function reviewOvertimeWithAudit(
   });
 
   return { ok: true, data: undefined };
+}
+
+export interface PayrollPeriodBounds {
+  periodKey: string;
+  periodLabel: string;
+  periodStartDate: string;
+  periodEndDate: string;
+  periodDays: number;
+}
+
+/**
+ * Calcula los límites exactos `[periodStartDate, periodEndDate]` y el número de días
+ * del ciclo de nómina activo para `todayDateStr` según `cutoffDay`.
+ */
+export function resolvePayrollPeriodBounds(
+  todayDateStr: string,
+  cutoffDay?: number | null,
+): PayrollPeriodBounds | null {
+  const periodKey = resolvePayrollPeriodKey(todayDateStr, cutoffDay);
+  if (!periodKey) return null;
+
+  const [keyYearStr, keyMonthStr] = periodKey.split('-');
+  const keyYear = Number(keyYearStr);
+  const keyMonth = Number(keyMonthStr);
+  if (!Number.isFinite(keyYear) || !Number.isFinite(keyMonth)) return null;
+
+  const safeCutoff = normalizePayrollCutoffDay(cutoffDay);
+
+  let startYear: number;
+  let startMonth: number;
+  let startDay: number;
+  let endYear: number;
+  let endMonth: number;
+  let endDay: number;
+
+  if (safeCutoff === 1) {
+    startYear = keyYear;
+    startMonth = keyMonth;
+    startDay = 1;
+    endYear = keyYear;
+    endMonth = keyMonth;
+    endDay = new Date(Date.UTC(keyYear, keyMonth, 0)).getUTCDate();
+  } else {
+    if (keyMonth === 1) {
+      startYear = keyYear - 1;
+      startMonth = 12;
+    } else {
+      startYear = keyYear;
+      startMonth = keyMonth - 1;
+    }
+    startDay = safeCutoff;
+    endYear = keyYear;
+    endMonth = keyMonth;
+    endDay = safeCutoff - 1;
+  }
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const periodStartDate = `${startYear}-${pad(startMonth)}-${pad(startDay)}`;
+  const periodEndDate = `${endYear}-${pad(endMonth)}-${pad(endDay)}`;
+
+  const startMs = Date.UTC(startYear, startMonth - 1, startDay);
+  const endMs = Date.UTC(endYear, endMonth - 1, endDay);
+  const periodDays = Math.round((endMs - startMs) / 86400000) + 1;
+
+  return {
+    periodKey,
+    periodLabel: formatMonthYearEs(keyYear, keyMonth),
+    periodStartDate,
+    periodEndDate,
+    periodDays,
+  };
+}
+
+export interface PeriodPlannedVsActualPayroll {
+  periodKey: string;
+  periodLabel: string;
+  periodStartDate: string;
+  periodEndDate: string;
+  periodDays: number;
+  contractMinutes: number | null;
+  plannedMinutes: number;
+  actualClockedMinutes: number;
+  earnedApprovedMinutes: number;
+  earnedPendingMinutes: number;
+  earnedPaidMinutes: number;
+  usedMinutes: number;
+  netOvertimeMinutes: number;
+  deltaActualVsPlannedMinutes: number;
+  estimatedOvertimeGrossPayCents: number | null;
+}
+
+/**
+ * Unifica en un único resumen del periodo de nómina:
+ * - Horas de contrato prorrateadas (`weeklyContractHours * 60 * periodDays / 7`)
+ * - Horas planificadas netas (`computeNetShiftMinutes` descontando `break_minutes`)
+ * - Horas fichadas reales (`worked_minutes` de fichajes cerrados en el periodo)
+ * - Horas extra del periodo (aprobadas, pendientes, abonables, disfrutadas y estimación bruta).
+ */
+export function computePeriodPlannedVsActualPayroll(params: {
+  todayDateStr: string;
+  timeZone: string;
+  payrollCutoffDay?: number | null;
+  hourlyRateCents?: number | null;
+  weeklyContractHours?: number | null;
+  workEvents: WorkEventOption[];
+  clockEntries: Array<{
+    clock_in: string;
+    clock_out: string | null;
+    worked_minutes: number | null;
+  }>;
+  overtimeEntries: Array<{
+    entry_date: string;
+    entry_type: 'earned' | 'used';
+    compensation_mode?: string | null;
+    minutes: number;
+    status?: string | null;
+    voided_at?: string | null;
+  }>;
+}): PeriodPlannedVsActualPayroll | null {
+  const bounds = resolvePayrollPeriodBounds(params.todayDateStr, params.payrollCutoffDay);
+  if (!bounds) return null;
+
+  const contractMinutes =
+    typeof params.weeklyContractHours === 'number' &&
+    Number.isFinite(params.weeklyContractHours) &&
+    params.weeklyContractHours > 0
+      ? Math.round((params.weeklyContractHours * 60 * bounds.periodDays) / 7)
+      : null;
+
+  let plannedMinutes = 0;
+  for (const ev of params.workEvents) {
+    const startDate = getLocalDateParts(new Date(ev.start_time), params.timeZone).dateStr;
+    if (startDate < bounds.periodStartDate || startDate > bounds.periodEndDate) continue;
+    plannedMinutes += computeNetShiftMinutes(
+      ev.start_time,
+      ev.end_time,
+      ev.break_minutes,
+    );
+  }
+
+  let actualClockedMinutes = 0;
+  for (const entry of params.clockEntries) {
+    if (entry.clock_out === null) continue;
+    const localDate = getLocalDateParts(new Date(entry.clock_in), params.timeZone).dateStr;
+    if (localDate < bounds.periodStartDate || localDate > bounds.periodEndDate) continue;
+    actualClockedMinutes += Math.max(0, entry.worked_minutes ?? 0);
+  }
+
+  let earnedApprovedMinutes = 0;
+  let earnedPendingMinutes = 0;
+  let earnedPaidMinutes = 0;
+  let usedMinutes = 0;
+
+  for (const entry of params.overtimeEntries) {
+    if (entry.voided_at || entry.status === 'rejected') continue;
+    if (resolvePayrollPeriodKey(entry.entry_date, params.payrollCutoffDay) !== bounds.periodKey) {
+      continue;
+    }
+
+    if (entry.entry_type === 'used') {
+      usedMinutes += entry.minutes;
+    } else if (entry.status === 'pending') {
+      earnedPendingMinutes += entry.minutes;
+    } else {
+      earnedApprovedMinutes += entry.minutes;
+      if (entry.compensation_mode === 'paid') {
+        earnedPaidMinutes += entry.minutes;
+      }
+    }
+  }
+
+  return {
+    ...bounds,
+    contractMinutes,
+    plannedMinutes,
+    actualClockedMinutes,
+    earnedApprovedMinutes,
+    earnedPendingMinutes,
+    earnedPaidMinutes,
+    usedMinutes,
+    netOvertimeMinutes: earnedApprovedMinutes - usedMinutes,
+    deltaActualVsPlannedMinutes: actualClockedMinutes - plannedMinutes,
+    estimatedOvertimeGrossPayCents: estimateGrossPayCents(
+      earnedPaidMinutes,
+      params.hourlyRateCents,
+    ),
+  };
 }

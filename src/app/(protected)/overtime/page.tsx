@@ -4,6 +4,7 @@ import {
   computeMonthlyOvertimeSummaries,
   computeOvertimeCompensationSummary,
   computeOvertimeSummary,
+  computePeriodPlannedVsActualPayroll,
   parseOvertimeQuickParam,
   shouldLoadTimeClockForOvertime,
 } from '@/lib/services/overtimeService';
@@ -216,6 +217,32 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
 
   const activeOrg = await getCurrentUserActiveOrganization();
 
+  let weeklyContractHours: number | null = null;
+  if (activeOrg && activeOrg.mode !== 'coworker_group') {
+    const { data: membershipRow } = await supabase
+      .from('memberships')
+      .select('weekly_contract_hours')
+      .eq('organization_id', activeOrg.id)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    weeklyContractHours =
+      typeof membershipRow?.weekly_contract_hours === 'number'
+        ? membershipRow.weekly_contract_hours
+        : null;
+  }
+
+  const todayDateStr = getLocalDateParts(new Date(), timeZone).dateStr;
+  const periodPayrollSummary = computePeriodPlannedVsActualPayroll({
+    todayDateStr,
+    timeZone,
+    payrollCutoffDay: settings?.payroll_cutoff_day ?? 1,
+    hourlyRateCents: settings?.overtime_hourly_rate_cents ?? null,
+    weeklyContractHours,
+    workEvents,
+    clockEntries,
+    overtimeEntries: totalsData,
+  });
+
   return (
     <OvertimeWorkspace
       userId={user.id}
@@ -237,6 +264,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       clockEntries={clockEntries}
       initialYear={currentYear}
       initialHolidayBalance={initialHolidayBalance}
+      periodPayrollSummary={periodPayrollSummary}
     />
   );
 }
