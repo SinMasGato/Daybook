@@ -1,6 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
 import {
+  evaluateRestCompliance,
+  type DayShiftBlock,
+  type MinRestHours,
+  type RestViolationAlert,
+} from '@/lib/services/scheduleService';
+import { getLocalDateParts } from '@/lib/time';
+import {
   createShiftSwapSchema,
   resolveShiftSwapApprovalSchema,
   respondShiftSwapSchema,
@@ -246,4 +253,106 @@ export function getShiftSwapStatusLabel(status: ShiftSwapStatus): string {
     case 'cancelled':
       return 'Cancelado';
   }
+}
+
+export interface SwapRestImpactResult {
+  hasInsufficientData: boolean;
+  alerts: RestViolationAlert[];
+  summary: string | null;
+}
+
+export interface SwapRestImpactEventCandidate {
+  id: string;
+  start_time: string;
+  end_time: string;
+  employee_id?: string | null;
+}
+
+/**
+ * Evalúa si aceptar un intercambio/cesión de turno provocaría un incumplimiento
+ * del descanso mínimo legal para el empleado receptor.
+ * Si falta información en memoria, degrada de forma segura sin bloquear.
+ */
+export function evaluateSwapAcceptRestImpact(params: {
+  swap: Pick<ShiftSwapRequestRow, 'requester_event_id' | 'target_event_id'>;
+  receiverEmployeeId: string | null | undefined;
+  events: SwapRestImpactEventCandidate[];
+  timezone?: string;
+  minRestHours?: MinRestHours;
+}): SwapRestImpactResult {
+  const { swap, receiverEmployeeId, events, timezone = 'Europe/Madrid', minRestHours = 12 } = params;
+
+  if (!receiverEmployeeId) {
+    return { hasInsufficientData: true, alerts: [], summary: null };
+  }
+
+  const requesterEvent = events.find((ev) => ev.id === swap.requester_event_id);
+  if (!requesterEvent) {
+    return { hasInsufficientData: true, alerts: [], summary: null };
+  }
+
+  const targetEvent = swap.target_event_id
+    ? events.find((ev) => ev.id === swap.target_event_id)
+    : null;
+  if (swap.target_event_id && !targetEvent) {
+    return { hasInsufficientData: true, alerts: [], summary: null };
+  }
+
+  const receiverEvents = events.filter(
+    (ev) => ev.employee_id === receiverEmployeeId && ev.id !== swap.target_event_id,
+  );
+  const simulatedEvents: SwapRestImpactEventCandidate[] = [
+    ...receiverEvents.filter((ev) => ev.id !== requesterEvent.id),
+    { ...requesterEvent, employee_id: receiverEmployeeId },
+  ];
+
+  const blocksByDate = new Map<string, DayShiftBlock>();
+  for (const ev of simulatedEvents) {
+    const startMs = Date.parse(ev.start_time);
+    const endMs = Date.parse(ev.end_time);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+    const date = getLocalDateParts(new Date(startMs), timezone).dateStr;
+    const existing = blocksByDate.get(date);
+    if (!existing) {
+      blocksByDate.set(date, {
+        employeeId: receiverEmployeeId,
+        localDate: date,
+        segments: [],
+        workdayStartMs: startMs,
+        workdayEndMs: endMs,
+        totalMinutes: Math.round((endMs - startMs) / 60_000),
+        nightMinutes: 0,
+        isSplit: false,
+        isNight: false,
+        matrixCode: 'T',
+        displayLabel: '',
+      });
+    } else {
+      const nextStart = Math.min(existing.workdayStartMs, startMs);
+      const nextEnd = Math.max(existing.workdayEndMs, endMs);
+      blocksByDate.set(date, {
+        ...existing,
+        workdayStartMs: nextStart,
+        workdayEndMs: nextEnd,
+        totalMinutes: existing.totalMinutes + Math.round((endMs - startMs) / 60_000),
+        isSplit: true,
+      });
+    }
+  }
+
+  const requesterDate = getLocalDateParts(new Date(Date.parse(requesterEvent.start_time)), timezone).dateStr;
+  const allAlerts = evaluateRestCompliance(Array.from(blocksByDate.values()), minRestHours * 60);
+  const alerts = allAlerts.filter(
+    (alert) => alert.previousDate === requesterDate || alert.nextDate === requesterDate,
+  );
+
+  if (alerts.length === 0) {
+    return { hasInsufficientData: false, alerts: [], summary: null };
+  }
+
+  const first = alerts[0];
+  const restHours = (first.restMinutes / 60).toFixed(1).replace(/\.0$/, '');
+  const summary = `Si aceptas este turno, tu descanso entre ${first.previousDate} y ${first.nextDate} sería de ${restHours}h (por debajo del mínimo de ${minRestHours}h).`;
+
+  return { hasInsufficientData: false, alerts, summary };
 }
