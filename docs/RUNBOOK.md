@@ -61,7 +61,7 @@ Para no romper sesiones abiertas ni despliegues en curso:
 
 ## 5. Checklist post-despliegue (Vercel y Supabase)
 
-### A. Migraciones SQL acumuladas (`001` a `027`)
+### A. Migraciones SQL acumuladas (`001` a `029`)
 Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Editor**. Migraciones recientes clave:
 1. `014_coworker_group_and_preferences.sql` (`coworker_group` y preferencias).
 2. `017_mfa_medications_hardening.sql` (endurecimiento MFA en medicación).
@@ -75,10 +75,12 @@ Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Edito
 10. `025_personal_notes_tags.sql` (etiquetas rápidas en notas privadas).
 11. `026_meds_stock_and_prn.sql` (medicación PRN y control de stock).
 12. `027_shift_swaps.sql` (solicitudes de intercambio/cesión de turnos `shift_swap_requests` y RPCs `respond_shift_swap` y `resolve_shift_swap_approval`).
+13. `028_payroll_cutoff_notifications.sql` (notificación `'payroll_cutoff'` para cierre mensual de nómina).
+14. `029_shift_template_breaks.sql` (pausa no retribuida `break_minutes` en `shift_templates` y `events`).
 
 #### Notas operativas de verificación y cliente
-- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`027` antes de desplegar.
-- **Cola offline IndexedDB (medicación y horas extras):** las mutaciones pendientes en `offlineMutationQueue.ts` (tomas de medicación y registros `overtime_entry`) se reintentan automáticamente al recuperar conectividad y muestran estado en `OfflineQueueSyncBanner.tsx`.
+- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`029` antes de desplegar.
+- **Cola offline IndexedDB (medicación, horas extras y apuntes privados):** las mutaciones pendientes en `offlineMutationQueue.ts` (tomas de medicación, registros `overtime_entry` y apuntes privados `personal_note`) se reintentan automáticamente al recuperar conectividad y muestran estado en `OfflineQueueSyncBanner.tsx`.
 - **Modo discreto Push:** con `push_discrete_mode` activo, los avisos omiten detalles sensibles del contenido en la notificación.
 
 **Resiliencia controlada ante esquema pendiente:** si se despliega código antes de aplicar una migración SQL en Supabase, el helper `isMissingSchemaError` detecta códigos de tabla o columna ausente (`PGRST205` / `42P01`) y evita caídas totales degradando el módulo afectado de forma controlada hasta completar el SQL.
