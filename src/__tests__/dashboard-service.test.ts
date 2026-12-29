@@ -430,7 +430,7 @@ describe('computePersonalRestAlerts', () => {
 
 describe('shouldShowTimeClockWidget', () => {
   it('oculta fichaje en coworker_group salvo que haya un fichaje activo', () => {
-    expect(shouldShowTimeClockWidget({ coworkerOnly: true, hasActiveClockEntry: false })).toBe(false);
+    expect(shouldShowTimeClockWidget({ coworkerOnly: true, hasActiveClockEntry: false })).toBe(true);
     expect(shouldShowTimeClockWidget({ coworkerOnly: true, hasActiveClockEntry: true })).toBe(true);
     expect(shouldShowTimeClockWidget({ coworkerOnly: false, hasActiveClockEntry: false })).toBe(true);
     expect(shouldShowTimeClockWidget({ coworkerOnly: false, hasActiveClockEntry: true })).toBe(true);

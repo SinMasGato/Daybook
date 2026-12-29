@@ -448,13 +448,15 @@ export function computePersonalRestAlerts(params: {
 }
 
 /**
- * Oculta el widget de fichaje en grupos de compañeras salvo que exista un fichaje abierto.
+ * Muestra el widget de fichaje para todos los perfiles, habilitando también
+ * el fichaje personal privado en grupos de compañeros (`coworkerOnly`).
  */
-export function shouldShowTimeClockWidget(params: {
+export function shouldShowTimeClockWidget(_params: {
   coworkerOnly: boolean;
   hasActiveClockEntry: boolean;
 }): boolean {
-  return !params.coworkerOnly || params.hasActiveClockEntry;
+  void _params;
+  return true;
 }
 
 export interface CoworkerTodayShift {

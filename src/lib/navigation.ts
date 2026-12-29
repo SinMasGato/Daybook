@@ -1,5 +1,5 @@
 export interface ProtectedNavItem {
-  href: '/' | '/calendar' | '/overtime' | '/team' | '/meds';
+  href: '/' | '/calendar' | '/overtime' | '/team' | '/meds' | '/notes';
   label: string;
   mobileLabel: string;
 }
@@ -41,6 +41,12 @@ export function getProtectedNavItems(params: {
       mobileLabel: 'Medicinas',
     });
   }
+
+  baseItems.push({
+    href: '/notes',
+    label: 'Bitácora',
+    mobileLabel: 'Bitácora',
+  });
 
   return baseItems;
 }

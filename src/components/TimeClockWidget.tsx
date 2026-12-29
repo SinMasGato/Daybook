@@ -26,6 +26,7 @@ interface TimeClockWidgetProps {
   recentEntries: TimeClockEntryRow[];
   todayShifts: ClockShiftOption[];
   schemaPending?: boolean;
+  forcePersonalMode?: boolean;
 }
 
 export function TimeClockWidget({
@@ -35,6 +36,7 @@ export function TimeClockWidget({
   recentEntries,
   todayShifts,
   schemaPending = false,
+  forcePersonalMode = false,
 }: TimeClockWidgetProps) {
   const router = useRouter();
   const [activeEntry, setActiveEntry] = useState<TimeClockEntryRow | null>(initialActiveEntry);
@@ -87,10 +89,18 @@ export function TimeClockWidget({
     try {
       const supabase = createClient();
       const chosenShift = todayShifts.find((shift) => shift.id === selectedShiftId) ?? null;
-      const result = await clockInShift(supabase, {
-        organizationId: chosenShift ? chosenShift.organizationId : primaryOrgId,
-        shiftId: chosenShift?.id ?? null,
-      });
+      const result = await clockInShift(
+        supabase,
+        forcePersonalMode
+          ? {
+              organizationId: null,
+              shiftId: chosenShift?.organizationId === null ? chosenShift.id : null,
+            }
+          : {
+              organizationId: chosenShift ? chosenShift.organizationId : primaryOrgId,
+              shiftId: chosenShift?.id ?? null,
+            },
+      );
 
       if (!result.ok) {
         setError(result.error);
@@ -153,6 +163,11 @@ export function TimeClockWidget({
           </span>
 
           <div className="min-w-0">
+            {forcePersonalMode ? (
+              <p className="mb-0.5 text-[11px] font-semibold text-[#1E3A8A]">
+                Fichaje personal privado
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               {activeEntry ? (
                 <>

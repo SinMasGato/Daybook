@@ -637,32 +637,32 @@ describe('buildPersonalNoteReminderPayload', () => {
     expect(buildPersonalNoteReminderPayload({ appointments: 1, reminders: 0 })).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 1 cita apuntada para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
     expect(buildPersonalNoteReminderPayload({ appointments: 3, reminders: 0 })).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 3 citas apuntadas para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
     expect(buildPersonalNoteReminderPayload({ appointments: 0, reminders: 1 })).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 1 recordatorio apuntado para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
     expect(buildPersonalNoteReminderPayload({ appointments: 0, reminders: 2 })).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 2 recordatorios apuntados para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
     expect(buildPersonalNoteReminderPayload({ appointments: 1, reminders: 2 })).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 1 cita y 2 recordatorios apuntados para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
     expect(buildPersonalNoteReminderPayload({ appointments: 2, reminders: 1 })).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 2 citas y 1 recordatorio apuntados para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
   });
 });
@@ -848,7 +848,7 @@ describe('GET /api/cron/reminders apuntes personales matutinos', () => {
     expect(payloads[0]).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 1 cita y 1 recordatorio apuntados para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
     expect(JSON.stringify(payloads)).not.toContain('Psiquiatra');
     expect(JSON.stringify(payloads)).not.toContain('Dosis reservada');

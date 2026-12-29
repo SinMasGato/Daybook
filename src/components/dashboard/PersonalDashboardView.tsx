@@ -329,6 +329,7 @@ export function PersonalDashboardView({
           recentEntries={recentClockEntries}
           todayShifts={myTodayShifts}
           schemaPending={timeClockSchemaPending}
+          forcePersonalMode={coworkerOnly}
         />
       ) : null}
 
@@ -537,13 +538,13 @@ export function PersonalDashboardView({
 
       {personalNotesAvailable ? (
         <Link
-          href="/meds#personal-notes"
+          href="/notes"
           className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-4 shadow-xs transition hover:border-[#1E3A8A]/40 hover:bg-[#F8FAFC]"
         >
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-2">
               <Lock className="h-4 w-4 shrink-0 text-[#2D6A4F]" />
-              <h2 className="text-sm font-bold text-[#0F172A]">Bitácora privada de salud</h2>
+              <h2 className="text-sm font-bold text-[#0F172A]">Bitácora privada</h2>
             </div>
             <p className="text-xs tabular-nums text-[#64748B]">
               {personalNotesCount}{' '}

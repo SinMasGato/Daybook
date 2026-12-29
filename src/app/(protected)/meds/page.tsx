@@ -65,6 +65,12 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
                   Ir a Ajustes
                 </Link>
                 <Link
+                  href="/notes"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                >
+                  Ir a mi Bitácora
+                </Link>
+                <Link
                   href="/"
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
                 >
