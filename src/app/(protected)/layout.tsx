@@ -26,6 +26,7 @@ export default async function ProtectedLayout({
 
   return (
     <ProtectedShell
+      userId={user.id}
       userEmail={user.email ?? 'Usuario'}
       calendars={[...activeCalendars]}
       timezone={settings?.timezone ?? 'Europe/Madrid'}

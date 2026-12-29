@@ -11,7 +11,7 @@ import { getLocalDateParts } from '@/lib/time';
 import {
   fetchWorkEventsForUser,
   resolveUserWorkContext,
-} from '@/lib/cron/reminders';
+} from '@/lib/services/workContextService';
 import {
   isMissingSchemaError,
   type OrganizationWithRole,
