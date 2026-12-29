@@ -17,16 +17,17 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 ## Funcionalidades actuales por área
 
 ### Panel diario (`/`)
-- Vistas diferenciadas: `PersonalDashboardView` y `CompanyDashboardView`.
+- Vistas diferenciadas: `PersonalDashboardView` y `CompanyDashboardView` (con agenda agrupada/acordeón y KPIs compactos optimizados para móvil).
 - **Próximo turno** con cuenta atrás y detección de turno partido.
 - **Fichaje rápido** (`TimeClockWidget`) para control de entrada y salida en modo empresa.
 - **Tomas rápidas en 1 clic** (`TodayMedQuickCard`) con confirmación y opción **Deshacer**.
-- **Notas privadas** (`PersonalNotesCard`) con búsqueda, etiquetas rápidas (`025_personal_notes_tags.sql`) y filtro en la exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
+- **Notas privadas** (`PersonalNotesCard`) con búsqueda, etiquetas rápidas (`025_personal_notes_tags.sql`), filtrado y densidad compacta, y filtro en la exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
 - **Modo snapshot offline** (`TodayOfflineBanner`) para consultar el resumen del día sin conexión.
 
 ### Calendario y Cuadrante (`/calendar`)
 - Ámbitos y filtros: `Todo`, `Solo Trabajo` y `Personal`.
-- Vistas: `Cuadrante`, `Día`, `Semana` y `Mes`.
+- Vistas: `Cuadrante`, `Día`, `Semana` y `Mes`, con capas *sticky* optimizadas para no solapar el header.
+- Filtro/desplegable de empleados sin cuadrante asignado y solicitudes de intercambio/cesión de turnos (`027_shift_swaps.sql`, `shiftSwapService.ts`).
 - Comparador `Comparar con…` para contrastar turnos con compañeros del grupo.
 - Botón `Copiar mi horario` para compartir la semana por WhatsApp (`weekShareText.ts`, sin datos personales identificables).
 - `Duplicar semana anterior` con previsualización y conservación de hora local ante cambios de horario (DST) (`scheduleService.ts`).
@@ -34,21 +35,22 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 - Suscripción de calendario externo vía feed iCal (`/api/calendar/ics`, `ical.ts`).
 
 ### Horas Extras, Vacaciones y Festivos (`/overtime`)
-- Workspace unificado: `OvertimeWorkspace`, `OvertimeLedger` y `OvertimeEntryModal`.
+- Workspace unificado: `OvertimeWorkspace`, `OvertimeLedger` y `OvertimeEntryModal` (con cola offline IndexedDB en `offlineMutationQueue.ts` y disposición móvil mejorada).
 - Preselección automática del turno de hoy y botones rápidos (`Salí ahora`, `+15m`, `+30m`, `+1h`), junto con solicitudes y anulaciones auditables.
 - **Vacaciones y festivos** (`VacationHolidayCard`): saldo anual privado de vacaciones, soporte de medios días (`0.5`) y registro de festivos trabajados/compensados.
 - **Exportación PDF** (`pdfReport.ts`): incluye las vacaciones y festivos como sección adicional independiente en el informe de horas extras, sin duplicar registros ni convertir festivos en horas extras.
 
 ### Medicación (`/meds`)
-- `MedsChecklist` con pautas por horas y días de la semana (`days_of_week`).
+- `MedsWorkspace` con subpestañas `Hoy`, `Catálogo` y `Bitácora`, junto con `MedsChecklist` con pautas por horas y días de la semana (`days_of_week`).
+- Cola offline IndexedDB (`OfflineQueueSyncBanner.tsx`), medicación PRN y control de stock (`026_meds_stock_and_prn.sql`).
 - Navegación por fecha local, registro de toma real con **Deshacer** y cálculo de adherencia.
 
 ### Equipo, Ajustes e Importación IA (`/team`, `/settings`)
-- **Equipo (`/team`):** `TeamManagerView` con pestañas modulares (`StructureTab`, `ApprovalsTab`, `AccessAuditTab`) y hojas rápidas de invitación y detalle de miembro.
+- **Equipo (`/team`):** `TeamManagerView` con pestañas modulares (`StructureTab`, `ApprovalsTab`, `AccessAuditTab`), KPIs compactos en móvil, unificación de nombres en fichas y hojas rápidas de invitación y detalle de miembro.
 - **Importación multimodal con revisión humana (`ScreenshotImporter`):** lectura de capturas (incluyendo `HEIC/HEIF` de iOS) con **Google Gemini** y validación estricta con **Zod** exclusivamente en memoria, sin escritura en disco.
-- **Integración opcional con Square POS:** conexión OAuth, sincronización, webhooks (`/api/webhooks/square`) y cifrado de tokens.
+- **Integración opcional con Square POS (`/settings`):** `SquareIntegrationCard` para conexión OAuth, estado, sincronización, webhooks (`/api/webhooks/square`) y cifrado de tokens.
 - **Notificaciones Web Push (VAPID):** cron de recordatorios en 2 etapas para turnos, avisos de medicación y apuntes diarios (`/api/cron/reminders`), modo discreto sin detalles sensibles (`022_push_discrete_mode.sql`, `push_discrete_mode`), más utilidades de suscripción, diagnóstico y prueba (`/api/push/*`).
-- **Atajos de iOS y deep links:** soporte para accesos rápidos directos en `/overtime?quick=now` y `/meds?focus=next`.
+- **Atajos de iOS y deep links (`/settings`):** guía y URLs seguras para accesos rápidos directos en `/overtime?quick=now` y `/meds?focus=next`.
 - **Calendario, plantillas y descanso:** plantillas y pintado mensual de turnos (`023_shift_templates.sql`, `shiftTemplateService.ts`, `shiftTemplates.ts`), *diff* visual de horarios en `ScreenshotImporter`, descanso configurable `11h/12h/14h` e indicador nocturno `(+1d)`.
 - **Horas extras y nómina:** compensación en nómina, día de corte y tarifa privada (`024_overtime_compensation_and_payroll.sql`).
 - **Medicación offline, PRN y alertas:** cola offline IndexedDB para medicación (`offlineMutationQueue.ts`, `OfflineQueueSyncBanner.tsx`), medicación PRN y control de stock (`026_meds_stock_and_prn.sql`) y alertas de toma coincidente con turno (`computeMedShiftOverlapAlerts`).
@@ -131,6 +133,7 @@ flowchart LR
 │   │   ├── dashboard/                # PersonalDashboardView, CompanyDashboardView
 │   │   ├── importer/                 # ImporterPreviewLists, importerUtils
 │   │   ├── layout/                   # ProtectedShell
+│   │   ├── meds/                     # MedsWorkspace
 │   │   ├── overtime/                 # OvertimeWorkspace, OvertimeEntryModal, VacationHolidayCard
 │   │   ├── settings/                 # SettingsDataAndAccountSection
 │   │   ├── team/                     # StructureTab, ApprovalsTab, AccessAuditTab, InviteQuickSheet, MemberDetailSheet, CenterSelectorSheet
@@ -142,18 +145,18 @@ flowchart LR
 │   │   ├── integrations/square/      # auth, client, config, squareService
 │   │   ├── push/                     # diagnostic, vapid
 │   │   ├── security/                 # csp, encryption, mfa, push-endpoint, recovery, redirect
-│   │   ├── services/                 # requestContextService, scheduleService, holidayBalanceService, overtimeService, personalNotesService, medicationAdherenceService, dashboardService, hrService, organizationService, payrollExportService, timeClockService, auditService
+│   │   ├── services/                 # requestContextService, scheduleService, shiftSwapService, shiftTemplateService, holidayBalanceService, overtimeService, personalNotesService, medicationAdherenceService, dashboardService, hrService, organizationService, payrollExportService, timeClockService, auditService
 │   │   ├── supabase/                 # client, server, admin
-│   │   └── validation/               # calendar, hr, medications, overtime, personalNotes, square, timeClock
+│   │   └── validation/               # calendar, hr, medications, overtime, personalNotes, shiftSwaps, shiftTemplates, square, timeClock
 │   ├── __tests__/                    # Suite unitaria con Vitest
 │   └── proxy.ts                      # Middleware/proxy Next.js 16 (sesión, CSP, rutas)
 └── supabase/migrations/
     ├── 001_initial_schema.sql
     ├── ...
-    └── 026_meds_stock_and_prn.sql
+    └── 027_shift_swaps.sql
 ```
 
-### Migraciones de base de datos (`001` a `026`)
+### Migraciones de base de datos (`001` a `027`)
 
 - `001_initial_schema.sql` — Esquema base, índices y RLS inicial.
 - `002_organizations_and_roles.sql` — Organizaciones y roles.
@@ -181,6 +184,7 @@ flowchart LR
 - `024_overtime_compensation_and_payroll.sql` — Compensación en nómina, día de corte y tarifa privada.
 - `025_personal_notes_tags.sql` — Etiquetas rápidas en notas privadas.
 - `026_meds_stock_and_prn.sql` — Medicación PRN y control de stock.
+- `027_shift_swaps.sql` — Solicitudes de intercambio y cesión de turnos entre empleados (`shift_swap_requests`, RPCs `respond_shift_swap` y `resolve_shift_swap_approval`, RLS y MFA).
 
 ---
 
@@ -193,7 +197,7 @@ flowchart LR
 2. **Configurar variables de entorno:**
    Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`), `CRON_SECRET` y, si corresponde, el bloque opcional de **Square POS**. No subas secretos reales al repositorio.
 3. **Aplicar migraciones SQL:**
-   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `026_meds_stock_and_prn.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `027_shift_swaps.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 4. **Comandos principales:**
    ```bash
    npm run dev        # Servidor de desarrollo local
