@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Daybook',
-  description: 'Plataforma B2B de gestión de turnos, fichaje y control horario para hostelería y empresas.',
+  description: 'Cuadrantes compartidos, turnos, bolsa de horas extras y control privado de medicación.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: '/icons/icon-192.png',
