@@ -1087,4 +1087,17 @@ describe('findUnmatchedWorkEventsInWeek', () => {
 
     expect(result.map((ev) => ev.id)).toEqual(['unmatched-org', 'unmatched-own-work']);
   });
+
+  it('computeNetShiftMinutes resta break_minutes acotado a >= 0', async () => {
+    const { computeNetShiftMinutes } = await import('@/lib/services/scheduleService');
+    expect(
+      computeNetShiftMinutes('2026-12-10T08:00:00.000Z', '2026-12-10T16:00:00.000Z', 30),
+    ).toBe(450);
+    expect(
+      computeNetShiftMinutes('2026-12-10T08:00:00.000Z', '2026-12-10T09:00:00.000Z', 90),
+    ).toBe(0);
+    expect(
+      computeNetShiftMinutes('2026-12-10T08:00:00.000Z', '2026-12-10T16:00:00.000Z', null),
+    ).toBe(480);
+  });
 });

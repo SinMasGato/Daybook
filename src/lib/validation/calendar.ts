@@ -29,13 +29,14 @@ export const eventFormSchema = z
     end_time: z
       .string()
       .datetime({ offset: true, message: 'La fecha de fin debe ser una fecha ISO válida.' }),
+    breakMinutes: z.number().int().min(0).max(240).optional().default(0),
   })
   .refine((data) => new Date(data.end_time).getTime() > new Date(data.start_time).getTime(), {
     message: 'La hora de fin debe ser posterior a la hora de inicio.',
     path: ['end_time'],
   });
 
-export type EventFormInput = z.infer<typeof eventFormSchema>;
+export type EventFormInput = z.input<typeof eventFormSchema>;
 
 const hexColorSchema = z
   .string()

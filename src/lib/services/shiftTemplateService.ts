@@ -19,6 +19,7 @@ export interface ShiftTemplateItem {
   endTime: string;
   color: string;
   sortOrder: number;
+  breakMinutes: number;
   isPreset: boolean;
 }
 
@@ -30,6 +31,7 @@ export const DEFAULT_SHIFT_TEMPLATE_PRESETS: readonly ShiftTemplateItem[] = [
     endTime: '16:00',
     color: '#1E3A8A',
     sortOrder: 0,
+    breakMinutes: 0,
     isPreset: true,
   },
   {
@@ -39,6 +41,7 @@ export const DEFAULT_SHIFT_TEMPLATE_PRESETS: readonly ShiftTemplateItem[] = [
     endTime: '22:00',
     color: '#0891B2',
     sortOrder: 1,
+    breakMinutes: 0,
     isPreset: true,
   },
   {
@@ -48,6 +51,7 @@ export const DEFAULT_SHIFT_TEMPLATE_PRESETS: readonly ShiftTemplateItem[] = [
     endTime: '06:00',
     color: '#4F46E5',
     sortOrder: 2,
+    breakMinutes: 0,
     isPreset: true,
   },
 ] as const;
@@ -75,6 +79,7 @@ export interface PaintEventInsertPayload {
   title: string;
   start_time: string;
   end_time: string;
+  break_minutes: number;
   notes: null;
 }
 
@@ -93,6 +98,7 @@ export function mapShiftTemplateRow(row: ShiftTemplateRow): ShiftTemplateItem {
     endTime: row.end_time,
     color: row.color,
     sortOrder: row.sort_order,
+    breakMinutes: row.break_minutes ?? 0,
     isPreset: false,
   };
 }
@@ -101,16 +107,30 @@ export async function loadUserShiftTemplates(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<ShiftTemplatesLoadResult> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('shift_templates')
-    .select('id, user_id, name, start_time, end_time, color, sort_order, created_at, updated_at')
+    .select(
+      'id, user_id, name, start_time, end_time, color, sort_order, break_minutes, created_at, updated_at',
+    )
     .eq('user_id', userId)
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true })
     .limit(MAX_SAVED_SHIFT_TEMPLATES);
 
-  if (error) {
-    if (isMissingSchemaError(error)) {
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('shift_templates')
+      .select('id, user_id, name, start_time, end_time, color, sort_order, created_at, updated_at')
+      .eq('user_id', userId)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true })
+      .limit(MAX_SAVED_SHIFT_TEMPLATES);
+    data = (fallback.data ?? []).map((row) => ({ ...row, break_minutes: 0 }));
+    error = fallback.error;
+  }
+
+  if (error || !data) {
+    if (error && isMissingSchemaError(error)) {
       return { templates: [], schemaPending: true, error: null };
     }
     return {
@@ -141,7 +161,7 @@ export async function createUserShiftTemplate(
     };
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('shift_templates')
     .insert({
       user_id: userId,
@@ -150,12 +170,32 @@ export async function createUserShiftTemplate(
       end_time: parsed.data.endTime,
       color: parsed.data.color,
       sort_order: parsed.data.sortOrder,
+      break_minutes: parsed.data.breakMinutes,
     })
-    .select('id, user_id, name, start_time, end_time, color, sort_order, created_at, updated_at')
+    .select(
+      'id, user_id, name, start_time, end_time, color, sort_order, break_minutes, created_at, updated_at',
+    )
     .single();
 
-  if (error) {
-    if (isMissingSchemaError(error)) {
+  if (error && isMissingSchemaError(error)) {
+    const fallback = await supabase
+      .from('shift_templates')
+      .insert({
+        user_id: userId,
+        name: parsed.data.name,
+        start_time: parsed.data.startTime,
+        end_time: parsed.data.endTime,
+        color: parsed.data.color,
+        sort_order: parsed.data.sortOrder,
+      })
+      .select('id, user_id, name, start_time, end_time, color, sort_order, created_at, updated_at')
+      .single();
+    data = fallback.data ? { ...fallback.data, break_minutes: 0 } : null;
+    error = fallback.error;
+  }
+
+  if (error || !data) {
+    if (error && isMissingSchemaError(error)) {
       return {
         template: null,
         schemaPending: true,
@@ -302,6 +342,7 @@ export function buildShiftPayloadsFromTemplate(params: {
         title: template.name,
         start_time: startIso,
         end_time: endIso,
+        break_minutes: template.breakMinutes,
         notes: null,
       });
     } else {
@@ -316,6 +357,7 @@ export function buildShiftPayloadsFromTemplate(params: {
         title: template.name,
         start_time: startIso,
         end_time: endIso,
+        break_minutes: template.breakMinutes,
         notes: null,
       });
     }

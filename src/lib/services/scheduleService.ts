@@ -24,8 +24,29 @@ export interface ScheduleEventItem {
   title: string;
   start_time: string;
   end_time: string;
+  break_minutes?: number | null;
   shift_type?: ShiftType | null;
   split_group_id?: string | null;
+}
+
+/**
+ * Calcula los minutos netos de un turno restando la pausa de comida (`breakMinutes`),
+ * acotados a un mínimo de 0.
+ */
+export function computeNetShiftMinutes(
+  startIso: string,
+  endIso: string,
+  breakMinutes?: number | null,
+): number {
+  const startMs = Date.parse(startIso);
+  const endMs = Date.parse(endIso);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return 0;
+  const gross = Math.round((endMs - startMs) / 60_000);
+  const safeBreak =
+    typeof breakMinutes === 'number' && Number.isFinite(breakMinutes) && breakMinutes > 0
+      ? Math.min(240, Math.trunc(breakMinutes))
+      : 0;
+  return Math.max(0, gross - safeBreak);
 }
 
 export interface RosterEmployeeCandidate {
@@ -253,6 +274,8 @@ export interface DayShiftBlock {
   workdayStartMs: number;
   workdayEndMs: number;
   totalMinutes: number;
+  grossMinutes?: number;
+  breakMinutes?: number;
   nightMinutes: number;
   isSplit: boolean;
   isNight: boolean;
@@ -402,17 +425,26 @@ export function groupEmployeeDayShifts(
     const workdayStartMs = entry.segments[0].startMs;
     const workdayEndMs = entry.segments[entry.segments.length - 1].endMs;
 
-    let totalMinutes = 0;
+    let grossMinutes = 0;
+    let breakMinutes = 0;
     let nightMinutes = 0;
     const segmentLabels: string[] = [];
 
     for (const seg of entry.segments) {
-      totalMinutes += Math.floor((seg.endMs - seg.startMs) / 60000);
+      grossMinutes += Math.floor((seg.endMs - seg.startMs) / 60000);
+      const segBreak =
+        typeof seg.break_minutes === 'number' &&
+        Number.isFinite(seg.break_minutes) &&
+        seg.break_minutes > 0
+          ? Math.min(240, Math.trunc(seg.break_minutes))
+          : 0;
+      breakMinutes += segBreak;
       nightMinutes += calculateNightMinutes(seg.start_time, seg.end_time, timeZone);
       const startLabel = formatTimeInZone(seg.start_time, timeZone);
       const endLabel = formatTimeInZone(seg.end_time, timeZone);
       segmentLabels.push(`${startLabel}-${endLabel}`);
     }
+    const totalMinutes = Math.max(0, grossMinutes - breakMinutes);
 
     const firstSplitGroup = entry.segments[0].split_group_id;
     const sharedSplitGroup =
@@ -449,6 +481,8 @@ export function groupEmployeeDayShifts(
       workdayStartMs,
       workdayEndMs,
       totalMinutes,
+      grossMinutes,
+      breakMinutes,
       nightMinutes,
       isSplit,
       isNight,
@@ -679,6 +713,7 @@ export function computeWeeklyWorkCardSummary(params: {
     title: string;
     start_time: string;
     end_time: string;
+    break_minutes?: number | null;
     organization_id?: string | null;
   }>;
   myEmployeeIds: Set<string>;
@@ -719,7 +754,11 @@ export function computeWeeklyWorkCardSummary(params: {
     workDaysSet.add(eventDateStr);
 
     if (eventDateStr >= weekStartStr && eventDateStr <= weekEndStr) {
-      plannedMinutesThisWeek += Math.round((endMs - startMs) / 60000);
+      plannedMinutesThisWeek += computeNetShiftMinutes(
+        ev.start_time,
+        ev.end_time,
+        ev.break_minutes,
+      );
     }
   }
 

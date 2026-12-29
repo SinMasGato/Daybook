@@ -78,6 +78,11 @@ function CalendarEventModalForm({
   const [endInput, setEndInput] = useState(
     editingEvent ? toLocalDateTimeInput(editingEvent.end_time, timeZone) : `${defaultDate}T10:00`,
   );
+  const [breakMinutesInput, setBreakMinutesInput] = useState<string>(
+    editingEvent && typeof editingEvent.break_minutes === 'number' && editingEvent.break_minutes > 0
+      ? String(editingEvent.break_minutes)
+      : '',
+  );
   const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [repeatWeeks, setRepeatWeeks] = useState(4);
   const [formError, setFormError] = useState<string | null>(null);
@@ -179,6 +184,7 @@ function CalendarEventModalForm({
             ? null
             : (editingEvent?.department_id ?? null);
 
+      const parsedBreakMinutes = breakMinutesInput.trim() === '' ? 0 : Number(breakMinutesInput);
       const parsed = eventFormSchema.safeParse({
         calendar_id: targetCalendarId,
         employee_id: finalEmployeeId,
@@ -187,10 +193,20 @@ function CalendarEventModalForm({
         notes: notes || undefined,
         start_time: localInputToIso(startInput),
         end_time: localInputToIso(normalizedEndInput),
+        breakMinutes: Number.isFinite(parsedBreakMinutes) ? parsedBreakMinutes : -1,
       });
 
       if (!parsed.success) {
         setFormError(parsed.error.issues[0]?.message ?? 'Revisa los datos del evento.');
+        setSaving(false);
+        return;
+      }
+
+      const eventDurationMin = Math.round(
+        (Date.parse(parsed.data.end_time) - Date.parse(parsed.data.start_time)) / 60_000,
+      );
+      if (parsed.data.breakMinutes >= eventDurationMin) {
+        setFormError('La pausa de comida debe ser menor que la duración total del evento.');
         setSaving(false);
         return;
       }
@@ -207,6 +223,7 @@ function CalendarEventModalForm({
               notes: parsed.data.notes ?? null,
               start_time: parsed.data.start_time,
               end_time: parsed.data.end_time,
+              break_minutes: parsed.data.breakMinutes,
             }
           : {
               calendar_id: parsed.data.calendar_id,
@@ -217,6 +234,7 @@ function CalendarEventModalForm({
               notes: parsed.data.notes ?? null,
               start_time: parsed.data.start_time,
               end_time: parsed.data.end_time,
+              break_minutes: parsed.data.breakMinutes,
             };
 
       const shouldRepeatWeekly =
@@ -412,6 +430,23 @@ function CalendarEventModalForm({
               ) : null}
             </div>
           ) : null}
+
+          <div>
+            <label htmlFor="ev-break" className="mb-1 block text-xs font-semibold text-slate-700">
+              Pausa comida (min)
+            </label>
+            <input
+              id="ev-break"
+              type="number"
+              min={0}
+              max={240}
+              step={5}
+              value={breakMinutesInput}
+              onChange={(e) => setBreakMinutesInput(e.target.value)}
+              placeholder="0"
+              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+            />
+          </div>
 
           <div>
             <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700">

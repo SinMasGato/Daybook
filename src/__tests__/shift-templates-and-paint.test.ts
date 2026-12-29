@@ -174,4 +174,27 @@ describe('plantillas de turno y pintado mensual', () => {
       error: null,
     });
   });
+
+  it('valida breakMinutes en shiftTemplateInputSchema (incluyendo cruce nocturno)', async () => {
+    const { shiftTemplateInputSchema, computeTemplateDurationMinutes } = await import(
+      '@/lib/validation/shiftTemplates'
+    );
+    expect(computeTemplateDurationMinutes('22:00', '06:00')).toBe(480);
+
+    const valid = shiftTemplateInputSchema.safeParse({
+      name: 'Noche con pausa',
+      startTime: '22:00',
+      endTime: '06:00',
+      breakMinutes: 45,
+    });
+    expect(valid.success).toBe(true);
+
+    const invalid = shiftTemplateInputSchema.safeParse({
+      name: 'Turno corto',
+      startTime: '10:00',
+      endTime: '12:00',
+      breakMinutes: 120,
+    });
+    expect(invalid.success).toBe(false);
+  });
 });
