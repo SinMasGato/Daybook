@@ -28,6 +28,10 @@ interface StructureTabProps {
   departments: DepartmentRow[];
   activeMembers: MemberWithProfile[];
   unlinkedEmployees: EmployeeRow[];
+  onLinkEmployeeToMember?: (params: {
+    employeeId: string;
+    targetUserId: string;
+  }) => Promise<void>;
   managerCandidates: MemberWithProfile[];
   memberNameByUserId: Map<string, string>;
   departmentNameById: Map<string, { name: string; color: string }>;

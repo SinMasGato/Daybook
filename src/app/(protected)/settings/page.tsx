@@ -22,6 +22,9 @@ export default async function SettingsPage() {
   const isEmployeeOnly = isEmployeeOnlyView(organizations);
   const isCoworkerGroupOnly =
     organizations.length > 0 && organizations.every((org) => org.mode === 'coworker_group');
+  const squareOrg =
+    organizations.find((org) => (org.mode ?? 'company') === 'company' && org.role === 'owner') ??
+    null;
 
   return (
     <SettingsView
@@ -37,6 +40,7 @@ export default async function SettingsPage() {
       initialIcalToken={icalToken}
       isEmployeeOnly={isEmployeeOnly}
       isCoworkerGroupOnly={isCoworkerGroupOnly}
+      squareOrganizationId={squareOrg?.id ?? null}
     />
   );
 }

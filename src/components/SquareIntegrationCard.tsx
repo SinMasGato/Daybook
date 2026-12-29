@@ -158,6 +158,10 @@ export function SquareIntegrationCard({
     }
   }
 
+  if (!loading && (!status || !status.configured) && !feedback) {
+    return null;
+  }
+
   const lastSyncLabel = status?.lastSyncAt
     ? `${formatShortDateEs(getLocalDateParts(new Date(status.lastSyncAt), timeZone).dateStr)} ${formatTimeInZone(status.lastSyncAt, timeZone)}`
     : null;
@@ -191,7 +195,7 @@ export function SquareIntegrationCard({
 
           {!loading && (!status || !status.configured) ? (
             <p className="text-xs text-[#64748B]">
-              Pendiente de configurar variables de Square en Vercel/entorno.
+              Integración no activada en este centro.
             </p>
           ) : !loading && status?.connected ? (
             <p className="text-xs tabular-nums text-[#64748B]">

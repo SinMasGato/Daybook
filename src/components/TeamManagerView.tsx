@@ -50,6 +50,7 @@ import {
   filterApprovalsForActor,
   filterRosterMembers,
   getRolePermissions,
+  resolveMemberDisplayName,
   updateMemberHr,
   updateOrganizationPolicies,
   type AuditLogRow,
@@ -65,7 +66,6 @@ import { InviteQuickSheet } from '@/components/team/InviteQuickSheet';
 import { ApprovalsTab } from '@/components/team/ApprovalsTab';
 import { AccessAuditTab } from '@/components/team/AccessAuditTab';
 import { StructureTab } from '@/components/team/StructureTab';
-import { SquareIntegrationCard } from '@/components/SquareIntegrationCard';
 
 import type { ShiftSwapRequestRow } from '@/lib/services/shiftSwapService';
 
@@ -139,7 +139,6 @@ export function TeamManagerView({
   shiftSwaps = [],
   swapEventsById = {},
   swapsSchemaPending = false,
-  squareCallbackStatus = null,
   initialJoinCode = null,
 }: TeamManagerViewProps) {
   const router = useRouter();
@@ -1102,6 +1101,10 @@ export function TeamManagerView({
               <ul className="divide-y divide-slate-100">
                 {activeMembers.map((member) => {
                   const isSelf = member.user_id === userId;
+                  const resolvedName = resolveMemberDisplayName({
+                    member,
+                    employees,
+                  });
                   return (
                     <li
                       key={member.id}
@@ -1109,14 +1112,16 @@ export function TeamManagerView({
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#0F172A]">
-                          {getInitials(member.full_name)}
+                          {getInitials(resolvedName.primaryName)}
                         </span>
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold text-[#0F172A]">
-                            {member.full_name}
+                            {resolvedName.primaryName}
                           </p>
-                          {isSelf && member.email ? (
-                            <p className="truncate text-xs text-[#64748B]">{member.email}</p>
+                          {(isSelf || permissions.canViewTeam) && resolvedName.secondaryLabel ? (
+                            <p className="truncate text-xs text-[#64748B]">
+                              {resolvedName.secondaryLabel}
+                            </p>
                           ) : null}
                         </div>
                       </div>
@@ -1190,7 +1195,7 @@ export function TeamManagerView({
                 }`}
               >
                 <Clock className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Pendientes</span>
+                <span className="whitespace-nowrap">Pendientes</span>
               </div>
               <p
                 className={`mt-1 text-xl font-bold tabular-nums sm:text-2xl ${
@@ -1204,7 +1209,7 @@ export function TeamManagerView({
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs sm:p-4">
               <div className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
                 <History className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Bolsa equipo</span>
+                <span className="whitespace-nowrap">Bolsa</span>
               </div>
               <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A] sm:text-2xl">
                 {teamNetMinutes < 0 ? '-' : ''}
@@ -1214,29 +1219,32 @@ export function TeamManagerView({
           </div>
 
           {/* Barra de sub-pestañas */}
-          <div className="flex gap-1 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1">
-            {availableTabs.map((tab) => {
-              const isActive = effectiveTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex min-h-10 shrink-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition ${
-                    isActive
-                      ? 'bg-white text-[#0F172A] shadow-xs'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
+          <div className="relative">
+            <div className="flex gap-1 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1 pr-6 sm:pr-1">
+              {availableTabs.map((tab) => {
+                const isActive = effectiveTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex min-h-10 shrink-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition sm:px-3 sm:text-sm ${
+                      isActive
+                        ? 'bg-white text-[#0F172A] shadow-xs'
+                        : 'text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                  >
                   <span>{tab.label}</span>
                   {tab.badge ? (
                     <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-amber-800">
                       {tab.badge}
                     </span>
                   ) : null}
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-6 rounded-r-xl bg-gradient-to-l from-[#F8FAFC] to-transparent sm:hidden" />
           </div>
 
           {/* PESTAÑA: PLANTILLA */}
@@ -1330,16 +1338,6 @@ export function TeamManagerView({
                 </div>
               </div>
 
-              {/* Integración Square POS (solo Propietario y Encargado) */}
-              {selectedOrg && (selectedOrg.role === 'owner' || selectedOrg.role === 'manager') ? (
-                <SquareIntegrationCard
-                  organizationId={selectedOrg.id}
-                  actorRole={selectedOrg.role}
-                  timeZone={timeZone}
-                  initialCallbackStatus={squareCallbackStatus}
-                />
-              ) : null}
-
               {/* Informe mensual para Gestoría */}
               {permissions.canViewTeam && selectedOrg ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
@@ -1417,13 +1415,15 @@ export function TeamManagerView({
                                 isInactive ? 'bg-slate-400' : 'bg-[#0F172A]'
                               }`}
                             >
-                              {getInitials(member.full_name)}
+                              {getInitials(
+                                resolveMemberDisplayName({ member, employees }).primaryName,
+                              )}
                             </div>
 
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <p className="truncate text-sm font-bold text-[#0F172A]">
-                                  {member.full_name}
+                                  {resolveMemberDisplayName({ member, employees }).primaryName}
                                 </p>
                                 <span
                                   className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${

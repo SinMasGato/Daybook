@@ -19,7 +19,7 @@ import {
   type MemberWithProfile,
   type RolePermissions,
 } from '@/lib/services/hrService';
-import type { DepartmentRow } from '@/lib/services/organizationService';
+import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationService';
 import { formatMinutesToHoursMinutes, formatShortDateEs } from '@/lib/time';
 import type { OrganizationRole } from '@/types/database';
 
@@ -36,6 +36,12 @@ interface MemberDetailSheetProps {
   overtimeThresholdMinutes: number;
   mfaEnabled: boolean | null;
   onNotice?: (message: string) => void;
+  resolvedDisplayName?: string;
+  unlinkedEmployees?: EmployeeRow[];
+  onLinkEmployeeToMember?: (params: {
+    employeeId: string;
+    targetUserId: string;
+  }) => Promise<void>;
 }
 
 const ROLE_LABELS: Record<OrganizationRole, string> = {
@@ -75,6 +81,7 @@ export function MemberDetailSheet({
   overtimeThresholdMinutes,
   mfaEnabled,
   onNotice,
+  resolvedDisplayName,
 }: MemberDetailSheetProps) {
   const router = useRouter();
   const [departmentId, setDepartmentId] = useState(member?.department_id ?? '');
@@ -188,14 +195,14 @@ export function MemberDetailSheet({
         <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0F172A] text-sm font-bold text-white">
-              {getInitials(member.full_name)}
+              {getInitials(resolvedDisplayName ?? member.full_name)}
             </div>
             <div className="min-w-0">
               <h2
                 id="member-detail-title"
                 className="truncate text-base font-bold text-[#0F172A]"
               >
-                {member.full_name}
+                {resolvedDisplayName ?? member.full_name}
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <span
