@@ -30,7 +30,8 @@ export type NotificationType =
   | 'shift_upcoming'
   | 'shift_upcoming_1h'
   | 'personal_event'
-  | 'personal_note';
+  | 'personal_note'
+  | 'payroll_cutoff';
 
 export interface Database {
   public: {

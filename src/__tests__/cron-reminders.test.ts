@@ -939,3 +939,41 @@ describe('GET /api/cron/reminders apuntes personales matutinos', () => {
     expect(sendNotificationMock).not.toHaveBeenCalled();
   });
 });
+
+describe('cierre mensual de nómina (payroll_cutoff)', () => {
+  it('isPayrollCutoffDay ajusta meses cortos al último día del mes', async () => {
+    const { isPayrollCutoffDay } = await import('@/lib/cron/reminders');
+    expect(isPayrollCutoffDay('2026-02-28', 31)).toBe(true);
+    expect(isPayrollCutoffDay('2026-02-27', 31)).toBe(false);
+    expect(isPayrollCutoffDay('2026-12-20', 20)).toBe(true);
+  });
+
+  it('buildPayrollCutoffReminderPayload respeta pendientes=0 y modo discreto', async () => {
+    const { buildPayrollCutoffReminderPayload } = await import('@/lib/cron/reminders');
+    expect(
+      buildPayrollCutoffReminderPayload({ cutoffDay: 20, pendingVerificationCount: 0 }),
+    ).toBeNull();
+
+    const normal = buildPayrollCutoffReminderPayload({
+      cutoffDay: 20,
+      pendingVerificationCount: 3,
+      discrete: false,
+    });
+    expect(normal).toEqual({
+      title: 'Cierre de nómina',
+      body: 'Hoy es día de corte (20). Tienes 3 registros pendientes de verificar en este periodo.',
+      url: '/overtime?cutoff=review',
+    });
+
+    const discrete = buildPayrollCutoffReminderPayload({
+      cutoffDay: 20,
+      pendingVerificationCount: 3,
+      discrete: true,
+    });
+    expect(discrete).toEqual({
+      title: 'Daybook',
+      body: 'Tienes un aviso de cierre pendiente de revisar.',
+      url: '/overtime?cutoff=review',
+    });
+  });
+});

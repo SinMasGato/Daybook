@@ -623,3 +623,52 @@ export function buildPersonalNoteReminderPayload(counts: {
     url: '/meds#personal-notes',
   };
 }
+
+export const PAYROLL_CUTOFF_REMINDER_TIME = '10:00';
+export const PAYROLL_CUTOFF_WINDOW_MINUTES = 25;
+
+/**
+ * Comprueba si `localDateStr` (`YYYY-MM-DD`) corresponde al día de corte de nómina.
+ * Si el mes tiene menos días que `payrollCutoffDay`, se ajusta al último día del mes.
+ */
+export function isPayrollCutoffDay(localDateStr: string, payrollCutoffDay: number): boolean {
+  const parts = localDateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return false;
+  const [year, month, day] = parts;
+  const clampedCutoff = Math.max(1, Math.min(31, Math.trunc(payrollCutoffDay || 1)));
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const effectiveCutoffDay = Math.min(clampedCutoff, daysInMonth);
+  return day === effectiveCutoffDay;
+}
+
+/**
+ * Construye el payload Web Push de cierre mensual de nómina.
+ * Devuelve `null` si no hay registros pendientes de verificar.
+ */
+export function buildPayrollCutoffReminderPayload(params: {
+  cutoffDay: number;
+  pendingVerificationCount: number;
+  discrete?: boolean;
+}): PushNotificationPayload | null {
+  const { cutoffDay, pendingVerificationCount, discrete = false } = params;
+  if (pendingVerificationCount <= 0) return null;
+
+  if (discrete) {
+    return {
+      title: 'Daybook',
+      body: 'Tienes un aviso de cierre pendiente de revisar.',
+      url: '/overtime?cutoff=review',
+    };
+  }
+
+  const label =
+    pendingVerificationCount === 1
+      ? '1 registro pendiente de verificar'
+      : `${pendingVerificationCount} registros pendientes de verificar`;
+
+  return {
+    title: 'Cierre de nómina',
+    body: `Hoy es día de corte (${cutoffDay}). Tienes ${label} en este periodo.`,
+    url: '/overtime?cutoff=review',
+  };
+}
