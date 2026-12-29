@@ -1,11 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, OvertimeCompensationMode, OvertimeEntryType } from '@/types/database';
+import type {
+  Database,
+  OvertimeCompensationMode,
+  OvertimeEntryType,
+  PersonalNoteCategory,
+  PersonalNoteTag,
+} from '@/types/database';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
 import {
   mapMedLogErrorMessage,
   validateQuickMedLogInput,
 } from '@/lib/validation/medications';
 import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overtime';
+import { personalNoteSchema } from '@/lib/validation/personalNotes';
 
 export const OFFLINE_QUEUE_UPDATED_EVENT = 'daybook:offline-queue-updated';
 export const MAX_OFFLINE_QUEUE_ITEMS = 100;
@@ -42,7 +49,22 @@ export interface OfflineOvertimeMutation {
   queuedAt: string; // ISO-8601
 }
 
-export type OfflineMutationItem = OfflineMedLogMutation | OfflineOvertimeMutation;
+export interface OfflinePersonalNoteMutation {
+  id: string; // `${userId}|note|${noteDate}|${category}|${title}`
+  kind: 'personal_note';
+  userId: string;
+  noteDate: string; // YYYY-MM-DD
+  category: PersonalNoteCategory;
+  noteTag: PersonalNoteTag;
+  title: string;
+  content: string | null;
+  queuedAt: string; // ISO-8601
+}
+
+export type OfflineMutationItem =
+  | OfflineMedLogMutation
+  | OfflineOvertimeMutation
+  | OfflinePersonalNoteMutation;
 
 export interface OfflineQueueStorageAdapter<T = OfflineMutationItem> {
   getAll(): Promise<T[]>;
@@ -314,6 +336,79 @@ export async function listPendingOfflineMedMutations(
   return all.filter((item): item is OfflineMedLogMutation => item.kind === 'med_log');
 }
 
+export function buildPersonalNoteMutationId(params: {
+  userId: string;
+  noteDate: string;
+  category: PersonalNoteCategory;
+  title: string;
+}): string {
+  return `${params.userId}|note|${params.noteDate}|${params.category}|${params.title.trim().toLowerCase()}`;
+}
+
+export async function enqueueOfflinePersonalNote(
+  params: {
+    userId: string;
+    note_date: string;
+    category: PersonalNoteCategory;
+    note_tag?: PersonalNoteTag;
+    title: string;
+    content?: string | null;
+  },
+  storage: OfflineQueueStorageAdapter = getDefaultStorageAdapter(),
+): Promise<{ ok: true; item: OfflinePersonalNoteMutation } | { ok: false; error: string }> {
+  if (!params.userId) {
+    return { ok: false, error: 'Sesión de usuario inválida.' };
+  }
+
+  const parsed = personalNoteSchema.safeParse({
+    note_date: params.note_date,
+    category: params.category,
+    note_tag: params.note_tag ?? 'general',
+    title: params.title,
+    content: params.content ?? null,
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'Datos del apunte inválidos.',
+    };
+  }
+
+  const existingAll = await storage.getAll();
+  const userPendingCount = existingAll.filter((item) => item.userId === params.userId).length;
+  const id = buildPersonalNoteMutationId({
+    userId: params.userId,
+    noteDate: parsed.data.note_date,
+    category: parsed.data.category,
+    title: parsed.data.title,
+  });
+
+  const alreadyQueued = existingAll.some((item) => item.id === id);
+  if (!alreadyQueued && userPendingCount >= MAX_OFFLINE_QUEUE_ITEMS) {
+    return {
+      ok: false,
+      error: 'Has alcanzado el límite de elementos pendientes sin conexión.',
+    };
+  }
+
+  const item: OfflinePersonalNoteMutation = {
+    id,
+    kind: 'personal_note',
+    userId: params.userId,
+    noteDate: parsed.data.note_date,
+    category: parsed.data.category,
+    noteTag: parsed.data.note_tag ?? 'general',
+    title: parsed.data.title,
+    content: parsed.data.content,
+    queuedAt: new Date().toISOString(),
+  };
+
+  await storage.put(item);
+  emitQueueUpdated();
+  return { ok: true, item };
+}
+
 export async function enqueueOfflineOvertimeMutation(
   input: {
     userId: string;
@@ -506,6 +601,129 @@ export async function flushOfflineMutations(params: {
 
   for (let i = 0; i < pending.length; i += 1) {
     const item = pending[i];
+    if (item.kind === 'personal_note') {
+      const parsedNote = personalNoteSchema.safeParse({
+        note_date: item.noteDate,
+        category: item.category,
+        note_tag: item.noteTag,
+        title: item.title,
+        content: item.content,
+      });
+
+      if (!parsedNote.success) {
+        await storage.delete(item.id);
+        mutatedQueue = true;
+        continue;
+      }
+
+      try {
+        const { data: existingNotes, error: dupError } = await params.supabase
+          .from('personal_notes')
+          .select('id')
+          .eq('user_id', params.currentUserId)
+          .eq('note_date', parsedNote.data.note_date)
+          .eq('category', parsedNote.data.category)
+          .eq('title', parsedNote.data.title)
+          .limit(1);
+
+        if (dupError) {
+          if (isAuthOrRlsError(dupError)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: true,
+              networkError: false,
+              errorMessage: 'Tu sesión caducó. Inicia sesión de nuevo para sincronizar.',
+            };
+          }
+          if (isOfflineNetworkError(dupError)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: false,
+              networkError: true,
+              errorMessage: null,
+            };
+          }
+        }
+
+        if (existingNotes && existingNotes.length > 0) {
+          await storage.delete(item.id);
+          mutatedQueue = true;
+          syncedCount += 1;
+          continue;
+        }
+
+        let { error: insertError } = await params.supabase.from('personal_notes').insert({
+          user_id: params.currentUserId,
+          note_date: parsedNote.data.note_date,
+          category: parsedNote.data.category,
+          note_tag: parsedNote.data.note_tag ?? 'general',
+          title: parsedNote.data.title,
+          content: parsedNote.data.content,
+        });
+
+        if (insertError && isMissingSchemaError(insertError)) {
+          const retry = await params.supabase.from('personal_notes').insert({
+            user_id: params.currentUserId,
+            note_date: parsedNote.data.note_date,
+            category: parsedNote.data.category,
+            title: parsedNote.data.title,
+            content: parsedNote.data.content,
+          });
+          insertError = retry.error;
+        }
+
+        if (insertError) {
+          if (isAuthOrRlsError(insertError)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: true,
+              networkError: false,
+              errorMessage: 'Tu sesión caducó. Inicia sesión de nuevo para sincronizar.',
+            };
+          }
+          if (isOfflineNetworkError(insertError)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: false,
+              networkError: true,
+              errorMessage: null,
+            };
+          }
+          continue;
+        }
+
+        await storage.delete(item.id);
+        mutatedQueue = true;
+        syncedCount += 1;
+        continue;
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: false,
+            networkError: true,
+            errorMessage: null,
+          };
+        }
+        continue;
+      }
+    }
+
     if (item.kind === 'overtime_entry') {
       const parsedEntry = overtimeEntrySchema.safeParse({
         entry_date: item.entryDate,
