@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, CloudOff, Loader2, RefreshCw } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
-  flushOfflineMedMutations,
-  listPendingOfflineMedMutations,
+  flushOfflineMutations,
+  listPendingOfflineMutations,
   OFFLINE_QUEUE_UPDATED_EVENT,
 } from '@/lib/offlineMutationQueue';
 
@@ -27,7 +27,7 @@ export function OfflineQueueSyncBanner({ userId }: OfflineQueueSyncBannerProps) 
     async (targetUserId: string) => {
       if (!targetUserId) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        const pending = await listPendingOfflineMedMutations(targetUserId);
+        const pending = await listPendingOfflineMutations(targetUserId);
         setPendingCount(pending.length);
         return;
       }
@@ -35,7 +35,7 @@ export function OfflineQueueSyncBanner({ userId }: OfflineQueueSyncBannerProps) 
       setSyncing(true);
       try {
         const supabase = createClient();
-        const result = await flushOfflineMedMutations({
+        const result = await flushOfflineMutations({
           supabase,
           currentUserId: targetUserId,
         });
@@ -66,7 +66,7 @@ export function OfflineQueueSyncBanner({ userId }: OfflineQueueSyncBannerProps) 
       }
       if (!active || !uid) return;
 
-      const pending = await listPendingOfflineMedMutations(uid);
+      const pending = await listPendingOfflineMutations(uid);
       if (!active) return;
       setPendingCount(pending.length);
 
@@ -87,7 +87,7 @@ export function OfflineQueueSyncBanner({ userId }: OfflineQueueSyncBannerProps) 
     let active = true;
 
     async function refreshCount() {
-      const pending = await listPendingOfflineMedMutations(effectiveUserId);
+      const pending = await listPendingOfflineMutations(effectiveUserId);
       if (active) {
         setPendingCount(pending.length);
       }
@@ -147,7 +147,7 @@ export function OfflineQueueSyncBanner({ userId }: OfflineQueueSyncBannerProps) 
             </p>
           ) : (
             <p className="font-semibold">
-              {pendingCount} toma{pendingCount === 1 ? '' : 's'} pendiente
+              {pendingCount} registro{pendingCount === 1 ? '' : 's'} pendiente
               {pendingCount === 1 ? '' : 's'} de sincronizar
             </p>
           )}
