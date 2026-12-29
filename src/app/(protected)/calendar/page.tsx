@@ -1,5 +1,6 @@
 import { CalendarView } from '@/components/CalendarView';
 import {
+  isMissingSchemaError,
   listOrgDepartments,
   listOrgEmployees,
   type DepartmentRow,
@@ -71,13 +72,13 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const rangeStartIso = windowStart.toISOString();
   const rangeEndIso = windowEnd.toISOString();
 
-  const [calendarsContext, eventsResult, deptResult, empResult, shiftTemplatesResult, shiftSwapsResult] =
+  const [calendarsContext, initialEventsResult, deptResult, empResult, shiftTemplatesResult, shiftSwapsResult] =
     await Promise.all([
       getCurrentUserCalendars(),
       supabase
         .from('events')
         .select(
-          'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time',
+          'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time, break_minutes',
         )
         .gte('end_time', rangeStartIso)
         .lte('start_time', rangeEndIso)
@@ -97,12 +98,25 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
         : Promise.resolve({ ok: true as const, data: [], schemaPending: false }),
     ]);
 
+  let rawEventsData = initialEventsResult.data ?? [];
+  if (initialEventsResult.error && isMissingSchemaError(initialEventsResult.error)) {
+    const legacyEventsResult = await supabase
+      .from('events')
+      .select(
+        'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time',
+      )
+      .gte('end_time', rangeStartIso)
+      .lte('start_time', rangeEndIso)
+      .order('start_time', { ascending: true });
+    rawEventsData = (legacyEventsResult.data ?? []).map((row) => ({ ...row, break_minutes: 0 }));
+  }
+
   const departments: DepartmentRow[] = deptResult.ok ? deptResult.data : [];
   const employees: EmployeeRow[] = empResult.ok ? empResult.data : [];
 
   const activeAllCalendars = [...calendarsContext.calendars];
   const { trashedIds } = calendarsContext;
-  const rawEvents = (eventsResult.data ?? []).filter((ev) => !trashedIds.has(ev.calendar_id));
+  const rawEvents = rawEventsData.filter((ev) => !trashedIds.has(ev.calendar_id));
 
   let calendars = activeAllCalendars;
   let events = rawEvents;
