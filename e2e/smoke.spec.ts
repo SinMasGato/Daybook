@@ -33,7 +33,7 @@ test('páginas legales /privacy y /terms responden 200', async ({ page }) => {
 });
 
 test('rutas protegidas redirigen a /login?next=... sin sesión', async ({ page }) => {
-  for (const route of ['/calendar', '/overtime', '/team', '/settings', '/meds']) {
+  for (const route of ['/calendar', '/overtime', '/team', '/settings', '/meds', '/notes']) {
     await page.goto(route);
     await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(route)}`));
   }

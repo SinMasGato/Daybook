@@ -298,7 +298,7 @@ export function buildPersonalNoteReminderPayload(counts: {
     return {
       title: 'Daybook',
       body: 'Tienes apuntes pendientes para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     };
   }
 
@@ -320,7 +320,7 @@ export function buildPersonalNoteReminderPayload(counts: {
   return {
     title: 'Agenda de hoy',
     body,
-    url: '/meds#personal-notes',
+    url: '/notes',
   };
 }
 

@@ -10,13 +10,15 @@ describe('getProtectedNavItems', () => {
       { href: '/overtime', label: 'Horas Extras', mobileLabel: 'Horas' },
       { href: '/team', label: 'Equipo y Turnos', mobileLabel: 'Equipo' },
       { href: '/meds', label: 'Medicación', mobileLabel: 'Medicinas' },
+      { href: '/notes', label: 'Bitácora', mobileLabel: 'Bitácora' },
     ]);
   });
 
   it('oculta Medicación cuando showMedications=false para gestor/propietario', () => {
     const items = getProtectedNavItems({ employeeOnly: false, showMedications: false });
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     expect(items.some((item) => item.href === '/meds')).toBe(false);
+    expect(items.some((item) => item.href === '/notes')).toBe(true);
   });
 
   it('adapta etiquetas de empleado e incluye Medicación si showMedications=true', () => {
@@ -26,13 +28,14 @@ describe('getProtectedNavItems', () => {
       { href: '/calendar', label: 'Mi horario', mobileLabel: 'Horario' },
       { href: '/overtime', label: 'Mi bolsa', mobileLabel: 'Mi bolsa' },
       { href: '/meds', label: 'Medicación', mobileLabel: 'Medicinas' },
+      { href: '/notes', label: 'Bitácora', mobileLabel: 'Bitácora' },
     ]);
   });
 
-  it('devuelve 3 elementos en vista empleado con showMedications=false', () => {
+  it('devuelve 4 elementos en vista empleado con showMedications=false', () => {
     const items = getProtectedNavItems({ employeeOnly: true, showMedications: false });
-    expect(items).toHaveLength(3);
-    expect(items.map((item) => item.href)).toEqual(['/', '/calendar', '/overtime']);
+    expect(items).toHaveLength(4);
+    expect(items.map((item) => item.href)).toEqual(['/', '/calendar', '/overtime', '/notes']);
   });
 
   it('adapta etiquetas para grupo compartido (coworkerOnly=true) con showMedications=true', () => {
@@ -47,6 +50,7 @@ describe('getProtectedNavItems', () => {
       { href: '/overtime', label: 'Mis horas', mobileLabel: 'Horas' },
       { href: '/team', label: 'Compañeros', mobileLabel: 'Grupo' },
       { href: '/meds', label: 'Medicación', mobileLabel: 'Medicinas' },
+      { href: '/notes', label: 'Bitácora', mobileLabel: 'Bitácora' },
     ]);
   });
 
@@ -56,12 +60,13 @@ describe('getProtectedNavItems', () => {
       coworkerOnly: true,
       showMedications: false,
     });
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     expect(items.map((item) => item.label)).toEqual([
       'Panel',
       'Cuadrante',
       'Mis horas',
       'Compañeros',
+      'Bitácora',
     ]);
   });
 
@@ -75,6 +80,7 @@ describe('getProtectedNavItems', () => {
       { href: '/', label: 'Panel', mobileLabel: 'Panel' },
       { href: '/calendar', label: 'Mi horario', mobileLabel: 'Horario' },
       { href: '/overtime', label: 'Mi bolsa', mobileLabel: 'Mi bolsa' },
+      { href: '/notes', label: 'Bitácora', mobileLabel: 'Bitácora' },
     ]);
   });
 });

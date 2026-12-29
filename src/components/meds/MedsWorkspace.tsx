@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { CalendarCheck2, NotebookPen, Pill } from 'lucide-react';
 import type { Database } from '@/types/database';
@@ -136,7 +137,16 @@ export function MedsWorkspace({
       ) : null}
 
       {activeTab === 'notes' ? (
-        <PersonalNotesCard
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <Link
+              href="/notes"
+              className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] transition hover:bg-[#F8FAFC]"
+            >
+              Abrir en vista dedicada (/notes)
+            </Link>
+          </div>
+          <PersonalNotesCard
           userId={userId}
           todayDateStr={todayDateStr}
           initialNotes={initialNotes}
@@ -144,6 +154,7 @@ export function MedsWorkspace({
           loadError={notesLoadError}
           adherenceSummary={adherenceSummary}
         />
+        </div>
       ) : null}
     </div>
   );

@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Clock,
   LayoutDashboard,
+  NotebookPen,
   Pill,
   Settings,
   Users,
@@ -47,12 +48,14 @@ const NAV_ICONS: Record<ProtectedNavItem['href'], LucideIcon> = {
   '/overtime': Clock,
   '/team': Users,
   '/meds': Pill,
+  '/notes': NotebookPen,
 };
 
-const MOBILE_GRID_COLS: Record<3 | 4 | 5, string> = {
+const MOBILE_GRID_COLS: Record<3 | 4 | 5 | 6, string> = {
   3: 'grid-cols-3',
   4: 'grid-cols-4',
   5: 'grid-cols-5',
+  6: 'grid-cols-6',
 };
 
 export function ProtectedShell({
@@ -68,7 +71,7 @@ export function ProtectedShell({
   const employeeOnly = isEmployeeOnlyView(organizations);
   const coworkerOnly = isCoworkerGroupOnlyView(organizations);
   const navItems = getProtectedNavItems({ employeeOnly, coworkerOnly, showMedications });
-  const mobileGridClass = MOBILE_GRID_COLS[navItems.length as 3 | 4 | 5] ?? 'grid-cols-4';
+  const mobileGridClass = MOBILE_GRID_COLS[navItems.length as 3 | 4 | 5 | 6] ?? 'grid-cols-4';
   const contextLabel = resolveShellContextLabel({
     activeOrgName: activeOrg?.name ?? null,
     employeeOnly,

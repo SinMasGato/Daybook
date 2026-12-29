@@ -152,7 +152,7 @@ describe('builders de notificaciones Push en modo discreto y estándar', () => {
     expect(detailed).toEqual({
       title: 'Agenda de hoy',
       body: 'Tienes 2 citas y 1 recordatorio apuntados para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
 
     const masked = buildPersonalNoteReminderPayload({
@@ -163,7 +163,7 @@ describe('builders de notificaciones Push en modo discreto y estándar', () => {
     expect(masked).toEqual({
       title: 'Daybook',
       body: 'Tienes apuntes pendientes para hoy.',
-      url: '/meds#personal-notes',
+      url: '/notes',
     });
     expect(masked?.body).not.toContain('2');
     expect(masked?.body).not.toContain('1');
