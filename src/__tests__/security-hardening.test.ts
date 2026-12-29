@@ -214,3 +214,23 @@ describe('invariantes de seguridad en migraciones SQL 005, 006, 007 y 008', () =
     expect(migration015).toContain('ADD COLUMN IF NOT EXISTS shift_reminder_30m_enabled boolean NOT NULL DEFAULT true');
   });
 });
+
+describe('migración 031: seguridad en RPCs de pausas y ajuste de fichajes', () => {
+  it('incluye SECURITY DEFINER, search_path, check_mfa_aal(), FOR UPDATE y REVOKE FROM PUBLIC, anon', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const sql = fs.readFileSync(
+      path.join(process.cwd(), 'supabase', 'migrations', '031_time_clock_breaks_and_adjustments.sql'),
+      'utf8',
+    );
+    expect(sql).toContain('SECURITY DEFINER');
+    expect(sql).toContain('SET search_path = public');
+    expect(sql).toContain('public.check_mfa_aal()');
+    expect(sql).toContain('FOR UPDATE');
+    expect(sql).toContain('REVOKE ALL ON FUNCTION public.start_time_clock_break(uuid) FROM PUBLIC, anon;');
+    expect(sql).toContain('REVOKE ALL ON FUNCTION public.end_time_clock_break(uuid) FROM PUBLIC, anon;');
+    expect(sql).toContain(
+      'REVOKE ALL ON FUNCTION public.adjust_forgotten_time_clock_entry(uuid, timestamptz, text, integer) FROM PUBLIC, anon;',
+    );
+  });
+});
