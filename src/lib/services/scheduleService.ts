@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ShiftType } from '@/types/database';
 import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationService';
 import { matchesRosterWord, normalizeRosterKey } from '@/lib/rosterMatching';
@@ -1313,4 +1314,258 @@ export function buildWeeklyRecurringEventPayloads(params: {
   }
 
   return payloads;
+}
+
+export const linkUnmatchedWorkEventsSchema = z.object({
+  organizationId: z.string().uuid(),
+  employeeId: z.string().uuid(),
+  eventIds: z.array(z.string().uuid()).min(1).max(200),
+  linkLegacyCalendar: z.boolean().optional().default(true),
+});
+
+export type LinkUnmatchedWorkEventsInput = z.infer<typeof linkUnmatchedWorkEventsSchema>;
+
+export interface UnmatchedLinkPlan {
+  validEventIds: string[];
+  employeeId: string;
+  departmentId: string | null;
+  legacyCalendarIdToAssign: string | null;
+}
+
+/**
+ * Construye un plan seguro para vincular eventos de trabajo desvinculados
+ * a un empleado activo dentro de la misma organización.
+ */
+export function buildUnmatchedLinkPlan(params: {
+  organizationId: string;
+  employeeId: string;
+  eventIds: string[];
+  events: ScheduleEventItem[];
+  employees: RosterEmployeeCandidate[];
+  calendars?: RosterCalendarCandidate[];
+  linkLegacyCalendar?: boolean;
+}): { ok: true; data: UnmatchedLinkPlan } | { ok: false; error: string } {
+  const parsed = linkUnmatchedWorkEventsSchema.safeParse({
+    organizationId: params.organizationId,
+    employeeId: params.employeeId,
+    eventIds: params.eventIds,
+    linkLegacyCalendar: params.linkLegacyCalendar,
+  });
+  if (!parsed.success) {
+    return { ok: false, error: 'Datos de vinculación inválidos.' };
+  }
+
+  const { organizationId, employeeId, eventIds, linkLegacyCalendar } = parsed.data;
+  const targetEmployee = params.employees.find(
+    (emp) =>
+      emp.id === employeeId &&
+      emp.is_active !== false &&
+      emp.organization_id === organizationId,
+  );
+  if (!targetEmployee) {
+    return { ok: false, error: 'El empleado seleccionado no está activo en esta organización.' };
+  }
+
+  const requestedIds = new Set(eventIds);
+  const matchedEvents = params.events.filter(
+    (ev) => requestedIds.has(ev.id) && ev.organization_id === organizationId,
+  );
+  if (matchedEvents.length === 0) {
+    return { ok: false, error: 'No se encontraron eventos de organización válidos para vincular.' };
+  }
+
+  let legacyCalendarIdToAssign: string | null = null;
+  if (linkLegacyCalendar && targetEmployee.legacy_calendar_id == null) {
+    const calendarIds = new Set(
+      matchedEvents
+        .map((ev) => ev.calendar_id)
+        .filter((cid): cid is string => typeof cid === 'string' && cid.length > 0),
+    );
+    if (calendarIds.size === 1) {
+      const [sourceCalendarId] = Array.from(calendarIds);
+      const belongsToOrg = (params.calendars ?? []).some(
+        (cal) => cal.id === sourceCalendarId && cal.organization_id === organizationId,
+      );
+      const usedByOtherEmployee = params.employees.some(
+        (emp) => emp.id !== targetEmployee.id && emp.legacy_calendar_id === sourceCalendarId,
+      );
+      if (belongsToOrg && !usedByOtherEmployee) {
+        legacyCalendarIdToAssign = sourceCalendarId;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      validEventIds: matchedEvents.map((ev) => ev.id),
+      employeeId: targetEmployee.id,
+      departmentId: targetEmployee.department_id ?? null,
+      legacyCalendarIdToAssign,
+    },
+  };
+}
+
+export interface AgendaDisplayTitleInput {
+  title: string;
+  employeeName?: string | null;
+  calendarName?: string | null;
+  isWorkEvent: boolean;
+}
+
+/**
+ * Evita títulos redundantes como "Turno Juan · Juan" en la vista agenda.
+ */
+export function formatAgendaDisplayTitle(input: AgendaDisplayTitleInput): string {
+  const rawTitle = input.title.trim();
+  const candidateName = (input.employeeName ?? input.calendarName ?? '').trim();
+  if (!input.isWorkEvent || !candidateName) {
+    return rawTitle || candidateName;
+  }
+
+  const normalizedCandidate = normalizeRosterKey(candidateName);
+  if (!normalizedCandidate) {
+    return rawTitle || candidateName;
+  }
+
+  const strippedTurno = rawTitle.replace(/^turno\s+/i, '').trim();
+  if (
+    normalizeRosterKey(rawTitle) === normalizedCandidate ||
+    normalizeRosterKey(strippedTurno) === normalizedCandidate
+  ) {
+    return candidateName;
+  }
+
+  return rawTitle;
+}
+
+export interface AgendaEventGroup<TEvent extends ScheduleEventItem = ScheduleEventItem> {
+  groupKey: string;
+  dateStr: string;
+  primaryEvent: TEvent;
+  events: TEvent[];
+  eventIds: string[];
+  employeeName: string | null;
+  displayTitle: string;
+  isWorkEvent: boolean;
+  totalMinutes: number;
+  durationLabel: string;
+  timeRangeLabel: string;
+  hasOvernight: boolean;
+}
+
+/**
+ * Agrupa turnos partidos del mismo empleado o calendario propio en un día de agenda.
+ */
+export function groupAgendaDayEvents<TEvent extends ScheduleEventItem>(params: {
+  dateStr: string;
+  events: TEvent[];
+  employees?: RosterEmployeeCandidate[];
+  calendars?: RosterCalendarCandidate[];
+  ownWorkCalendarIds?: ReadonlySet<string>;
+  calendarMap?: ReadonlyMap<string, { id: string; name: string; color?: string; category?: string }>;
+  timeZone: string;
+}): AgendaEventGroup<TEvent>[] {
+  const {
+    dateStr,
+    events,
+    employees = [],
+    calendars = [],
+    ownWorkCalendarIds,
+    calendarMap,
+    timeZone,
+  } = params;
+
+  const employeeById = new Map(employees.map((emp) => [emp.id, emp]));
+  const sorted = [...events].sort(
+    (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime(),
+  );
+
+  const grouped = new Map<string, { events: TEvent[]; employeeId: string | null; isWorkEvent: boolean }>();
+
+  for (const ev of sorted) {
+    const cal = ev.calendar_id ? calendarMap?.get(ev.calendar_id) : undefined;
+    const isWorkEvent =
+      ev.organization_id != null ||
+      (ev.calendar_id !== null && Boolean(ownWorkCalendarIds?.has(ev.calendar_id))) ||
+      cal?.category === 'work';
+
+    const employeeId = isWorkEvent
+      ? resolveEventEmployeeId({
+          event: ev,
+          employees,
+          calendars,
+        })
+      : null;
+
+    let groupKey: string;
+    if (employeeId) {
+      groupKey = `emp:${employeeId}`;
+    } else if (isWorkEvent && ev.calendar_id && ownWorkCalendarIds?.has(ev.calendar_id)) {
+      groupKey = `cal:${ev.calendar_id}`;
+    } else {
+      groupKey = `ev:${ev.id}`;
+    }
+
+    const existing = grouped.get(groupKey);
+    if (existing) {
+      existing.events.push(ev);
+    } else {
+      grouped.set(groupKey, { events: [ev], employeeId, isWorkEvent });
+    }
+  }
+
+  const result: AgendaEventGroup<TEvent>[] = [];
+  for (const [groupKey, entry] of grouped.entries()) {
+    const primaryEvent = entry.events[0];
+    const emp = entry.employeeId ? employeeById.get(entry.employeeId) : undefined;
+    const cal = primaryEvent.calendar_id ? calendarMap?.get(primaryEvent.calendar_id) : undefined;
+    const employeeName = emp?.full_name ?? null;
+
+    let totalMinutes = 0;
+    let hasOvernight = false;
+    const timeRanges: string[] = [];
+
+    for (const ev of entry.events) {
+      const startMs = new Date(ev.start_time).getTime();
+      const endMs = new Date(ev.end_time).getTime();
+      if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+        totalMinutes += Math.round((endMs - startMs) / 60000);
+      }
+      if (
+        isOvernightShiftInZone({
+          startIso: ev.start_time,
+          endIso: ev.end_time,
+          timeZone,
+        })
+      ) {
+        hasOvernight = true;
+      }
+      const startStr = formatTimeInZone(ev.start_time, timeZone);
+      const endStr = formatTimeInZone(ev.end_time, timeZone);
+      timeRanges.push(`${startStr}–${endStr}`);
+    }
+
+    result.push({
+      groupKey,
+      dateStr,
+      primaryEvent,
+      events: entry.events,
+      eventIds: entry.events.map((ev) => ev.id),
+      employeeName,
+      displayTitle: formatAgendaDisplayTitle({
+        title: primaryEvent.title,
+        employeeName,
+        calendarName: cal?.name ?? null,
+        isWorkEvent: entry.isWorkEvent,
+      }),
+      isWorkEvent: entry.isWorkEvent,
+      totalMinutes,
+      durationLabel: formatDurationMinutesCompact(totalMinutes),
+      timeRangeLabel: timeRanges.join(' / '),
+      hasOvernight,
+    });
+  }
+
+  return result;
 }

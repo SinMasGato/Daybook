@@ -50,6 +50,11 @@ interface WeeklyScheduleMatrixProps {
     dateStr: string;
     block: DayShiftBlock;
   }) => void;
+  isCoworkerGroup?: boolean;
+  onLinkUnmatchedEvents?: (params: {
+    eventIds: string[];
+    employeeId: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const WEEKDAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;
@@ -83,7 +88,18 @@ export function WeeklyScheduleMatrix({
   onCellClick,
   canProposeSwap = false,
   onProposeSwap,
+  isCoworkerGroup = false,
+  onLinkUnmatchedEvents,
 }: WeeklyScheduleMatrixProps) {
+  const [linkingUnmatched, setLinkingUnmatched] = useState(false);
+  const [selectedLinkEmployeeId, setSelectedLinkEmployeeId] = useState('');
+  const [linkFeedback, setLinkFeedback] = useState<string | null>(null);
+
+  const activeEmployees = useMemo(
+    () => employees.filter((emp) => emp.is_active !== false),
+    [employees],
+  );
+
   const weekDates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDaysToIsoDate(weekStartDate, i)),
     [weekStartDate],
@@ -341,7 +357,7 @@ export function WeeklyScheduleMatrix({
         <table className="w-full min-w-[720px] border-separate border-spacing-0 text-left text-xs">
           <thead>
             <tr className="bg-[#F8FAFC] text-slate-600">
-              <th className="sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-[#E2E8F0] bg-[#F8FAFC] bg-clip-padding px-3 py-2.5 font-semibold text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px]">
+              <th className="sticky left-0 z-20 w-24 min-w-[96px] max-w-[96px] border-b border-r border-[#E2E8F0] bg-[#F8FAFC] bg-clip-padding px-2 py-2 font-semibold text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-36 sm:min-w-[144px] sm:max-w-[144px] sm:px-3">
                 Empleado
               </th>
               {weekDates.map((dateStr, idx) => {
@@ -400,7 +416,7 @@ export function WeeklyScheduleMatrix({
                   </td>
                 </tr>
                 <tr className="bg-emerald-50/40">
-                  <td className="sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-emerald-200 bg-emerald-50/80 bg-clip-padding px-3 py-2 font-medium text-emerald-900 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px]">
+                  <td className="sticky left-0 z-10 w-24 min-w-[96px] max-w-[96px] border-b border-r border-emerald-200 bg-emerald-50/80 bg-clip-padding px-2 py-2 font-medium text-emerald-900 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-36 sm:min-w-[144px] sm:max-w-[144px] sm:px-3">
                     Eventos privados
                   </td>
                   {weekDates.map((dateStr) => {
@@ -453,16 +469,67 @@ export function WeeklyScheduleMatrix({
       </div>
 
       {unmatchedWorkEvents.length > 0 ? (
-        <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-          <p>
-            Hay <span className="font-bold tabular-nums">{unmatchedWorkEvents.length}</span>{' '}
-            {unmatchedWorkEvents.length === 1
-              ? 'turno de trabajo esta semana en un calendario sin vincular'
-              : 'turnos de trabajo esta semana en calendarios sin vincular'}{' '}
-            a ningún empleado del cuadrante. Por ese motivo algunos días pueden mostrarse como{' '}
-            <span className="font-semibold">Libre</span>.
-          </p>
+        <div className="space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+          <div className="flex items-start gap-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <p>
+              Hay <span className="font-bold tabular-nums">{unmatchedWorkEvents.length}</span>{' '}
+              {unmatchedWorkEvents.length === 1
+                ? 'turno de trabajo esta semana en un calendario sin vincular'
+                : 'turnos de trabajo esta semana en calendarios sin vincular'}{' '}
+              a ningún empleado del cuadrante. Por ese motivo algunos días pueden mostrarse como{' '}
+              <span className="font-semibold">Libre</span>.
+            </p>
+          </div>
+          {(canManage || isCoworkerGroup) &&
+          Boolean(onLinkUnmatchedEvents) &&
+          activeEmployees.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 pl-6">
+              <select
+                aria-label="Seleccionar empleado para vincular turnos"
+                value={selectedLinkEmployeeId || activeEmployees[0]?.id || ''}
+                onChange={(e) => {
+                  setSelectedLinkEmployeeId(e.target.value);
+                  setLinkFeedback(null);
+                }}
+                disabled={linkingUnmatched}
+                className="min-h-9 rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+              >
+                {activeEmployees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.full_name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={linkingUnmatched}
+                onClick={async () => {
+                  const targetEmployeeId = selectedLinkEmployeeId || activeEmployees[0]?.id;
+                  if (!targetEmployeeId || !onLinkUnmatchedEvents) return;
+                  setLinkingUnmatched(true);
+                  setLinkFeedback(null);
+                  try {
+                    const res = await onLinkUnmatchedEvents({
+                      eventIds: unmatchedWorkEvents.map((ev) => ev.id),
+                      employeeId: targetEmployeeId,
+                    });
+                    if (!res.ok) {
+                      setLinkFeedback(res.error ?? 'No se pudieron vincular los turnos.');
+                    }
+                  } finally {
+                    setLinkingUnmatched(false);
+                  }
+                }}
+                className="inline-flex min-h-9 items-center justify-center rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-900 disabled:opacity-60"
+              >
+                {linkingUnmatched ? 'Vinculando…' : 'Vincular ahora'}
+              </button>
+              {linkFeedback ? (
+                <span className="text-xs font-medium text-rose-700">{linkFeedback}</span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -539,7 +606,7 @@ function SectionRows({
         return (
           <tr key={row.employee.id} className={isOwnRow ? 'bg-blue-50/50' : 'bg-white'}>
             <td
-              className={`sticky left-0 z-20 w-36 min-w-[144px] max-w-[144px] border-b border-r border-[#E2E8F0] bg-clip-padding px-3 py-2 font-medium text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-44 sm:min-w-[176px] sm:max-w-[176px] ${
+              className={`sticky left-0 z-10 w-24 min-w-[96px] max-w-[96px] border-b border-r border-[#E2E8F0] bg-clip-padding px-2 py-2 font-medium text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-36 sm:min-w-[144px] sm:max-w-[144px] sm:px-3 ${
                 isOwnRow ? 'bg-blue-50/50' : 'bg-white'
               }`}
             >

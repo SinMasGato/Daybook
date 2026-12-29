@@ -78,7 +78,7 @@ export function ProtectedShell({
   return (
     <div className="flex min-h-dvh flex-col bg-[#F8FAFC] text-[#0F172A]">
       {/* Barra superior corporativa limpia (sin Importar duplicado ni Cerrar sesión accidental) */}
-      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link
@@ -197,7 +197,7 @@ export function ProtectedShell({
       {/* Barra inferior táctil en móvil / PWA */}
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-[#E2E8F0] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
       >
         <div className={`mx-auto grid max-w-3xl gap-1 px-2 py-1.5 ${mobileGridClass}`}>
           {navItems.map((item) => {

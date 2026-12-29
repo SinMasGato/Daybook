@@ -8,9 +8,11 @@ import {
   Copy,
   CopyPlus,
   Loader2,
+  MoreHorizontal,
   Paintbrush,
   Pencil,
   Plus,
+  SlidersHorizontal,
   Trash2,
   Upload,
   X,
@@ -46,6 +48,7 @@ import { normalizeRosterKey } from '@/lib/rosterMatching';
 import {
   buildBulkMovePayload,
   buildDuplicatePreviousWeekPlan,
+  buildUnmatchedLinkPlan,
   classifyCalendarScopes,
   isOwnMatrixEmployee,
   resolveEventEmployeeId,
@@ -178,6 +181,8 @@ export function CalendarView({
   const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [employeeSearch, setEmployeeSearch] = useState('');
+  const [filtersSheetOpen, setFiltersSheetOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
 
   const [createCalOpen, setCreateCalOpen] = useState(
     () =>
@@ -1229,19 +1234,80 @@ export function CalendarView({
         </div>
 
         <div className="flex items-center gap-1">
-          {(viewMode === 'week' || viewMode === 'matrix') && canDuplicatePreviousWeek ? (
-            <button
-              type="button"
-              onClick={() => {
-                setDuplicateError(null);
-                setDuplicateModalOpen(true);
-              }}
-              className="mr-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
-            >
-              <CopyPlus className="h-3.5 w-3.5 text-[#1E3A8A]" />
-              <span>Duplicar semana anterior</span>
-            </button>
+          {((viewMode === 'week' || viewMode === 'matrix') && canDuplicatePreviousWeek) ||
+          canCopyOwnWeekSchedule ? (
+            <div className="relative mr-1">
+              <button
+                type="button"
+                aria-label="Más acciones"
+                aria-expanded={moreActionsOpen}
+                onClick={() => setMoreActionsOpen((prev) => !prev)}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.96]"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+              {moreActionsOpen ? (
+                <div className="absolute right-0 z-50 mt-1.5 w-56 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-lg">
+                  {(viewMode === 'week' || viewMode === 'matrix') && canDuplicatePreviousWeek ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setDuplicateError(null);
+                        setDuplicateModalOpen(true);
+                      }}
+                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                    >
+                      <CopyPlus className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                      <span>Duplicar semana anterior</span>
+                    </button>
+                  ) : null}
+                  {canCopyOwnWeekSchedule ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        handleCopyWeekSchedule();
+                      }}
+                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                    >
+                      <Copy className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                      <span>{shareFeedback?.type === 'success' ? shareFeedback.text : 'Copiar mi horario'}</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           ) : null}
+          {(() => {
+            const scopeCals =
+              scope === 'all'
+                ? [...visibleScopeWorkCalendars, ...ownPersonalCalendars]
+                : scope === 'org'
+                  ? visibleScopeWorkCalendars
+                  : ownPersonalCalendars;
+            const hiddenCount = scopeCals.filter((c) => !visibleCalendarIds.has(c.id)).length;
+            const activeFiltersCount =
+              (selectedDeptId !== 'all' ? 1 : 0) +
+              (selectedEmployeeId !== 'all' ? 1 : 0) +
+              (employeeSearch.trim().length > 0 ? 1 : 0) +
+              (hiddenCount > 0 ? 1 : 0);
+            return (
+              <button
+                type="button"
+                onClick={() => setFiltersSheetOpen(true)}
+                className="mr-1 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                <span>Filtros</span>
+                {activeFiltersCount > 0 ? (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1E3A8A] px-1.5 text-[10px] font-bold tabular-nums text-white">
+                    {activeFiltersCount}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })()}
           {viewMode === 'month' && editablePaintCalendars.length > 0 ? (
             <button
               type="button"
@@ -1262,16 +1328,6 @@ export function CalendarView({
             >
               <Paintbrush className={`h-3.5 w-3.5 ${paintMode ? 'text-white' : 'text-[#1E3A8A]'}`} />
               <span>{paintMode ? 'Salir de pintar' : 'Pintar mes'}</span>
-            </button>
-          ) : null}
-          {canCopyOwnWeekSchedule ? (
-            <button
-              type="button"
-              onClick={handleCopyWeekSchedule}
-              className="mr-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
-            >
-              <Copy className="h-3.5 w-3.5 text-[#1E3A8A]" />
-              <span>{shareFeedback?.type === 'success' ? shareFeedback.text : 'Copiar mi horario'}</span>
             </button>
           ) : null}
           {shareFeedback?.type === 'error' ? (
@@ -1311,8 +1367,27 @@ export function CalendarView({
         </div>
       </div>
 
-      {/* Filtros: Empresa/Todo (compactos) vs Personal (privado) */}
-      {scope !== 'personal' ? (
+      {/* Filtros: Empresa/Todo (compactos) vs Personal (privado) en bottom sheet z-50 */}
+      {filtersSheetOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-xs sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Filtros de calendario"
+        >
+          <div className="max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 shadow-xl sm:rounded-2xl">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#0F172A]">Filtros y calendarios</h2>
+              <button
+                type="button"
+                onClick={() => setFiltersSheetOpen(false)}
+                aria-label="Cerrar filtros"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-slate-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {scope !== 'personal' ? (
         <div className="space-y-2.5">
           {!hasOrg ? (
             <p className="text-xs font-medium text-[#64748B]">
@@ -1620,6 +1695,18 @@ export function CalendarView({
           )}
         </div>
       )}
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setFiltersSheetOpen(false)}
+                className="min-h-10 rounded-xl bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Aplicar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Cuadrante semanal B2B */}
       {scope !== 'personal' && viewMode === 'matrix' ? (
@@ -1644,6 +1731,49 @@ export function CalendarView({
           weekStartDate={getMondayOfWeek(anchorDate)}
           timeZone={timeZone}
           canManage={canManage}
+          isCoworkerGroup={organizations.find((o) => o.id === activeOrgId)?.mode === 'coworker_group'}
+          onLinkUnmatchedEvents={async ({ eventIds, employeeId }) => {
+            if (!activeOrgId) {
+              return { ok: false, error: 'No hay organización activa.' };
+            }
+            const planResult = buildUnmatchedLinkPlan({
+              organizationId: activeOrgId,
+              employeeId,
+              eventIds,
+              events,
+              employees,
+              calendars: orgCalendars,
+            });
+            if (!planResult.ok) {
+              return { ok: false, error: planResult.error };
+            }
+            const plan = planResult.data;
+            const supabase = createClient();
+            const { error: evError } = await supabase
+              .from('events')
+              .update({
+                employee_id: plan.employeeId,
+                department_id: plan.departmentId,
+              })
+              .eq('organization_id', activeOrgId)
+              .in('id', plan.validEventIds);
+
+            if (evError) {
+              return { ok: false, error: evError.message };
+            }
+
+            if (plan.legacyCalendarIdToAssign) {
+              await supabase
+                .from('employees')
+                .update({ legacy_calendar_id: plan.legacyCalendarIdToAssign })
+                .eq('id', plan.employeeId)
+                .eq('organization_id', activeOrgId)
+                .is('legacy_calendar_id', null);
+            }
+
+            router.refresh();
+            return { ok: true };
+          }}
           userId={userId}
           rosterName={rosterName}
           canProposeSwap={Boolean(activeOrgId && swapCandidates.length > 0 && !shiftSwapsSchemaPending)}
@@ -2134,6 +2264,9 @@ export function CalendarView({
         weekDates={weekDates}
         eventsByDate={eventsByDate}
         calendarMap={calendarMap}
+        employees={employees}
+        calendars={orgCalendars}
+        ownWorkCalendarIds={ownWorkCalIds}
         displayedEvents={displayedEvents}
         canManage={canManage}
         employeeOnly={employeeOnly}
@@ -2212,7 +2345,7 @@ export function CalendarView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="duplicate-week-modal-title"
-          className="fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 backdrop-blur-xs sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-xs sm:items-center sm:p-4"
         >
           <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 sm:hidden" />
