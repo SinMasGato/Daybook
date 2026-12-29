@@ -21,7 +21,7 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 - **Próximo turno** con cuenta atrás y detección de turno partido.
 - **Fichaje rápido** (`TimeClockWidget`) para control de entrada y salida en modo empresa.
 - **Tomas rápidas en 1 clic** (`TodayMedQuickCard`) con confirmación y opción **Deshacer**.
-- **Notas privadas** (`PersonalNotesCard`) con búsqueda y exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
+- **Notas privadas** (`PersonalNotesCard`) con búsqueda, etiquetas rápidas (`025_personal_notes_tags.sql`) y filtro en la exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
 - **Modo snapshot offline** (`TodayOfflineBanner`) para consultar el resumen del día sin conexión.
 
 ### Calendario y Cuadrante (`/calendar`)
@@ -47,7 +47,12 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 - **Equipo (`/team`):** `TeamManagerView` con pestañas modulares (`StructureTab`, `ApprovalsTab`, `AccessAuditTab`) y hojas rápidas de invitación y detalle de miembro.
 - **Importación multimodal con revisión humana (`ScreenshotImporter`):** lectura de capturas (incluyendo `HEIC/HEIF` de iOS) con **Google Gemini** y validación estricta con **Zod** exclusivamente en memoria, sin escritura en disco.
 - **Integración opcional con Square POS:** conexión OAuth, sincronización, webhooks (`/api/webhooks/square`) y cifrado de tokens.
-- **Notificaciones Web Push (VAPID):** cron de recordatorios en 2 etapas para turnos, avisos de medicación y apuntes diarios (`/api/cron/reminders`), más utilidades de suscripción, diagnóstico y prueba (`/api/push/*`).
+- **Notificaciones Web Push (VAPID):** cron de recordatorios en 2 etapas para turnos, avisos de medicación y apuntes diarios (`/api/cron/reminders`), modo discreto sin detalles sensibles (`022_push_discrete_mode.sql`, `push_discrete_mode`), más utilidades de suscripción, diagnóstico y prueba (`/api/push/*`).
+- **Atajos de iOS y deep links:** soporte para accesos rápidos directos en `/overtime?quick=now` y `/meds?focus=next`.
+- **Calendario, plantillas y descanso:** plantillas y pintado mensual de turnos (`023_shift_templates.sql`, `shiftTemplateService.ts`, `shiftTemplates.ts`), *diff* visual de horarios en `ScreenshotImporter`, descanso configurable `11h/12h/14h` e indicador nocturno `(+1d)`.
+- **Horas extras y nómina:** compensación en nómina, día de corte y tarifa privada (`024_overtime_compensation_and_payroll.sql`).
+- **Medicación offline, PRN y alertas:** cola offline IndexedDB para medicación (`offlineMutationQueue.ts`, `OfflineQueueSyncBanner.tsx`), medicación PRN y control de stock (`026_meds_stock_and_prn.sql`) y alertas de toma coincidente con turno (`computeMedShiftOverlapAlerts`).
+- **Validación CI de migraciones:** comprobación automática de orden e integridad de migraciones (`src/lib/validation/migrations.ts` y `src/__tests__/migrations-order.test.ts`).
 - **Respaldo y cuenta (`/settings`):** exportación de copia de seguridad JSON y gestión de zona horaria, MFA y privacidad.
 
 ---
@@ -145,10 +150,10 @@ flowchart LR
 └── supabase/migrations/
     ├── 001_initial_schema.sql
     ├── ...
-    └── 021_vacations_and_holidays.sql
+    └── 026_meds_stock_and_prn.sql
 ```
 
-### Migraciones de base de datos (`001` a `021`)
+### Migraciones de base de datos (`001` a `026`)
 
 - `001_initial_schema.sql` — Esquema base, índices y RLS inicial.
 - `002_organizations_and_roles.sql` — Organizaciones y roles.
@@ -171,6 +176,11 @@ flowchart LR
 - `019_personal_note_notifications.sql` — Notificaciones de notas privadas.
 - `020_medication_days_of_week.sql` — Días de la semana (`days_of_week`) en pautas de medicación.
 - `021_vacations_and_holidays.sql` — Vacaciones y festivos privados con RLS y MFA.
+- `022_push_discrete_mode.sql` — Modo discreto en notificaciones Web Push (`push_discrete_mode`).
+- `023_shift_templates.sql` — Plantillas de turnos para pintado rápido mensual.
+- `024_overtime_compensation_and_payroll.sql` — Compensación en nómina, día de corte y tarifa privada.
+- `025_personal_notes_tags.sql` — Etiquetas rápidas en notas privadas.
+- `026_meds_stock_and_prn.sql` — Medicación PRN y control de stock.
 
 ---
 
@@ -183,7 +193,7 @@ flowchart LR
 2. **Configurar variables de entorno:**
    Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`), `CRON_SECRET` y, si corresponde, el bloque opcional de **Square POS**. No subas secretos reales al repositorio.
 3. **Aplicar migraciones SQL:**
-   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `021_vacations_and_holidays.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `026_meds_stock_and_prn.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 4. **Comandos principales:**
    ```bash
    npm run dev        # Servidor de desarrollo local
