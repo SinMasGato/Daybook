@@ -971,3 +971,21 @@ export async function linkEmployeeToMember(
     },
   };
 }
+
+export const ACTIVE_ORG_COOKIE_NAME = 'daybook_active_org';
+
+/**
+ * Resuelve la organización activa del usuario a partir de una preferencia (cookie/query),
+ * aplicando guardia anti-IDOR: solo acepta `preferredOrgId` si pertenece a `organizations`.
+ */
+export function resolveActiveOrganization(
+  organizations: readonly OrganizationWithRole[],
+  preferredOrgId?: string | null,
+): OrganizationWithRole | null {
+  if (organizations.length === 0) return null;
+  if (preferredOrgId) {
+    const matched = organizations.find((org) => org.id === preferredOrgId);
+    if (matched) return matched;
+  }
+  return organizations[0] ?? null;
+}

@@ -50,9 +50,15 @@ export const MAX_FILES_PER_BATCH = 6;
 export function resolveInitialTargetBucket(
   defaultScope: 'all' | 'org' | 'personal' | 'work',
   managedOrganizations: OrganizationWithRole[],
+  activeOrgId?: string | null,
 ): string {
   if (defaultScope === 'personal') return 'own_personal';
-  if (managedOrganizations.length > 0) return `org:${managedOrganizations[0].id}`;
+  if (managedOrganizations.length > 0) {
+    const preferred = activeOrgId
+      ? managedOrganizations.find((org) => org.id === activeOrgId)
+      : undefined;
+    return `org:${(preferred ?? managedOrganizations[0]).id}`;
+  }
   return 'own_work';
 }
 

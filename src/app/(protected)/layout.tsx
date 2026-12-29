@@ -1,6 +1,7 @@
 import { ProtectedShell } from '@/components/layout/ProtectedShell';
 import { type OrganizationWithRole } from '@/lib/services/organizationService';
 import {
+  getCurrentUserActiveOrganization,
   getCurrentUserCalendars,
   getCurrentUserOrganizations,
   getCurrentUserSettings,
@@ -16,10 +17,11 @@ export default async function ProtectedLayout({
 }>) {
   const user = await requireAuthenticatedUser();
 
-  const [settings, { calendars: activeCalendars }, orgsResult] = await Promise.all([
+  const [settings, { calendars: activeCalendars }, orgsResult, activeOrg] = await Promise.all([
     getCurrentUserSettings(user.id),
     getCurrentUserCalendars(),
     getCurrentUserOrganizations(),
+    getCurrentUserActiveOrganization(),
   ]);
 
   const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
@@ -32,6 +34,7 @@ export default async function ProtectedLayout({
       timezone={settings?.timezone ?? 'Europe/Madrid'}
       showMedications={settings?.show_medications ?? true}
       organizations={organizations}
+      activeOrgId={activeOrg?.id ?? null}
     >
       {children}
     </ProtectedShell>

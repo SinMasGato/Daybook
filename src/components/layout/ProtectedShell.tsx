@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Building2,
   CalendarCheck2,
@@ -22,8 +23,10 @@ import { OfflineQueueSyncBanner } from '@/components/OfflineQueueSyncBanner';
 import type { Database } from '@/types/database';
 import {
   isCoworkerGroupOnlyView,
+  resolveActiveOrganization,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
+import { setActiveOrganizationAction } from '@/app/actions/organization';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import {
   getProtectedNavItems,
@@ -41,6 +44,7 @@ interface ProtectedShellProps {
   timezone: string;
   showMedications?: boolean;
   organizations?: OrganizationWithRole[];
+  activeOrgId?: string | null;
 }
 
 const NAV_ICONS: Record<ProtectedNavItem['href'], LucideIcon> = {
@@ -66,8 +70,11 @@ export function ProtectedShell({
   timezone,
   showMedications = true,
   organizations = [],
+  activeOrgId = null,
 }: ProtectedShellProps) {
-  const activeOrg = organizations[0] ?? null;
+  const router = useRouter();
+  const [switchingOrg, setSwitchingOrg] = useState(false);
+  const activeOrg = resolveActiveOrganization(organizations, activeOrgId);
   const pathname = usePathname();
   const employeeOnly = isEmployeeOnlyView(organizations);
   const coworkerOnly = isCoworkerGroupOnlyView(organizations);
@@ -98,10 +105,41 @@ export function ProtectedShell({
             <span className="hidden h-5 w-px bg-border-subtle sm:inline-block" aria-hidden="true" />
 
             <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-muted px-2.5 py-1 text-xs font-semibold text-ink">
-                <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
-                <span className="max-w-[170px] truncate sm:max-w-[240px]">{contextLabel}</span>
-              </span>
+              {organizations.length > 1 ? (
+                <div className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
+                  <select
+                    aria-label="Organización activa"
+                    disabled={switchingOrg}
+                    value={activeOrg?.id ?? ''}
+                    onChange={async (event) => {
+                      const nextId = event.target.value;
+                      if (!nextId || nextId === activeOrg?.id) return;
+                      setSwitchingOrg(true);
+                      try {
+                        const result = await setActiveOrganizationAction(nextId);
+                        if (result.ok) {
+                          router.refresh();
+                        }
+                      } finally {
+                        setSwitchingOrg(false);
+                      }
+                    }}
+                    className="max-w-[160px] truncate bg-transparent py-0.5 text-xs font-semibold text-ink outline-none disabled:opacity-60 sm:max-w-[220px]"
+                  >
+                    {organizations.map((org) => (
+                      <option key={org.id} value={org.id} className="bg-surface-card text-ink">
+                        {org.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-muted px-2.5 py-1 text-xs font-semibold text-ink">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
+                  <span className="max-w-[170px] truncate sm:max-w-[240px]">{contextLabel}</span>
+                </span>
+              )}
               <span className="hidden max-w-[200px] truncate text-xs text-ink-subtle md:inline">
                 {userEmail}
               </span>

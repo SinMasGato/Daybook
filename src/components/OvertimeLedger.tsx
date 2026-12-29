@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { resolveActiveOrganization } from '@/lib/services/organizationService';
 import {
   AlertTriangle,
   Ban,
@@ -73,6 +74,7 @@ interface OvertimeLedgerProps {
   quickActionOnLoad?: OvertimeQuickAction;
   initialCutoffReview?: boolean;
   organizations?: OrganizationWithRole[];
+  activeOrgId?: string | null;
   clockEntries?: TimeClockEntryRow[];
   holidayBalance?: HolidayBalanceLoadResult | null;
 }
@@ -96,12 +98,13 @@ export function OvertimeLedger({
   quickActionOnLoad = null,
   initialCutoffReview = false,
   organizations = [],
+  activeOrgId = null,
   clockEntries = [],
   holidayBalance = null,
 }: OvertimeLedgerProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
-  const defaultRequestOrgId = organizations[0]?.id ?? '';
+  const defaultRequestOrgId = resolveActiveOrganization(organizations, activeOrgId)?.id ?? '';
 
   const [formOpen, setFormOpen] = useState(openNewOnLoad);
   const [modalDraft, setModalDraft] = useState<OvertimeModalDraft | null>(() => {
