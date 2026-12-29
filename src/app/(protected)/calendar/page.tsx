@@ -8,6 +8,7 @@ import {
 } from '@/lib/services/organizationService';
 import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import { loadUserShiftTemplates } from '@/lib/services/shiftTemplateService';
+import { listOrgShiftSwaps } from '@/lib/services/shiftSwapService';
 import {
   getCurrentUserCalendars,
   getCurrentUserOrganizations,
@@ -70,7 +71,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const rangeStartIso = windowStart.toISOString();
   const rangeEndIso = windowEnd.toISOString();
 
-  const [calendarsContext, eventsResult, deptResult, empResult, shiftTemplatesResult] =
+  const [calendarsContext, eventsResult, deptResult, empResult, shiftTemplatesResult, shiftSwapsResult] =
     await Promise.all([
       getCurrentUserCalendars(),
       supabase
@@ -91,6 +92,9 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
           }))
         : Promise.resolve({ ok: false as const, error: '' }),
       loadUserShiftTemplates(supabase, user.id),
+      activeOrgId
+        ? listOrgShiftSwaps(supabase, activeOrgId)
+        : Promise.resolve({ ok: true as const, data: [], schemaPending: false }),
     ]);
 
   const departments: DepartmentRow[] = deptResult.ok ? deptResult.data : [];
@@ -139,6 +143,9 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       rosterName={rosterName}
       departments={visibleDepartments}
       employees={visibleEmployees}
+      swapTargetEmployees={employees}
+      initialShiftSwaps={shiftSwapsResult.ok ? shiftSwapsResult.data : []}
+      shiftSwapsSchemaPending={shiftSwapsResult.ok ? shiftSwapsResult.schemaPending : false}
       initialMonth={activeMonth}
       initialScope={initialScope}
       openNewOnLoad={openNewOnLoad}

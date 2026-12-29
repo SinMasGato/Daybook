@@ -23,6 +23,10 @@ import type { DepartmentRow, OvertimeEntryRow } from '@/lib/services/organizatio
 import { buildOvertimeCsv, reviewOvertimeWithAudit } from '@/lib/services/overtimeService';
 import { adjustApprovalSchema, rejectApprovalSchema } from '@/lib/validation/hr';
 import { formatMinutesToHoursMinutes, formatShortDateEs } from '@/lib/time';
+import {
+  resolveShiftSwapApprovalRequest,
+  type ShiftSwapRequestRow,
+} from '@/lib/services/shiftSwapService';
 import type { OrganizationRole } from '@/types/database';
 
 interface ApprovalsTabProps {
@@ -34,6 +38,9 @@ interface ApprovalsTabProps {
   overtimeEntries: OvertimeEntryRow[];
   members: MemberWithProfile[];
   departments: DepartmentRow[];
+  shiftSwaps?: ShiftSwapRequestRow[];
+  swapEventsById?: Record<string, { id: string; title: string; start_time: string; end_time: string }>;
+  swapsSchemaPending?: boolean;
   onNotice: (message: string) => void;
   onError: (message: string) => void;
 }
@@ -61,6 +68,9 @@ export function ApprovalsTab({
   overtimeEntries,
   members,
   departments,
+  shiftSwaps = [],
+  swapEventsById = {},
+  swapsSchemaPending = false,
   onNotice,
   onError,
 }: ApprovalsTabProps) {
@@ -286,6 +296,92 @@ export function ApprovalsTab({
 
   return (
     <div className="space-y-4">
+      {swapsSchemaPending ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+          Para gestionar aprobaciones de cambios de turno, aplica la migración 027_shift_swaps.sql en Supabase.
+        </div>
+      ) : null}
+
+      {shiftSwaps.some((s) => s.status === 'pending_approval') ? (
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Cambios de turno pendientes de aprobación
+          </h3>
+          <ul className="mt-3 space-y-2.5">
+            {shiftSwaps
+              .filter((s) => s.status === 'pending_approval')
+              .map((swap) => {
+                const reqMember = members.find((m) => m.user_id === swap.requester_user_id);
+                const tgtMember = members.find((m) => m.user_id === swap.target_user_id);
+                const reqEvent = swapEventsById[swap.requester_event_id];
+                const tgtEvent = swap.target_event_id ? swapEventsById[swap.target_event_id] : null;
+                return (
+                  <li
+                    key={swap.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-slate-900">
+                        {reqMember?.full_name ?? 'Empleado'} →{' '}
+                        {tgtMember?.full_name ?? 'Compañero'}
+                      </p>
+                      <p className="text-slate-600">
+                        Turno: {reqEvent ? `${reqEvent.start_time.slice(0, 10)} · ${reqEvent.title}` : swap.requester_event_id}
+                        {tgtEvent ? ` ⇄ ${tgtEvent.start_time.slice(0, 10)} · ${tgtEvent.title}` : ' (cesión directa)'}
+                      </p>
+                      {swap.note ? <p className="text-slate-500">Nota: {swap.note}</p> : null}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === swap.id}
+                        onClick={async () => {
+                          setBusyId(swap.id);
+                          const res = await resolveShiftSwapApprovalRequest(createClient(), {
+                            swapId: swap.id,
+                            approve: true,
+                          });
+                          setBusyId(null);
+                          if (res.ok) {
+                            onNotice('Cambio de turno aprobado y aplicado.');
+                            router.refresh();
+                          } else {
+                            onError(res.error);
+                          }
+                        }}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        Aprobar cambio
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === swap.id}
+                        onClick={async () => {
+                          setBusyId(swap.id);
+                          const res = await resolveShiftSwapApprovalRequest(createClient(), {
+                            swapId: swap.id,
+                            approve: false,
+                          });
+                          setBusyId(null);
+                          if (res.ok) {
+                            onNotice('Cambio de turno rechazado.');
+                            router.refresh();
+                          } else {
+                            onError(res.error);
+                          }
+                        }}
+                        className="rounded-lg border border-rose-200 px-3 py-1.5 font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                      >
+                        Rechazar cambio
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+          </ul>
+        </section>
+      ) : null}
+
       {/* Barra de filtros por tipo + exportación */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-1.5">

@@ -44,6 +44,12 @@ interface WeeklyScheduleMatrixProps {
     dateStr: string;
     block: DayShiftBlock | null;
   }) => void;
+  canProposeSwap?: boolean;
+  onProposeSwap?: (params: {
+    employee: EmployeeRow;
+    dateStr: string;
+    block: DayShiftBlock;
+  }) => void;
 }
 
 const WEEKDAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;
@@ -75,6 +81,8 @@ export function WeeklyScheduleMatrix({
   userId,
   rosterName,
   onCellClick,
+  canProposeSwap = false,
+  onProposeSwap,
 }: WeeklyScheduleMatrixProps) {
   const weekDates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDaysToIsoDate(weekStartDate, i)),
@@ -377,6 +385,8 @@ export function WeeklyScheduleMatrix({
                 minRestHours={minRestHours}
                 onlyBothOff={onlyBothOff}
                 onCellClick={onCellClick}
+                canProposeSwap={canProposeSwap}
+                onProposeSwap={onProposeSwap}
               />
             ))}
             {personalEventsByDate.total > 0 ? (
@@ -494,6 +504,8 @@ function SectionRows({
   minRestHours,
   onlyBothOff,
   onCellClick,
+  canProposeSwap = false,
+  onProposeSwap,
 }: {
   label: string;
   color: string;
@@ -508,6 +520,8 @@ function SectionRows({
   minRestHours: MinRestHours;
   onlyBothOff: boolean;
   onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
+  canProposeSwap?: boolean;
+  onProposeSwap?: WeeklyScheduleMatrixProps['onProposeSwap'];
 }) {
   return (
     <>
@@ -626,6 +640,15 @@ function SectionRows({
                       </span>
                     ) : null}
                   </button>
+                  {isOwnRow && block && canProposeSwap && onProposeSwap ? (
+                    <button
+                      type="button"
+                      onClick={() => onProposeSwap({ employee: row.employee, dateStr, block })}
+                      className="mt-1 inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 hover:bg-indigo-50"
+                    >
+                      Proponer cambio
+                    </button>
+                  ) : null}
                 </td>
               );
             })}

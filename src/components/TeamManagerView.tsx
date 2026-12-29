@@ -67,6 +67,8 @@ import { AccessAuditTab } from '@/components/team/AccessAuditTab';
 import { StructureTab } from '@/components/team/StructureTab';
 import { SquareIntegrationCard } from '@/components/SquareIntegrationCard';
 
+import type { ShiftSwapRequestRow } from '@/lib/services/shiftSwapService';
+
 interface TeamManagerViewProps {
   userId: string;
   schemaPending: boolean;
@@ -84,6 +86,9 @@ interface TeamManagerViewProps {
   orgEvents?: PayrollEventInput[];
   orgClockEntries?: TimeClockEntryRow[];
   timeZone?: string;
+  shiftSwaps?: ShiftSwapRequestRow[];
+  swapEventsById?: Record<string, { id: string; title: string; start_time: string; end_time: string }>;
+  swapsSchemaPending?: boolean;
   squareCallbackStatus?: string | null;
   initialJoinCode?: string | null;
 }
@@ -131,6 +136,9 @@ export function TeamManagerView({
   orgEvents = [],
   orgClockEntries = [],
   timeZone = 'Europe/Madrid',
+  shiftSwaps = [],
+  swapEventsById = {},
+  swapsSchemaPending = false,
   squareCallbackStatus = null,
   initialJoinCode = null,
 }: TeamManagerViewProps) {
@@ -1500,6 +1508,9 @@ export function TeamManagerView({
               overtimeEntries={overtimeEntries}
               members={members}
               departments={departments}
+              shiftSwaps={shiftSwaps}
+              swapEventsById={swapEventsById}
+              swapsSchemaPending={swapsSchemaPending}
               onNotice={(msg) => {
                 setError(null);
                 setNotice(msg);

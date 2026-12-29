@@ -15,6 +15,15 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  cancelShiftSwapRequest,
+  createShiftSwapRequest,
+  getShiftSwapStatusLabel,
+  hasActiveSwapForEvent,
+  resolveSwapTargetCandidates,
+  respondShiftSwapRequest,
+  type ShiftSwapRequestRow,
+} from '@/lib/services/shiftSwapService';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { WeeklyScheduleMatrix } from '@/components/WeeklyScheduleMatrix';
@@ -77,6 +86,9 @@ interface CalendarViewProps {
   loadedRange?: { start: string; end: string };
   initialShiftTemplates?: ShiftTemplateItem[];
   shiftTemplatesSchemaPending?: boolean;
+  swapTargetEmployees?: EmployeeRow[];
+  initialShiftSwaps?: ShiftSwapRequestRow[];
+  shiftSwapsSchemaPending?: boolean;
 }
 
 function addDays(dateStr: string, days: number): string {
@@ -111,8 +123,31 @@ export function CalendarView({
   loadedRange,
   initialShiftTemplates = [],
   shiftTemplatesSchemaPending = false,
+  swapTargetEmployees,
+  initialShiftSwaps = [],
+  shiftSwapsSchemaPending = false,
 }: CalendarViewProps) {
   const router = useRouter();
+  const [shiftSwaps, setShiftSwaps] = useState<ShiftSwapRequestRow[]>(initialShiftSwaps);
+  const [swapModal, setSwapModal] = useState<{
+    eventId: string;
+    dateStr: string;
+    label: string;
+  } | null>(null);
+  const [swapTargetUserId, setSwapTargetUserId] = useState<string>('');
+  const [swapTargetEventId, setSwapTargetEventId] = useState<string>('');
+  const [swapNote, setSwapNote] = useState<string>('');
+  const [swapBusy, setSwapBusy] = useState(false);
+  const [swapFeedback, setSwapFeedback] = useState<string | null>(null);
+
+  const swapCandidates = useMemo(
+    () =>
+      resolveSwapTargetCandidates({
+        employees: swapTargetEmployees ?? employees,
+        currentUserId: userId,
+      }),
+    [swapTargetEmployees, employees, userId],
+  );
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
   const defaultAnchor =
     initialMonth && initialMonth !== todayStr.slice(0, 7) ? `${initialMonth}-01` : todayStr;
@@ -1611,6 +1646,24 @@ export function CalendarView({
           canManage={canManage}
           userId={userId}
           rosterName={rosterName}
+          canProposeSwap={Boolean(activeOrgId && swapCandidates.length > 0 && !shiftSwapsSchemaPending)}
+          onProposeSwap={({ dateStr, block }) => {
+            const firstSeg = block.segments[0];
+            if (!firstSeg) return;
+            if (hasActiveSwapForEvent({ swaps: shiftSwaps, eventId: firstSeg.id })) {
+              setSwapFeedback('Este turno ya tiene una solicitud de cambio activa.');
+              return;
+            }
+            setSwapFeedback(null);
+            setSwapTargetUserId(swapCandidates[0]?.user_id ?? '');
+            setSwapTargetEventId('');
+            setSwapNote('');
+            setSwapModal({
+              eventId: firstSeg.id,
+              dateStr,
+              label: block.displayLabel,
+            });
+          }}
           onCellClick={({ employee, dateStr, block }) => {
             if (!canManage) return;
             setSelectedDate(dateStr);
@@ -1640,6 +1693,234 @@ export function CalendarView({
             });
           }}
         />
+      ) : null}
+
+      {activeOrgId && (shiftSwapsSchemaPending || shiftSwaps.length > 0 || swapFeedback) ? (
+        <section className="mt-4 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900">Cambios de turno</h3>
+            {swapFeedback ? (
+              <span className="text-xs font-medium text-indigo-700">{swapFeedback}</span>
+            ) : null}
+          </div>
+          {shiftSwapsSchemaPending ? (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Para activar los intercambios de turno, aplica la migración 027_shift_swaps.sql en Supabase.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {shiftSwaps
+                .filter((s) => s.requester_user_id === userId || s.target_user_id === userId)
+                .slice(0, 6)
+                .map((swap) => {
+                  const isIncoming = swap.target_user_id === userId;
+                  const canRespond = isIncoming && swap.status === 'pending_peer';
+                  const canCancel =
+                    swap.requester_user_id === userId &&
+                    (swap.status === 'pending_peer' || swap.status === 'pending_approval');
+                  return (
+                    <li
+                      key={swap.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <span className="font-semibold text-slate-800">
+                          {isIncoming ? 'Solicitud recibida' : 'Solicitud enviada'}
+                        </span>
+                        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700">
+                          {getShiftSwapStatusLabel(swap.status)}
+                        </span>
+                        {swap.note ? (
+                          <p className="mt-0.5 text-slate-600">{swap.note}</p>
+                        ) : null}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {canRespond ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={swapBusy}
+                              onClick={async () => {
+                                setSwapBusy(true);
+                                const res = await respondShiftSwapRequest(createClient(), {
+                                  swapId: swap.id,
+                                  accept: true,
+                                });
+                                setSwapBusy(false);
+                                if (res.ok) {
+                                  setShiftSwaps((prev) =>
+                                    prev.map((item) => (item.id === swap.id ? res.data : item)),
+                                  );
+                                  router.refresh();
+                                } else {
+                                  setSwapFeedback(res.error);
+                                }
+                              }}
+                              className="rounded-md bg-emerald-600 px-2.5 py-1 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              Aceptar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={swapBusy}
+                              onClick={async () => {
+                                setSwapBusy(true);
+                                const res = await respondShiftSwapRequest(createClient(), {
+                                  swapId: swap.id,
+                                  accept: false,
+                                });
+                                setSwapBusy(false);
+                                if (res.ok) {
+                                  setShiftSwaps((prev) =>
+                                    prev.map((item) => (item.id === swap.id ? res.data : item)),
+                                  );
+                                } else {
+                                  setSwapFeedback(res.error);
+                                }
+                              }}
+                              className="rounded-md border border-slate-300 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              Rechazar
+                            </button>
+                          </>
+                        ) : null}
+                        {canCancel ? (
+                          <button
+                            type="button"
+                            disabled={swapBusy}
+                            onClick={async () => {
+                              setSwapBusy(true);
+                              const res = await cancelShiftSwapRequest(createClient(), {
+                                swapId: swap.id,
+                                userId,
+                              });
+                              setSwapBusy(false);
+                              if (res.ok) {
+                                setShiftSwaps((prev) =>
+                                  prev.map((item) => (item.id === swap.id ? res.data : item)),
+                                );
+                              } else {
+                                setSwapFeedback(res.error);
+                              }
+                            }}
+                            className="rounded-md border border-rose-200 px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            Cancelar
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {swapModal && activeOrgId ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h3 className="text-base font-semibold text-slate-900">Proponer cambio de turno</h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Turno seleccionado: {swapModal.dateStr} · {swapModal.label}
+            </p>
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Compañera destino</label>
+                <select
+                  value={swapTargetUserId}
+                  onChange={(e) => {
+                    setSwapTargetUserId(e.target.value);
+                    setSwapTargetEventId('');
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {swapCandidates.map((cand) => (
+                    <option key={cand.id} value={cand.user_id}>
+                      {cand.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Turno a intercambiar (opcional, si vacío es cesión directa)
+                </label>
+                <select
+                  value={swapTargetEventId}
+                  onChange={(e) => setSwapTargetEventId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">Cesión directa (sin turno a cambio)</option>
+                  {events
+                    .filter((ev) => {
+                      const targetEmp = (swapTargetEmployees ?? employees).find(
+                        (emp) => emp.user_id === swapTargetUserId,
+                      );
+                      if (!targetEmp) return false;
+                      return (
+                        ev.employee_id === targetEmp.id ||
+                        (targetEmp.legacy_calendar_id ? ev.calendar_id === targetEmp.legacy_calendar_id : false)
+                      );
+                    })
+                    .slice(0, 20)
+                    .map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.start_time.slice(0, 10)} · {ev.title}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Nota (opcional)</label>
+                <textarea
+                  rows={2}
+                  maxLength={300}
+                  value={swapNote}
+                  onChange={(e) => setSwapNote(e.target.value)}
+                  placeholder="Ej. ¿Podemos cambiar el turno de mañana?"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={swapBusy}
+                onClick={() => setSwapModal(null)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                disabled={swapBusy || !swapTargetUserId}
+                onClick={async () => {
+                  setSwapBusy(true);
+                  const res = await createShiftSwapRequest(createClient(), {
+                    organization_id: activeOrgId,
+                    requester_user_id: userId,
+                    requester_event_id: swapModal.eventId,
+                    target_user_id: swapTargetUserId,
+                    target_event_id: swapTargetEventId || null,
+                    note: swapNote || null,
+                  });
+                  setSwapBusy(false);
+                  if (res.ok) {
+                    setShiftSwaps((prev) => [res.data, ...prev]);
+                    setSwapModal(null);
+                    setSwapFeedback('Solicitud de cambio enviada.');
+                  } else {
+                    setSwapFeedback(res.error);
+                  }
+                }}
+                className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                Enviar solicitud
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {/* Cuadrícula compacta mensual */}
