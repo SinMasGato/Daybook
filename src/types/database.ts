@@ -835,6 +835,11 @@ export interface Database {
           external_id?: string | null;
           external_synced_at?: string | null;
           voided_at?: string | null;
+          break_started_at?: string | null;
+          break_minutes_accumulated?: number;
+          adjusted_at?: string | null;
+          adjusted_by?: string | null;
+          adjustment_reason?: string | null;
           created_at: string;
         };
         Insert: {
@@ -856,6 +861,11 @@ export interface Database {
           external_id?: string | null;
           external_synced_at?: string | null;
           voided_at?: string | null;
+          break_started_at?: string | null;
+          break_minutes_accumulated?: number;
+          adjusted_at?: string | null;
+          adjusted_by?: string | null;
+          adjustment_reason?: string | null;
           created_at?: string;
         };
         Update: {
@@ -877,6 +887,11 @@ export interface Database {
           external_id?: string | null;
           external_synced_at?: string | null;
           voided_at?: string | null;
+          break_started_at?: string | null;
+          break_minutes_accumulated?: number;
+          adjusted_at?: string | null;
+          adjusted_by?: string | null;
+          adjustment_reason?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -1257,6 +1272,7 @@ export interface Database {
           p_organization_id?: string | null;
           p_shift_id?: string | null;
           p_notes?: string | null;
+          p_recorded_at?: string | null;
         };
         Returns: Database['public']['Tables']['time_clock_entries']['Row'];
       };
@@ -1264,6 +1280,28 @@ export interface Database {
         Args: {
           p_entry_id?: string | null;
           p_notes?: string | null;
+          p_recorded_at?: string | null;
+        };
+        Returns: Database['public']['Tables']['time_clock_entries']['Row'];
+      };
+      start_time_clock_break: {
+        Args: {
+          p_entry_id?: string | null;
+        };
+        Returns: Database['public']['Tables']['time_clock_entries']['Row'];
+      };
+      end_time_clock_break: {
+        Args: {
+          p_entry_id?: string | null;
+        };
+        Returns: Database['public']['Tables']['time_clock_entries']['Row'];
+      };
+      adjust_forgotten_time_clock_entry: {
+        Args: {
+          p_entry_id: string;
+          p_clock_out: string;
+          p_reason: string;
+          p_break_minutes?: number | null;
         };
         Returns: Database['public']['Tables']['time_clock_entries']['Row'];
       };

@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, Clock, Loader2, LogIn, LogOut } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Coffee, Loader2, LogIn, LogOut, Play, Wrench } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
+  adjustForgottenTimeClockEntry,
   clockInShift,
   clockOutShift,
+  endTimeClockBreak,
+  startTimeClockBreak,
   type TimeClockEntryRow,
 } from '@/lib/services/timeClockService';
 import { formatDurationMinutesCompact, formatTimeInZone } from '@/lib/time';
@@ -51,6 +54,10 @@ export function TimeClockWidget({
     isOrg: boolean;
   } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [adjustClockOutLocal, setAdjustClockOutLocal] = useState('');
+  const [adjustBreakMinutes, setAdjustBreakMinutes] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
 
   if (initialActiveEntry !== prevInitialEntry) {
     setPrevInitialEntry(initialActiveEntry);
@@ -69,6 +76,10 @@ export function TimeClockWidget({
     if (!Number.isFinite(startMs)) return 0;
     return Math.max(0, Math.floor((nowMs - startMs) / 60000));
   }, [activeEntry, nowMs]);
+
+  const isBreakActive = Boolean(activeEntry?.break_started_at);
+  const accumulatedBreakMinutes = activeEntry?.break_minutes_accumulated ?? 0;
+  const isLongOpenEntry = elapsedMinutes >= 720;
 
   const lastCompletedWithOvertime = useMemo(() => {
     if (lastOvertimeGenerated) return lastOvertimeGenerated;
@@ -148,8 +159,91 @@ export function TimeClockWidget({
     }
   }
 
+  async function handleStartBreak() {
+    if (busy || !activeEntry) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const result = await startTimeClockBreak(supabase, { entryId: activeEntry.id });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setActiveEntry(result.data);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEndBreak() {
+    if (busy || !activeEntry) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const result = await endTimeClockBreak(supabase, { entryId: activeEntry.id });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setActiveEntry(result.data);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAdjustForgotten(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !activeEntry) return;
+    setError(null);
+
+    if (!adjustClockOutLocal) {
+      setError('Indica la fecha y hora de salida.');
+      return;
+    }
+
+    const parsedDate = new Date(adjustClockOutLocal);
+    if (!Number.isFinite(parsedDate.getTime())) {
+      setError('La fecha y hora de salida no son válidas.');
+      return;
+    }
+
+    const parsedBreak =
+      adjustBreakMinutes.trim() === '' ? null : Number.parseInt(adjustBreakMinutes.trim(), 10);
+    if (parsedBreak !== null && (!Number.isInteger(parsedBreak) || parsedBreak < 0 || parsedBreak > 480)) {
+      setError('Los minutos de pausa deben estar entre 0 y 480.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const result = await adjustForgottenTimeClockEntry(supabase, {
+        entryId: activeEntry.id,
+        clockOutIso: parsedDate.toISOString(),
+        reason: adjustReason,
+        breakMinutes: parsedBreak,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setActiveEntry(null);
+      setAdjustOpen(false);
+      setAdjustClockOutLocal('');
+      setAdjustBreakMinutes('');
+      setAdjustReason('');
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+    <div className="rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span
@@ -205,15 +299,38 @@ export function TimeClockWidget({
             Pendiente de activar migración 011
           </div>
         ) : activeEntry ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleClockOut}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
-            Fichar salida
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isBreakActive ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleEndBreak}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 text-sm font-semibold text-amber-900 shadow-xs transition hover:bg-amber-100 disabled:opacity-60 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                Reanudar turno
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleStartBreak}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-sm font-semibold text-ink shadow-xs transition hover:border-brand-primary/40 disabled:opacity-60"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coffee className="h-4 w-4" />}
+                Iniciar pausa
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleClockOut}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-60 dark:bg-brand-primary dark:text-slate-950"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+              Fichar salida
+            </button>
+          </div>
         ) : (
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             {todayShifts.length > 0 ? (
@@ -248,6 +365,98 @@ export function TimeClockWidget({
           </div>
         )}
       </div>
+
+      {activeEntry ? (
+        <div className="mt-3 space-y-2 border-t border-border-subtle pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {isBreakActive ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-300">
+                  En pausa ahora
+                </span>
+              ) : null}
+              <span className="text-ink-subtle tabular-nums">
+                Pausa acumulada: <strong className="text-ink">{accumulatedBreakMinutes} min</strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAdjustOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                isLongOpenEntry
+                  ? 'border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200'
+                  : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+              }`}
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              ¿Olvidaste fichar salida? Ajustar cierre
+            </button>
+          </div>
+
+          {adjustOpen ? (
+            <form
+              onSubmit={handleAdjustForgotten}
+              className="grid grid-cols-1 gap-2.5 rounded-lg border border-border-subtle bg-surface-muted p-3 sm:grid-cols-3"
+            >
+              <div>
+                <label htmlFor="adjust-clock-out" className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                  Hora de salida real
+                </label>
+                <input
+                  id="adjust-clock-out"
+                  type="datetime-local"
+                  required
+                  value={adjustClockOutLocal}
+                  onChange={(e) => setAdjustClockOutLocal(e.target.value)}
+                  className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs text-ink outline-none focus:border-brand-primary"
+                />
+              </div>
+              <div>
+                <label htmlFor="adjust-break-min" className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                  Pausa (min, opcional)
+                </label>
+                <input
+                  id="adjust-break-min"
+                  type="number"
+                  min={0}
+                  max={480}
+                  placeholder={String(accumulatedBreakMinutes)}
+                  value={adjustBreakMinutes}
+                  onChange={(e) => setAdjustBreakMinutes(e.target.value)}
+                  className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs text-ink outline-none focus:border-brand-primary"
+                />
+              </div>
+              <div>
+                <label htmlFor="adjust-reason" className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                  Motivo del ajuste
+                </label>
+                <input
+                  id="adjust-reason"
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={300}
+                  placeholder="Ej. Olvidé fichar salida al terminar"
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs text-ink outline-none focus:border-brand-primary"
+                />
+              </div>
+              <div className="flex justify-end sm:col-span-3">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-60 dark:bg-brand-primary dark:text-slate-950"
+                >
+                  {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  Guardar ajuste
+                </button>
+              </div>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
 
       {lastCompletedWithOvertime && !activeEntry ? (
         <div

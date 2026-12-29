@@ -216,3 +216,99 @@ describe('voidOvertimeEntry', () => {
     });
   });
 });
+
+describe('pausas y ajustes de fichaje (migración 031)', () => {
+  it('computeNetWorkedMinutes descuenta pausas acumuladas con tope seguro', async () => {
+    const { computeNetWorkedMinutes } = await import('@/lib/services/timeClockService');
+    expect(
+      computeNetWorkedMinutes({
+        clockInIso: '2026-12-29T08:00:00.000Z',
+        clockOutIso: '2026-12-29T16:30:00.000Z',
+        breakMinutes: 30,
+      }),
+    ).toBe(480);
+
+    expect(
+      computeNetWorkedMinutes({
+        clockInIso: '2026-12-29T08:00:00.000Z',
+        clockOutIso: '2026-12-29T08:20:00.000Z',
+        breakMinutes: 45,
+      }),
+    ).toBe(0);
+  });
+
+  it('adjustTimeClockSchema valida motivo (3..300) y breakMinutes (0..480)', async () => {
+    const { adjustTimeClockSchema } = await import('@/lib/validation/timeClock');
+    const valid = adjustTimeClockSchema.safeParse({
+      entryId: '11111111-1111-4111-8111-111111111111',
+      clockOutIso: '2026-12-29T17:00:00.000Z',
+      reason: 'Olvidé fichar salida al terminar',
+      breakMinutes: 30,
+    });
+    expect(valid.success).toBe(true);
+
+    const shortReason = adjustTimeClockSchema.safeParse({
+      entryId: '11111111-1111-4111-8111-111111111111',
+      clockOutIso: '2026-12-29T17:00:00.000Z',
+      reason: 'ab',
+    });
+    expect(shortReason.success).toBe(false);
+
+    const invalidBreak = adjustTimeClockSchema.safeParse({
+      entryId: '11111111-1111-4111-8111-111111111111',
+      clockOutIso: '2026-12-29T17:00:00.000Z',
+      reason: 'Motivo válido',
+      breakMinutes: 500,
+    });
+    expect(invalidBreak.success).toBe(false);
+  });
+
+  it('startTimeClockBreak, endTimeClockBreak y adjustForgottenTimeClockEntry invocan sus RPCs', async () => {
+    const {
+      startTimeClockBreak,
+      endTimeClockBreak,
+      adjustForgottenTimeClockEntry,
+    } = await import('@/lib/services/timeClockService');
+
+    const mockEntry = {
+      id: '11111111-1111-4111-8111-111111111111',
+      clock_in: '2026-12-29T08:00:00.000Z',
+      clock_out: null,
+      break_started_at: '2026-12-29T12:00:00.000Z',
+      break_minutes_accumulated: 0,
+    };
+
+    const rpc = vi.fn().mockResolvedValue({ data: mockEntry, error: null });
+    const supabase = { rpc } as unknown as Parameters<typeof startTimeClockBreak>[0];
+
+    const startRes = await startTimeClockBreak(supabase, {
+      entryId: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(startRes.ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('start_time_clock_break', {
+      p_entry_id: '11111111-1111-4111-8111-111111111111',
+    });
+
+    const endRes = await endTimeClockBreak(supabase, {
+      entryId: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(endRes.ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('end_time_clock_break', {
+      p_entry_id: '11111111-1111-4111-8111-111111111111',
+    });
+
+    const adjRes = await adjustForgottenTimeClockEntry(supabase, {
+      entryId: '11111111-1111-4111-8111-111111111111',
+      clockOutIso: '2026-12-29T16:00:00.000Z',
+      reason: 'Olvidé fichar salida',
+      breakMinutes: 20,
+    });
+    expect(adjRes.ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('adjust_forgotten_time_clock_entry', {
+      p_entry_id: '11111111-1111-4111-8111-111111111111',
+      p_clock_out: '2026-12-29T16:00:00.000Z',
+      p_reason: 'Olvidé fichar salida',
+      p_break_minutes: 20,
+    });
+  });
+});
