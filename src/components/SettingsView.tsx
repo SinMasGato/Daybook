@@ -3,6 +3,12 @@
 import Link from 'next/link';
 import { SettingsDataAndAccountSection } from '@/components/settings/SettingsDataAndAccountSection';
 import { buildSafeShortcutUrl, getIosShortcutOptions } from '@/lib/navigation';
+import {
+  THEME_CHANGE_EVENT,
+  type ThemePreference,
+  readStoredThemePreference,
+  writeStoredThemePreference,
+} from '@/lib/theme';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -67,6 +73,7 @@ export function SettingsView({
   const [shift1hEnabled, setShift1hEnabled] = useState(initialShift1hEnabled);
   const [shift30mEnabled, setShift30mEnabled] = useState(initialShift30mEnabled);
   const [pushDiscreteMode, setPushDiscreteMode] = useState(initialPushDiscreteMode);
+  const [themePreference, setThemePreference] = useState<ThemePreference>('system');
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +101,17 @@ export function SettingsView({
   const [signingOut, setSigningOut] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncTheme = () => {
+      setThemePreference(readStoredThemePreference());
+    };
+    syncTheme();
+    window.addEventListener(THEME_CHANGE_EVENT, syncTheme);
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, syncTheme);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -589,11 +607,44 @@ export function SettingsView({
       ) : null}
 
       <form onSubmit={handleSaveSettings} className="space-y-2">
-        <h2 className="px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+        <h2 className="px-2 text-xs font-semibold tracking-wider text-ink-subtle uppercase">
           Preferencias
         </h2>
 
-        <div className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+        <div className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface-card shadow-sm">
+          <div className="p-4">
+            <p className="mb-2 text-xs font-semibold text-ink-muted">Apariencia</p>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Apariencia de la aplicación">
+              {(
+                [
+                  { value: 'light', label: 'Claro' },
+                  { value: 'dark', label: 'Oscuro' },
+                  { value: 'system', label: 'Sistema' },
+                ] as const
+              ).map((option) => {
+                const selected = themePreference === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setThemePreference(option.value);
+                      writeStoredThemePreference(option.value);
+                    }}
+                    className={`min-h-10 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      selected
+                        ? 'border-brand-primary bg-brand-primary/10 text-ink'
+                        : 'border-border-subtle bg-surface-muted text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="p-4">
             <label htmlFor="timezone" className="mb-1.5 block text-xs font-semibold text-stone-600">
               Zona horaria
