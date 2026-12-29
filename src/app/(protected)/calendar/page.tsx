@@ -11,6 +11,7 @@ import { isEmployeeOnlyView } from '@/lib/services/hrService';
 import { loadUserShiftTemplates } from '@/lib/services/shiftTemplateService';
 import { listOrgShiftSwaps } from '@/lib/services/shiftSwapService';
 import {
+  getCurrentUserActiveOrganization,
   getCurrentUserCalendars,
   getCurrentUserOrganizations,
   getCurrentUserSettings,
@@ -56,7 +57,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const openNewOnLoad = rawNew === 'true';
 
   const organizations: OrganizationWithRole[] = orgsResult.ok ? [...orgsResult.data] : [];
-  const primaryOrg = organizations[0] ?? null;
+  const primaryOrg = await getCurrentUserActiveOrganization();
   const activeOrgId = primaryOrg?.id ?? null;
   const employeeOnly = isEmployeeOnlyView(organizations);
   const canManage = primaryOrg

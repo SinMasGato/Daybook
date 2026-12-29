@@ -8,6 +8,7 @@ import {
   type EmployeeRow,
 } from '@/lib/services/organizationService';
 import {
+  getCurrentUserActiveOrganization,
   getCurrentUserCalendars,
   getCurrentUserOrganizations,
   getCurrentUserSettings,
@@ -188,7 +189,7 @@ export default async function TodayPage() {
   const recentClockEntries: TimeClockEntryRow[] = recentClockRes.ok ? recentClockRes.data : [];
 
   const organizations = orgsResult.ok ? [...orgsResult.data] : [];
-  const primaryOrg = organizations[0] ?? null;
+  const primaryOrg = await getCurrentUserActiveOrganization();
   const employeeOnly = isEmployeeOnlyView(organizations);
   const coworkerOnly = isCoworkerGroupOnlyView(organizations);
   const isPersonalFocusedView = employeeOnly || coworkerOnly;

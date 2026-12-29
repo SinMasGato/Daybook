@@ -12,6 +12,7 @@ import {
   type OvertimeEntryRow,
 } from '@/lib/services/organizationService';
 import {
+  getCurrentUserActiveOrganization,
   getCurrentUserOrganizations,
   getCurrentUserSettings,
   getRequestSupabase,
@@ -109,8 +110,9 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
 
   const requestedOrgId = Array.isArray(params.org) ? params.org[0] : params.org;
   const squareCallbackStatus = Array.isArray(params.square) ? params.square[0] : params.square;
+  const activeOrg = await getCurrentUserActiveOrganization();
   const selectedOrg =
-    organizations.find((o) => o.id === requestedOrgId) ?? organizations[0] ?? null;
+    organizations.find((o) => o.id === requestedOrgId) ?? activeOrg ?? organizations[0] ?? null;
 
   let members: MemberWithProfile[] = [];
   let overtimeEntries: OvertimeEntryRow[] = [];

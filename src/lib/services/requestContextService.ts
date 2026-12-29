@@ -1,11 +1,14 @@
 import { cache } from 'react';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import type { User } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import {
+  ACTIVE_ORG_COOKIE_NAME,
   isMissingSchemaError,
   listUserOrganizations,
+  resolveActiveOrganization,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import type { Result } from '@/lib/types/result';
@@ -199,3 +202,17 @@ export const getCurrentUserCalendars = cache(async (): Promise<UserCalendarsCont
 
   return { calendars: activeCalendars, trashedIds };
 });
+
+/**
+ * Devuelve la organización activa del usuario autenticado leyendo la cookie HTTP-only
+ * `daybook_active_org` con guardia anti-IDOR (cae a la primera membresía si no coincide).
+ */
+export const getCurrentUserActiveOrganization = cache(
+  async (): Promise<OrganizationWithRole | null> => {
+    const cookieStore = await cookies();
+    const preferredOrgId = cookieStore.get(ACTIVE_ORG_COOKIE_NAME)?.value ?? null;
+    const orgsResult = await getCurrentUserOrganizations();
+    if (!orgsResult.ok) return null;
+    return resolveActiveOrganization(orgsResult.data, preferredOrgId);
+  },
+);

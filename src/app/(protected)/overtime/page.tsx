@@ -17,6 +17,7 @@ import {
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
 import {
+  getCurrentUserActiveOrganization,
   getCurrentUserOrganizations,
   getCurrentUserSettings,
   getRequestSupabase,
@@ -213,6 +214,8 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   const initialMonthlySummaries = computeMonthlyOvertimeSummaries(totalsData);
   const initialTotalCount = entriesCount ?? entriesData.length;
 
+  const activeOrg = await getCurrentUserActiveOrganization();
+
   return (
     <OvertimeWorkspace
       userId={user.id}
@@ -230,6 +233,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       quickActionOnLoad={quickActionOnLoad}
       initialCutoffReview={initialCutoffReview}
       organizations={organizations}
+      activeOrgId={activeOrg?.id ?? null}
       clockEntries={clockEntries}
       initialYear={currentYear}
       initialHolidayBalance={initialHolidayBalance}
