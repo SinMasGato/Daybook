@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, OrganizationMode, OrganizationRole } from '@/types/database';
 import type { Result } from '@/lib/types/result';
@@ -842,4 +843,131 @@ export async function updateEmployee(
   }
 
   return { ok: true, data };
+}
+
+export const linkEmployeeToMemberSchema = z.object({
+  organizationId: z.string().uuid(),
+  employeeId: z.string().uuid(),
+  targetUserId: z.string().uuid(),
+  allowReassign: z.boolean().optional().default(false),
+  syncCalendarEvents: z.boolean().optional().default(true),
+});
+
+export type LinkEmployeeToMemberInput = z.infer<typeof linkEmployeeToMemberSchema>;
+
+export interface LinkEmployeeToMemberResult {
+  employee: EmployeeRow;
+  syncedEventsCount: number;
+}
+
+/**
+ * Vincula una ficha de empleado de `employees` con un miembro activo de `memberships`
+ * dentro de la misma organización y sincroniza eventos huérfanos de su calendario heredado.
+ */
+export async function linkEmployeeToMember(
+  supabase: SupabaseClient<Database>,
+  input: LinkEmployeeToMemberInput,
+): Promise<Result<LinkEmployeeToMemberResult>> {
+  const parsed = linkEmployeeToMemberSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: 'Datos de vinculación inválidos.', code: 'VALIDATION_ERROR' };
+  }
+
+  const { organizationId, employeeId, targetUserId, allowReassign, syncCalendarEvents } =
+    parsed.data;
+
+  const { data: employee, error: empError } = await supabase
+    .from('employees')
+    .select(EMPLOYEE_FULL_SELECT)
+    .eq('id', employeeId)
+    .eq('organization_id', organizationId)
+    .maybeSingle();
+
+  if (empError || !employee || !employee.is_active) {
+    return {
+      ok: false,
+      error: 'No se encontró la ficha activa en esta organización.',
+      code: 'EMPLOYEE_NOT_FOUND',
+    };
+  }
+
+  if (employee.user_id !== null && employee.user_id !== targetUserId && !allowReassign) {
+    return {
+      ok: false,
+      error: 'La ficha ya está vinculada a otro miembro.',
+      code: 'ALREADY_LINKED',
+    };
+  }
+
+  const { data: membership, error: memError } = await supabase
+    .from('memberships')
+    .select('id, status')
+    .eq('organization_id', organizationId)
+    .eq('user_id', targetUserId)
+    .maybeSingle();
+
+  if (memError || !membership || (membership.status && membership.status !== 'active')) {
+    return {
+      ok: false,
+      error: 'El usuario seleccionado no es un miembro activo de esta organización.',
+      code: 'MEMBER_NOT_FOUND',
+    };
+  }
+
+  const { data: duplicateEmp } = await supabase
+    .from('employees')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .eq('user_id', targetUserId)
+    .eq('is_active', true)
+    .neq('id', employeeId)
+    .maybeSingle();
+
+  if (duplicateEmp) {
+    return {
+      ok: false,
+      error: 'Este miembro ya tiene otra ficha activa vinculada.',
+      code: 'DUPLICATE_MEMBER_LINK',
+    };
+  }
+
+  const { data: updatedEmployee, error: updateError } = await supabase
+    .from('employees')
+    .update({ user_id: targetUserId })
+    .eq('id', employeeId)
+    .eq('organization_id', organizationId)
+    .select(EMPLOYEE_FULL_SELECT)
+    .single();
+
+  if (updateError || !updatedEmployee) {
+    return {
+      ok: false,
+      error: updateError?.message ?? 'No se pudo vincular la ficha al miembro.',
+      code: updateError?.code ?? 'UPDATE_ERROR',
+    };
+  }
+
+  let syncedEventsCount = 0;
+  if (syncCalendarEvents && updatedEmployee.legacy_calendar_id) {
+    const { data: syncedRows } = await supabase
+      .from('events')
+      .update({
+        employee_id: employeeId,
+        department_id: updatedEmployee.department_id ?? null,
+      })
+      .eq('organization_id', organizationId)
+      .eq('calendar_id', updatedEmployee.legacy_calendar_id)
+      .is('employee_id', null)
+      .select('id');
+
+    syncedEventsCount = syncedRows?.length ?? 0;
+  }
+
+  return {
+    ok: true,
+    data: {
+      employee: updatedEmployee,
+      syncedEventsCount,
+    },
+  };
 }

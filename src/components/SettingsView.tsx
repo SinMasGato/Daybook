@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, Bell, BellOff, Check, CheckCircle2, ChevronRight, Loader2, Send, ShieldCheck, Smartphone, Stethoscope, Users, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { MfaSetupCard } from '@/components/auth/MfaSetupCard';
+import { SquareIntegrationCard } from '@/components/SquareIntegrationCard';
 import { exportFullBackupPdf, filterActiveBackupEvents } from '@/lib/export/pdfReport';
 import { listRecentPersonalNotes } from '@/lib/services/personalNotesService';
 import {
@@ -31,6 +32,8 @@ interface SettingsViewProps {
   initialIcalToken?: string | null;
   isEmployeeOnly?: boolean;
   isCoworkerGroupOnly?: boolean;
+  squareOrganizationId?: string | null;
+  squareCallbackStatus?: string | null;
 }
 
 function generateSecureIcalToken(): string {
@@ -52,6 +55,8 @@ export function SettingsView({
   initialIcalToken = null,
   isEmployeeOnly = false,
   isCoworkerGroupOnly = false,
+  squareOrganizationId = null,
+  squareCallbackStatus = null,
 }: SettingsViewProps) {
   const router = useRouter();
   const [timezone, setTimezone] = useState(initialTimezone);
@@ -1001,6 +1006,23 @@ export function SettingsView({
           </ol>
         </div>
       </section>
+
+      {squareOrganizationId ? (
+        <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div>
+            <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
+              Integraciones
+            </p>
+            <h2 className="text-base font-bold text-[#0F172A]">Conectores del centro</h2>
+          </div>
+          <SquareIntegrationCard
+            organizationId={squareOrganizationId}
+            actorRole="owner"
+            timeZone={timezone}
+            initialCallbackStatus={squareCallbackStatus}
+          />
+        </section>
+      ) : null}
 
       <SettingsDataAndAccountSection
         userEmail={userEmail}

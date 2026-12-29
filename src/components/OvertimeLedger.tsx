@@ -878,13 +878,13 @@ export function OvertimeLedger({
       {/* Tarjeta resumen compacta para priorizar el historial visible */}
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 sm:flex sm:items-center sm:gap-5 sm:divide-x sm:border-0 sm:bg-transparent sm:py-0">
-            <div className="px-3 sm:px-0 sm:pr-5">
+          <div className="grid grid-cols-2 divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] sm:flex sm:items-center sm:gap-5 sm:divide-x sm:divide-y-0 sm:border-0 sm:bg-transparent sm:py-0">
+            <div className="col-span-2 px-3 py-2.5 sm:col-span-1 sm:px-0 sm:py-0 sm:pr-5">
               <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
                 Saldo neto
               </p>
               <p
-                className={`mt-0.5 text-lg font-bold tracking-tight tabular-nums sm:text-xl ${
+                className={`mt-0.5 whitespace-nowrap text-lg font-bold tracking-tight tabular-nums sm:text-xl ${
                   totals.net < 0 ? 'text-rose-700' : 'text-[#0F172A]'
                 }`}
               >
@@ -892,19 +892,19 @@ export function OvertimeLedger({
                 {formatMinutesToHoursMinutes(totals.net)}
               </p>
             </div>
-            <div className="px-3 sm:px-5">
+            <div className="border-r border-[#E2E8F0] px-3 py-2.5 sm:border-r-0 sm:px-5 sm:py-0">
               <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
                 Ganadas
               </p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-700 sm:text-lg">
+              <p className="mt-0.5 whitespace-nowrap text-base font-bold tabular-nums text-emerald-700 sm:text-lg">
                 +{formatMinutesToHoursMinutes(totals.earned)}
               </p>
             </div>
-            <div className="px-3 sm:px-5">
+            <div className="px-3 py-2.5 sm:px-5 sm:py-0">
               <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
                 Disfrutadas
               </p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-amber-700 sm:text-lg">
+              <p className="mt-0.5 whitespace-nowrap text-base font-bold tabular-nums text-amber-700 sm:text-lg">
                 -{formatMinutesToHoursMinutes(totals.used)}
               </p>
             </div>
@@ -934,7 +934,7 @@ export function OvertimeLedger({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <button
               type="button"
               onClick={() => openNewForm('earned')}
@@ -1123,7 +1123,7 @@ export function OvertimeLedger({
       {/* Historial */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <h2 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
               Historial
             </h2>
@@ -1140,7 +1140,7 @@ export function OvertimeLedger({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <select
               aria-label="Filtrar por estado"
               value={statusFilter}
@@ -1394,7 +1394,7 @@ export function OvertimeLedger({
                         placeholder="Ej: Registro duplicado tras ajuste de cuadrante"
                         className="min-h-11 w-full rounded-lg border border-rose-200 bg-white px-3 text-base text-[#0F172A] outline-none focus:border-rose-500 sm:text-sm"
                       />
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                         <button
                           type="button"
                           disabled={voidBusy}

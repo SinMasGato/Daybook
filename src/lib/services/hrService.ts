@@ -1,3 +1,5 @@
+import { normalizeRosterKey } from '@/lib/rosterMatching';
+import type { RosterEmployeeCandidate } from '@/lib/services/scheduleService';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, MembershipStatus, OrganizationRole } from '@/types/database';
 import type { Result } from '@/lib/types/result';
@@ -762,4 +764,61 @@ export function filterApprovalsForActor(params: {
     );
   }
   return [];
+}
+
+export interface ResolvedMemberDisplayName {
+  primaryName: string;
+  secondaryLabel: string | null;
+  linkedEmployee: (RosterEmployeeCandidate & { user_id?: string | null }) | null;
+}
+
+/**
+ * Prioriza el nombre operativo de la ficha activa de `employees` sobre
+ * nombres genéricos o derivados del prefijo de correo electrónico.
+ */
+export function resolveMemberDisplayName(params: {
+  member: Pick<MemberWithProfile, 'user_id' | 'full_name' | 'email'>;
+  employees: Array<RosterEmployeeCandidate & { user_id?: string | null }>;
+  rosterName?: string | null;
+}): ResolvedMemberDisplayName {
+  const { member, employees, rosterName } = params;
+  const activeEmployees = employees.filter((emp) => emp.is_active !== false);
+
+  let linkedEmployee =
+    activeEmployees.find((emp) => emp.user_id === member.user_id) ?? null;
+
+  if (!linkedEmployee && rosterName && rosterName.trim().length > 0) {
+    const normalizedRoster = normalizeRosterKey(rosterName);
+    linkedEmployee =
+      activeEmployees.find(
+        (emp) => normalizeRosterKey(emp.full_name) === normalizedRoster,
+      ) ?? null;
+  }
+
+  const rawMemberName = (member.full_name ?? '').trim();
+  const emailPrefix = (member.email ?? '').split('@')[0]?.trim() ?? '';
+  const isGenericOrEmailDerived =
+    rawMemberName.length === 0 ||
+    normalizeRosterKey(rawMemberName) === normalizeRosterKey('Sin nombre') ||
+    (emailPrefix.length > 0 &&
+      normalizeRosterKey(rawMemberName) === normalizeRosterKey(emailPrefix));
+
+  if (linkedEmployee && linkedEmployee.full_name.trim().length > 0) {
+    const primaryName =
+      isGenericOrEmailDerived ||
+      normalizeRosterKey(rawMemberName) !== normalizeRosterKey(linkedEmployee.full_name)
+        ? linkedEmployee.full_name.trim()
+        : rawMemberName;
+    return {
+      primaryName,
+      secondaryLabel: member.email ?? null,
+      linkedEmployee,
+    };
+  }
+
+  return {
+    primaryName: rawMemberName || 'Sin nombre',
+    secondaryLabel: member.email ?? null,
+    linkedEmployee: null,
+  };
 }
