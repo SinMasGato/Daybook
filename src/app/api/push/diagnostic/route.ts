@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { isMissingColumnError } from '@/lib/cron/reminders';
 import {
   fetchWorkEventsForUser,
-  isMissingColumnError,
   resolveUserWorkContext,
-} from '@/lib/cron/reminders';
+} from '@/lib/services/workContextService';
 import {
   isValidIanaTimezone,
   pushDiagnosticRequestSchema,

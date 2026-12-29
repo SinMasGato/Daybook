@@ -6,7 +6,7 @@ import {
   isCompanyManager,
   isValidIcalToken,
 } from '@/lib/export/ical';
-import { fetchWorkEventsForUser, resolveUserWorkContext } from '@/lib/cron/reminders';
+import { fetchWorkEventsForUser, resolveUserWorkContext } from '@/lib/services/workContextService';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
 import {
   checkAdminUserRateLimit,

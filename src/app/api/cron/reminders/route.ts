@@ -18,7 +18,6 @@ import {
   classifyNotificationReserveError,
   classifyPersonalReminderWindow,
   classifyShiftReminderWindow,
-  fetchWorkEventsForUser,
   formatPersonalNotificationTargetTime,
   isAuthorizedCronHeader,
   isMissingColumnError,
@@ -27,10 +26,13 @@ import {
   PAYROLL_CUTOFF_WINDOW_MINUTES,
   isPayrollCutoffDay,
   buildPayrollCutoffReminderPayload,
-  resolveUserWorkContext,
   shouldMaskPushContent,
   shouldSendMedicationReminders,
 } from '@/lib/cron/reminders';
+import {
+  fetchWorkEventsForUser,
+  resolveUserWorkContext,
+} from '@/lib/services/workContextService';
 import { resolvePayrollPeriodKey } from '@/lib/services/overtimeService';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
 import type { NotificationType } from '@/types/database';
