@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@/types/database';
+import type { Database, OvertimeCompensationMode, OvertimeEntryType } from '@/types/database';
+import { isMissingSchemaError } from '@/lib/services/organizationService';
 import {
   mapMedLogErrorMessage,
   validateQuickMedLogInput,
 } from '@/lib/validation/medications';
+import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overtime';
 
 export const OFFLINE_QUEUE_UPDATED_EVENT = 'daybook:offline-queue-updated';
 export const MAX_OFFLINE_QUEUE_ITEMS = 100;
@@ -25,9 +27,26 @@ export interface OfflineMedLogMutation {
   queuedAt: string; // ISO-8601
 }
 
-export interface OfflineQueueStorageAdapter {
-  getAll(): Promise<OfflineMedLogMutation[]>;
-  put(item: OfflineMedLogMutation): Promise<void>;
+export interface OfflineOvertimeMutation {
+  id: string; // `${userId}|overtime|${entryDate}|${entryType}|${eventId ?? 'none'}|${minutes}|${compensationMode}`
+  kind: 'overtime_entry';
+  userId: string;
+  entryDate: string; // YYYY-MM-DD
+  entryType: OvertimeEntryType;
+  minutes: number;
+  compensationMode: OvertimeCompensationMode;
+  eventId: string | null;
+  organizationId: string | null;
+  status: 'approved' | 'pending';
+  notes: string | null;
+  queuedAt: string; // ISO-8601
+}
+
+export type OfflineMutationItem = OfflineMedLogMutation | OfflineOvertimeMutation;
+
+export interface OfflineQueueStorageAdapter<T = OfflineMutationItem> {
+  getAll(): Promise<T[]>;
+  put(item: T): Promise<void>;
   delete(id: string): Promise<void>;
   clearUser?(userId: string): Promise<void>;
 }
@@ -40,21 +59,21 @@ export interface FlushOfflineMedResult {
   errorMessage: string | null;
 }
 
-const memoryFallbackStore = new Map<string, OfflineMedLogMutation>();
+const memoryFallbackStore = new Map<string, OfflineMutationItem>();
 
-function readSessionStorageItems(): OfflineMedLogMutation[] | null {
+function readSessionStorageItems(): OfflineMutationItem[] | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as OfflineMedLogMutation[]) : [];
+    return Array.isArray(parsed) ? (parsed as OfflineMutationItem[]) : [];
   } catch {
     return null;
   }
 }
 
-function writeSessionStorageItems(items: OfflineMedLogMutation[]): boolean {
+function writeSessionStorageItems(items: OfflineMutationItem[]): boolean {
   if (typeof window === 'undefined') return false;
   try {
     window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(items));
@@ -265,15 +284,121 @@ function isPermanentIntegrityError(error: unknown): boolean {
   return code === '23503';
 }
 
+export function buildOvertimeMutationId(input: {
+  userId: string;
+  entryDate: string;
+  entryType: OvertimeEntryType;
+  eventId: string | null;
+  minutes: number;
+  compensationMode: OvertimeCompensationMode;
+}): string {
+  return `${input.userId}|overtime|${input.entryDate}|${input.entryType}|${input.eventId ?? 'none'}|${input.minutes}|${input.compensationMode}`;
+}
+
+export async function listPendingOfflineMutations(
+  userId: string,
+  storage: OfflineQueueStorageAdapter = getDefaultStorageAdapter(),
+): Promise<OfflineMutationItem[]> {
+  if (!userId) return [];
+  const all = await storage.getAll();
+  return all
+    .filter((item) => item.userId === userId)
+    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+}
+
 export async function listPendingOfflineMedMutations(
   userId: string,
   storage: OfflineQueueStorageAdapter = getDefaultStorageAdapter(),
 ): Promise<OfflineMedLogMutation[]> {
-  if (!userId) return [];
+  const all = await listPendingOfflineMutations(userId, storage);
+  return all.filter((item): item is OfflineMedLogMutation => item.kind === 'med_log');
+}
+
+export async function enqueueOfflineOvertimeMutation(
+  input: {
+    userId: string;
+    entryDate: string;
+    entryType: OvertimeEntryType;
+    minutes: number;
+    compensationMode: OvertimeCompensationMode;
+    eventId: string | null;
+    organizationId: string | null;
+    status: 'approved' | 'pending';
+    notes: string | null;
+  },
+  storage: OfflineQueueStorageAdapter = getDefaultStorageAdapter(),
+): Promise<
+  | { ok: true; item: OfflineOvertimeMutation; pendingCount: number }
+  | { ok: false; error: string }
+> {
+  if (!input.userId || !input.userId.trim()) {
+    return { ok: false, error: 'Usuario no autenticado.' };
+  }
+  if (input.status !== 'approved' && input.status !== 'pending') {
+    return { ok: false, error: 'Estado de horas extras inválido.' };
+  }
+
+  const parsedEntry = overtimeEntrySchema.safeParse({
+    entry_date: input.entryDate,
+    entry_type: input.entryType,
+    minutes: input.minutes,
+    compensation_mode: input.compensationMode,
+    event_id: input.eventId,
+    notes: input.notes,
+  });
+  if (!parsedEntry.success) {
+    return { ok: false, error: parsedEntry.error.issues[0]?.message ?? 'Datos inválidos.' };
+  }
+
+  const parsedOrg = overtimeOrgIdSchema.safeParse(input.organizationId);
+  if (!parsedOrg.success) {
+    return { ok: false, error: 'Organización inválida.' };
+  }
+
+  const id = buildOvertimeMutationId({
+    userId: input.userId,
+    entryDate: parsedEntry.data.entry_date,
+    entryType: parsedEntry.data.entry_type,
+    eventId: parsedEntry.data.event_id ?? null,
+    minutes: parsedEntry.data.minutes,
+    compensationMode: parsedEntry.data.compensation_mode,
+  });
+
   const all = await storage.getAll();
-  return all
-    .filter((item) => item.userId === userId && item.kind === 'med_log')
-    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+  const exists = all.some((existing) => existing.id === id);
+
+  if (!exists && all.length >= MAX_OFFLINE_QUEUE_ITEMS) {
+    const sorted = [...all].sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+    const toRemove = sorted.slice(0, all.length - MAX_OFFLINE_QUEUE_ITEMS + 1);
+    for (const stale of toRemove) {
+      await storage.delete(stale.id);
+    }
+  }
+
+  const item: OfflineOvertimeMutation = {
+    id,
+    kind: 'overtime_entry',
+    userId: input.userId,
+    entryDate: parsedEntry.data.entry_date,
+    entryType: parsedEntry.data.entry_type,
+    minutes: parsedEntry.data.minutes,
+    compensationMode: parsedEntry.data.compensation_mode,
+    eventId: parsedEntry.data.event_id ?? null,
+    organizationId: parsedOrg.data ?? null,
+    status: input.status,
+    notes: parsedEntry.data.notes ?? null,
+    queuedAt: new Date().toISOString(),
+  };
+
+  await storage.put(item);
+  emitQueueUpdated();
+
+  const pending = await listPendingOfflineMutations(input.userId, storage);
+  return {
+    ok: true,
+    item,
+    pendingCount: pending.length,
+  };
 }
 
 export async function enqueueOfflineMedMutation(
@@ -346,6 +471,14 @@ export async function flushOfflineMedMutations(params: {
   currentUserId: string;
   storage?: OfflineQueueStorageAdapter;
 }): Promise<FlushOfflineMedResult> {
+  return flushOfflineMutations(params);
+}
+
+export async function flushOfflineMutations(params: {
+  supabase: SupabaseClient<Database>;
+  currentUserId: string;
+  storage?: OfflineQueueStorageAdapter;
+}): Promise<FlushOfflineMedResult> {
   const storage = params.storage ?? getDefaultStorageAdapter();
   if (!params.currentUserId) {
     return {
@@ -357,7 +490,7 @@ export async function flushOfflineMedMutations(params: {
     };
   }
 
-  const pending = await listPendingOfflineMedMutations(params.currentUserId, storage);
+  const pending = await listPendingOfflineMutations(params.currentUserId, storage);
   if (pending.length === 0) {
     return {
       syncedCount: 0,
@@ -373,6 +506,182 @@ export async function flushOfflineMedMutations(params: {
 
   for (let i = 0; i < pending.length; i += 1) {
     const item = pending[i];
+    if (item.kind === 'overtime_entry') {
+      const parsedEntry = overtimeEntrySchema.safeParse({
+        entry_date: item.entryDate,
+        entry_type: item.entryType,
+        minutes: item.minutes,
+        compensation_mode: item.compensationMode,
+        event_id: item.eventId,
+        notes: item.notes,
+      });
+      const parsedOrg = overtimeOrgIdSchema.safeParse(item.organizationId);
+      if (!parsedEntry.success || !parsedOrg.success) {
+        await storage.delete(item.id);
+        mutatedQueue = true;
+        continue;
+      }
+
+      try {
+        let dupQuery = params.supabase
+          .from('overtime_entries')
+          .select('id')
+          .eq('user_id', params.currentUserId)
+          .eq('entry_date', parsedEntry.data.entry_date)
+          .eq('entry_type', parsedEntry.data.entry_type)
+          .eq('minutes', parsedEntry.data.minutes)
+          .is('voided_at', null);
+
+        dupQuery =
+          item.eventId === null
+            ? dupQuery.is('event_id', null)
+            : dupQuery.eq('event_id', item.eventId);
+
+        const { data: existingRows, error: dupError } = await dupQuery.limit(1);
+
+        if (dupError) {
+          if (isAuthOrRlsError(dupError)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: true,
+              networkError: false,
+              errorMessage: dupError.message,
+            };
+          }
+          if (isOfflineNetworkError(dupError)) {
+            if (mutatedQueue) emitQueueUpdated();
+            const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+            return {
+              syncedCount,
+              remainingCount: remaining.length,
+              authError: false,
+              networkError: true,
+              errorMessage: null,
+            };
+          }
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: false,
+            networkError: false,
+            errorMessage: dupError.message,
+          };
+        }
+
+        if (existingRows && existingRows.length > 0) {
+          await storage.delete(item.id);
+          syncedCount += 1;
+          mutatedQueue = true;
+          continue;
+        }
+
+        const basePayload = {
+          user_id: params.currentUserId,
+          organization_id: parsedOrg.data ?? null,
+          event_id: parsedEntry.data.event_id ?? null,
+          entry_date: parsedEntry.data.entry_date,
+          entry_type: parsedEntry.data.entry_type,
+          minutes: parsedEntry.data.minutes,
+          status: item.status,
+          notes: parsedEntry.data.notes ?? null,
+        };
+
+        let { error } = await params.supabase.from('overtime_entries').insert({
+          ...basePayload,
+          compensation_mode: parsedEntry.data.compensation_mode,
+        });
+
+        if (error && isMissingSchemaError(error)) {
+          const fallbackRes = await params.supabase.from('overtime_entries').insert(basePayload);
+          error = fallbackRes.error;
+        }
+
+        if (!error) {
+          await storage.delete(item.id);
+          syncedCount += 1;
+          mutatedQueue = true;
+          continue;
+        }
+
+        if (isAuthOrRlsError(error)) {
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: true,
+            networkError: false,
+            errorMessage: error.message,
+          };
+        }
+
+        if (isOfflineNetworkError(error)) {
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: false,
+            networkError: true,
+            errorMessage: null,
+          };
+        }
+
+        if (isPermanentIntegrityError(error)) {
+          await storage.delete(item.id);
+          mutatedQueue = true;
+          continue;
+        }
+
+        if (mutatedQueue) emitQueueUpdated();
+        const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+        return {
+          syncedCount,
+          remainingCount: remaining.length,
+          authError: false,
+          networkError: false,
+          errorMessage: error.message,
+        };
+      } catch (caught) {
+        if (isAuthOrRlsError(caught)) {
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: true,
+            networkError: false,
+            errorMessage: caught instanceof Error ? caught.message : 'Error de autenticación.',
+          };
+        }
+        if (isOfflineNetworkError(caught)) {
+          if (mutatedQueue) emitQueueUpdated();
+          const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+          return {
+            syncedCount,
+            remainingCount: remaining.length,
+            authError: false,
+            networkError: true,
+            errorMessage: null,
+          };
+        }
+        if (mutatedQueue) emitQueueUpdated();
+        const remaining = await listPendingOfflineMutations(params.currentUserId, storage);
+        return {
+          syncedCount,
+          remainingCount: remaining.length,
+          authError: false,
+          networkError: false,
+          errorMessage: caught instanceof Error ? caught.message : 'Error al sincronizar horas extras.',
+        };
+      }
+    }
+
     const validation = validateQuickMedLogInput({
       userId: item.userId,
       medicationId: item.medicationId,

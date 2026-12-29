@@ -4,6 +4,10 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import {
+  enqueueOfflineOvertimeMutation,
+  isOfflineNetworkError,
+} from '@/lib/offlineMutationQueue';
 import type { Database, OvertimeCompensationMode, OvertimeEntryType } from '@/types/database';
 import { formatMinutesToHoursMinutes } from '@/lib/time';
 import { overtimeEntrySchema, overtimeOrgIdSchema } from '@/lib/validation/overtime';
@@ -355,6 +359,7 @@ function OvertimeEntryForm({
     }
 
     setSaving(true);
+    let queueOffline: (() => Promise<void>) | null = null;
     try {
       const supabase = createClient();
       const orgIdToSave = parsedOrgId.data;
@@ -373,6 +378,30 @@ function OvertimeEntryForm({
         ...basePayload,
         compensation_mode: parsed.data.compensation_mode,
       };
+
+      queueOffline = async () => {
+        const queued = await enqueueOfflineOvertimeMutation({
+          userId,
+          entryDate: parsed.data.entry_date,
+          entryType: parsed.data.entry_type,
+          minutes: parsed.data.minutes,
+          compensationMode: parsed.data.compensation_mode,
+          eventId: parsed.data.event_id ?? null,
+          organizationId: orgIdToSave,
+          status: resolvedStatus,
+          notes: parsed.data.notes ?? null,
+        });
+        if (queued.ok) {
+          setSchemaFallbackNotice('Guardado sin conexión · se enviará al recuperar cobertura');
+        } else {
+          setFormError(queued.error);
+        }
+      };
+
+      if (!editingEntry && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        await queueOffline();
+        return;
+      }
 
       let { error } = editingEntry
         ? await supabase
@@ -402,6 +431,10 @@ function OvertimeEntryForm({
       }
 
       if (error) {
+        if (!editingEntry && isOfflineNetworkError(error)) {
+          await queueOffline();
+          return;
+        }
         setFormError('No se pudo guardar el registro. Inténtalo de nuevo.');
         setSaving(false);
         return;
@@ -409,7 +442,11 @@ function OvertimeEntryForm({
 
       onClose();
       router.refresh();
-    } catch {
+    } catch (caught) {
+      if (!editingEntry && isOfflineNetworkError(caught) && queueOffline) {
+        await queueOffline();
+        return;
+      }
       setFormError('Error de conexión al guardar el registro.');
     } finally {
       setSaving(false);

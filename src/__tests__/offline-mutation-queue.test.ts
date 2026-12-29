@@ -1,17 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildMedLogMutationId,
+  buildOvertimeMutationId,
   enqueueOfflineMedMutation,
+  enqueueOfflineOvertimeMutation,
   flushOfflineMedMutations,
+  flushOfflineMutations,
   isOfflineNetworkError,
   listPendingOfflineMedMutations,
+  listPendingOfflineMutations,
   MAX_OFFLINE_QUEUE_ITEMS,
   type OfflineMedLogMutation,
+  type OfflineMutationItem,
   type OfflineQueueStorageAdapter,
 } from '@/lib/offlineMutationQueue';
 
-function createMemoryStorage(initial: OfflineMedLogMutation[] = []): OfflineQueueStorageAdapter {
-  const map = new Map<string, OfflineMedLogMutation>(initial.map((item) => [item.id, item]));
+function createMemoryStorage(initial: OfflineMutationItem[] = []): OfflineQueueStorageAdapter {
+  const map = new Map<string, OfflineMutationItem>(initial.map((item) => [item.id, item]));
   return {
     async getAll() {
       return Array.from(map.values());
@@ -148,8 +153,8 @@ describe('offlineMutationQueue', () => {
 
     const all = await storage.getAll();
     expect(all).toHaveLength(MAX_OFFLINE_QUEUE_ITEMS);
-    expect(all.some((item) => item.scheduledTime === '00:00')).toBe(false);
-    expect(all.some((item) => item.logDate === '2026-12-29')).toBe(true);
+    expect(all.some((item) => item.kind === 'med_log' && item.scheduledTime === '00:00')).toBe(false);
+    expect(all.some((item) => item.kind === 'med_log' && item.logDate === '2026-12-29')).toBe(true);
   });
 
   it('detecta errores de red y excluye errores auth/RLS', () => {
@@ -226,5 +231,169 @@ describe('offlineMutationQueue', () => {
 
     expect(result.authError).toBe(false);
     expect(result.remainingCount).toBe(0);
+  });
+
+  it('deduplica encolados offline de overtime_entry por clave natural', async () => {
+    const storage = createMemoryStorage();
+    const input = {
+      userId: USER_A,
+      entryDate: '2026-12-29',
+      entryType: 'earned' as const,
+      minutes: 30,
+      compensationMode: 'time_off' as const,
+      eventId: null,
+      organizationId: null,
+      status: 'approved' as const,
+      notes: 'Salí tarde',
+    };
+
+    const first = await enqueueOfflineOvertimeMutation(input, storage);
+    const second = await enqueueOfflineOvertimeMutation(input, storage);
+
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    const pending = await listPendingOfflineMutations(USER_A, storage);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].id).toBe(buildOvertimeMutationId(input));
+  });
+
+  it('verifica duplicado activo con .is(event_id, null) y no inserta si ya existe en overtime_entries', async () => {
+    const storage = createMemoryStorage();
+    await enqueueOfflineOvertimeMutation(
+      {
+        userId: USER_A,
+        entryDate: '2026-12-29',
+        entryType: 'earned',
+        minutes: 30,
+        compensationMode: 'time_off',
+        eventId: null,
+        organizationId: null,
+        status: 'approved',
+        notes: null,
+      },
+      storage,
+    );
+
+    const insertMock = vi.fn();
+    const limitMock = vi.fn().mockResolvedValue({ data: [{ id: 'existing-1' }], error: null });
+    const isEventNullMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const isVoidedMock = vi.fn().mockReturnValue({ is: isEventNullMock });
+    const eqMinutes = vi.fn().mockReturnValue({ is: isVoidedMock });
+    const eqType = vi.fn().mockReturnValue({ eq: eqMinutes });
+    const eqDate = vi.fn().mockReturnValue({ eq: eqType });
+    const eqUser = vi.fn().mockReturnValue({ eq: eqDate });
+    const selectMock = vi.fn().mockReturnValue({ eq: eqUser });
+
+    const supabaseMock = {
+      from: () => ({ select: selectMock, insert: insertMock }),
+    };
+
+    const result = await flushOfflineMutations({
+      supabase: supabaseMock as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'],
+      currentUserId: USER_A,
+      storage,
+    });
+
+    expect(isEventNullMock).toHaveBeenCalledWith('event_id', null);
+    expect(insertMock).not.toHaveBeenCalled();
+    expect(result.syncedCount).toBe(1);
+    expect(result.remainingCount).toBe(0);
+  });
+
+  it('aplica fallback pre-024 sin compensation_mode si falta la columna', async () => {
+    const storage = createMemoryStorage();
+    await enqueueOfflineOvertimeMutation(
+      {
+        userId: USER_A,
+        entryDate: '2026-12-29',
+        entryType: 'earned',
+        minutes: 45,
+        compensationMode: 'paid',
+        eventId: null,
+        organizationId: null,
+        status: 'approved',
+        notes: null,
+      },
+      storage,
+    );
+
+    const insertMock = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { code: '42703', message: 'column compensation_mode does not exist' } })
+      .mockResolvedValueOnce({ error: null });
+    const limitMock = vi.fn().mockResolvedValue({ data: [], error: null });
+    const isEventNullMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const isVoidedMock = vi.fn().mockReturnValue({ is: isEventNullMock });
+    const eqMinutes = vi.fn().mockReturnValue({ is: isVoidedMock });
+    const eqType = vi.fn().mockReturnValue({ eq: eqMinutes });
+    const eqDate = vi.fn().mockReturnValue({ eq: eqType });
+    const eqUser = vi.fn().mockReturnValue({ eq: eqDate });
+    const selectMock = vi.fn().mockReturnValue({ eq: eqUser });
+
+    const supabaseMock = {
+      from: () => ({ select: selectMock, insert: insertMock }),
+    };
+
+    const result = await flushOfflineMutations({
+      supabase: supabaseMock as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'],
+      currentUserId: USER_A,
+      storage,
+    });
+
+    expect(insertMock).toHaveBeenCalledTimes(2);
+    expect(insertMock.mock.calls[1][0]).not.toHaveProperty('compensation_mode');
+    expect(result.syncedCount).toBe(1);
+    expect(result.remainingCount).toBe(0);
+  });
+
+  it('detiene el bucle ante error auth/MFA y descarta 23503 en overtime_entry', async () => {
+    const storage = createMemoryStorage();
+    await enqueueOfflineOvertimeMutation(
+      {
+        userId: USER_A,
+        entryDate: '2026-12-29',
+        entryType: 'earned',
+        minutes: 30,
+        compensationMode: 'time_off',
+        eventId: null,
+        organizationId: null,
+        status: 'approved',
+        notes: null,
+      },
+      storage,
+    );
+
+    const insertMock = vi
+      .fn()
+      .mockResolvedValueOnce({ error: { status: 403, code: '42501', message: 'check_mfa_aal2' } })
+      .mockResolvedValueOnce({ error: { code: '23503', message: 'foreign key violation' } });
+    const limitMock = vi.fn().mockResolvedValue({ data: [], error: null });
+    const isEventNullMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const isVoidedMock = vi.fn().mockReturnValue({ is: isEventNullMock });
+    const eqMinutes = vi.fn().mockReturnValue({ is: isVoidedMock });
+    const eqType = vi.fn().mockReturnValue({ eq: eqMinutes });
+    const eqDate = vi.fn().mockReturnValue({ eq: eqType });
+    const eqUser = vi.fn().mockReturnValue({ eq: eqDate });
+    const selectMock = vi.fn().mockReturnValue({ eq: eqUser });
+
+    const supabaseMock = {
+      from: () => ({ select: selectMock, insert: insertMock }),
+    };
+
+    const r1 = await flushOfflineMutations({
+      supabase: supabaseMock as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'],
+      currentUserId: USER_A,
+      storage,
+    });
+    expect(r1.authError).toBe(true);
+    expect(r1.remainingCount).toBe(1);
+
+    const r2 = await flushOfflineMutations({
+      supabase: supabaseMock as unknown as Parameters<typeof flushOfflineMutations>[0]['supabase'],
+      currentUserId: USER_A,
+      storage,
+    });
+    expect(r2.authError).toBe(false);
+    expect(r2.remainingCount).toBe(0);
   });
 });
