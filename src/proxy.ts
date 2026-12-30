@@ -102,6 +102,7 @@ export async function proxy(request: NextRequest) {
     );
 
     let isManager = false;
+    // No cachear isManager en cookie: un ascenso a mando o cambio de rol debe activar require_manager_2fa de inmediato en aal1.
     if ((aalData?.currentLevel ?? 'aal1') !== 'aal2' && aalData?.nextLevel !== 'aal2' && !hasVerifiedFactor) {
       const { data: companyManagerMemberships, error: companyManagerError } = await supabase
         .from('memberships')

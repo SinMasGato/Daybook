@@ -277,7 +277,6 @@ export function TimeClockWidget({
         return;
       }
       setActiveEntry(result.data);
-      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -295,7 +294,6 @@ export function TimeClockWidget({
         return;
       }
       setActiveEntry(result.data);
-      router.refresh();
     } finally {
       setBusy(false);
     }
