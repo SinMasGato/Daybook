@@ -5,24 +5,17 @@ import { useRouter } from 'next/navigation';
 import { resolveActiveOrganization } from '@/lib/services/organizationService';
 import {
   AlertTriangle,
-  Ban,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  Copy,
-  Download,
-  FileText,
-  Loader2,
-  Pencil,
   Plus,
-  RotateCcw,
   Settings2,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { ScreenshotImporter } from '@/components/ScreenshotImporter';
 import { OvertimeEntryModal, type OvertimeModalDraft } from '@/components/overtime/OvertimeEntryModal';
+import { OvertimeCutoffReviewBanner } from '@/components/overtime/OvertimeCutoffReviewBanner';
+import { OvertimePayrollSettingsModal } from '@/components/overtime/OvertimePayrollSettingsModal';
+import { OvertimeExportMenu } from '@/components/overtime/OvertimeExportMenu';
+import { OvertimeEntryList } from '@/components/overtime/OvertimeEntryList';
 import { exportOvertimePdf, formatLoggedTimestampEs } from '@/lib/export/pdfReport';
 import { voidOvertimeEntry, type TimeClockEntryRow } from '@/lib/services/timeClockService';
 import type { Database, OvertimeEntryType } from '@/types/database';
@@ -38,7 +31,6 @@ import {
   computeOvertimeCompensationSummary,
   computeOvertimeSummary,
   estimateGrossPayCents,
-  formatPayrollPeriodLabel,
   resolvePayrollPeriodKey,
   selectDefaultTodayWorkEvent,
   type OvertimeCompensationSummary,
@@ -833,64 +825,18 @@ export function OvertimeLedger({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {entries.length > 0 || hasValidHolidayBalance ? (
-            <div ref={exportMenuRef} className="relative">
-              <button
-                type="button"
-                aria-expanded={exportMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setExportMenuOpen((prev) => !prev)}
-                className="inline-flex min-h-10 select-none items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
-              >
-                {exportingPdf ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1E3A8A]" />
-                ) : (
-                  <Download className="h-3.5 w-3.5 text-[#64748B]" />
-                )}
-                <span>{copiedSummary ? '¡Resumen copiado!' : 'Exportar'}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />
-              </button>
-
-              {exportMenuOpen ? (
-                <div
-                  role="menu"
-                  className="absolute right-0 z-20 mt-1.5 w-52 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-lg"
-                >
-                  {canExportPdf ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleExportPdf}
-                      className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                    >
-                      <FileText className="h-4 w-4 text-[#1E3A8A]" />
-                      Exportar PDF
-                    </button>
-                  ) : null}
-                  {entries.length > 0 ? (
-                    <>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleExportCsv}
-                        className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                      >
-                        <Download className="h-4 w-4 text-[#64748B]" />
-                        Excel (CSV)
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleCopyMonthSummary}
-                        className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                      >
-                        <Copy className="h-4 w-4 text-[#64748B]" />
-                        Copiar resumen
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+            <OvertimeExportMenu
+              menuRef={exportMenuRef}
+              open={exportMenuOpen}
+              exportingPdf={exportingPdf}
+              copiedSummary={copiedSummary}
+              canExportPdf={canExportPdf}
+              hasEntries={entries.length > 0}
+              onToggle={() => setExportMenuOpen((prev) => !prev)}
+              onExportPdf={handleExportPdf}
+              onExportCsv={handleExportCsv}
+              onCopySummary={handleCopyMonthSummary}
+            />
           ) : null}
           <button
             type="button"
@@ -904,50 +850,14 @@ export function OvertimeLedger({
       </div>
 
       {initialCutoffReview ? (
-        <div
-          data-testid="payroll-cutoff-review-banner"
-          className="rounded-xl border border-amber-200 bg-amber-50/90 p-4 shadow-xs"
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-amber-950">
-                Revisión de cierre mensual ({monthFilter || activeCutoffPeriodKey})
-              </h2>
-              <p className="mt-0.5 text-xs text-amber-900">
-                {cutoffPendingEntries.length === 0
-                  ? 'Todos los registros activos de este periodo están verificados en nómina.'
-                  : cutoffPendingEntries.length === 1
-                    ? 'Tienes 1 registro pendiente de verificar en este periodo.'
-                    : `Tienes ${cutoffPendingEntries.length} registros pendientes de verificar en este periodo.`}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {cutoffPendingEntries.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={verifyingCutoffPeriod}
-                  onClick={handleVerifyCutoffPeriod}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-800 disabled:opacity-50"
-                >
-                  {verifyingCutoffPeriod ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : null}
-                  Marcar periodo como verificado
-                </button>
-              ) : null}
-              {canExportPdf ? (
-                <button
-                  type="button"
-                  onClick={handleExportPdf}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  Exportar PDF del periodo
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
+        <OvertimeCutoffReviewBanner
+          periodLabel={monthFilter || activeCutoffPeriodKey || ''}
+          pendingCount={cutoffPendingEntries.length}
+          verifying={verifyingCutoffPeriod}
+          canExportPdf={canExportPdf}
+          onVerifyPeriod={handleVerifyCutoffPeriod}
+          onExportPdf={handleExportPdf}
+        />
       ) : null}
 
       {/* Alerta discreta de bolsa acumulada para mandos */}
@@ -1109,83 +1019,17 @@ export function OvertimeLedger({
         </div>
 
         {payrollSettingsOpen ? (
-          <div className="mt-3 rounded-lg border border-[#E2E8F0] bg-[#FAF8F5] p-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
-              <div>
-                <label
-                  htmlFor="ot-payroll-cutoff-day"
-                  className="mb-1 block text-xs font-semibold text-[#334155]"
-                >
-                  Día de corte de nómina (1-28)
-                </label>
-                <input
-                  id="ot-payroll-cutoff-day"
-                  type="number"
-                  min={1}
-                  max={28}
-                  value={cutoffInput}
-                  onChange={(e) => setCutoffInput(e.target.value)}
-                  className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="ot-hourly-rate"
-                  className="mb-1 block text-xs font-semibold text-[#334155]"
-                >
-                  Tarifa bruta orientativa (€/h)
-                </label>
-                <input
-                  id="ot-hourly-rate"
-                  type="number"
-                  min={0}
-                  max={10000}
-                  step="0.01"
-                  value={rateInput}
-                  onChange={(e) => setRateInput(e.target.value)}
-                  placeholder="Opcional"
-                  className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={savingPayrollSettings}
-                onClick={handleSavePayrollSettings}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1E3A8A] disabled:opacity-50"
-              >
-                {savingPayrollSettings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                Guardar ajustes
-              </button>
-            </div>
-            {payrollSettingsNotice ? (
-              <p className="mt-2 text-xs font-medium text-[#1E3A8A]">{payrollSettingsNotice}</p>
-            ) : null}
-          </div>
+          <OvertimePayrollSettingsModal
+            cutoffInput={cutoffInput}
+            rateInput={rateInput}
+            saving={savingPayrollSettings}
+            notice={payrollSettingsNotice}
+            onCutoffChange={setCutoffInput}
+            onRateChange={setRateInput}
+            onSave={handleSavePayrollSettings}
+          />
         ) : null}
       </div>
-
-      {/* Banner de deshacer borrado */}
-      {deletedBackup.length > 0 ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-xs"
-        >
-          <span className="tabular-nums">
-            {deletedBackup.length === 1
-              ? `Registro eliminado (${formatMinutesToHoursMinutes(deletedBackup[0].minutes)}).`
-              : `${deletedBackup.length} registros eliminados.`}
-          </span>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
-            disabled={restoring}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-900 px-3 text-xs font-semibold text-white transition active:scale-[0.98] hover:bg-amber-800 disabled:opacity-50"
-          >
-            {restoring ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
-            Deshacer
-          </button>
-        </div>
-      ) : null}
 
       {/* Formulario rápido */}
       <OvertimeEntryModal
@@ -1210,322 +1054,49 @@ export function OvertimeLedger({
         </div>
       ) : null}
 
-      {/* Historial */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <h2 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
-              Historial
-            </h2>
-            {displayedEntries.length > 0 && statusFilter !== 'voided' ? (
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-[#6B7280]">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={toggleSelectAll}
-                  className="h-4 w-4 rounded border-stone-300 text-[#2D6A4F]"
-                />
-                Seleccionar todo
-              </label>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <select
-              aria-label="Filtrar por estado"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(
-                  e.target.value as 'all' | 'pending' | 'approved' | 'rejected' | 'voided',
-                );
-                setSelectedIds([]);
-              }}
-              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A] sm:text-xs"
-            >
-              <option value="all">Todos</option>
-              <option value="pending">Pendientes</option>
-              <option value="approved">Aprobadas</option>
-              <option value="rejected">Rechazadas</option>
-              <option value="voided">Anuladas</option>
-            </select>
-            <select
-              aria-label="Filtrar por mes"
-              value={monthFilter}
-              onChange={(e) => setMonthFilter(e.target.value)}
-              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A] sm:text-xs"
-            >
-              <option value="">Todos los meses</option>
-              {availableMonths.map((month) => (
-                <option key={month} value={month}>
-                  {formatPayrollPeriodLabel(month, payrollCutoffDay)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {selectedIds.length > 0 ? (
-            <button
-              type="button"
-              onClick={handleBulkDelete}
-              disabled={deletingBulk}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white shadow-xs transition active:scale-[0.98] hover:bg-rose-700 disabled:opacity-50"
-            >
-              {deletingBulk ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" />
-              )}
-              Eliminar seleccionados ({selectedIds.length})
-            </button>
-          ) : null}
-        </div>
-        {displayedEntries.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
-            <Clock className="mb-2 h-8 w-8 text-stone-300" />
-            <p className="text-sm font-medium text-[#1C1917]">Sin movimientos todavía</p>
-            <p className="mt-1 text-xs text-[#6B7280]">
-              Usa &ldquo;Añadir extras&rdquo; para apuntar tus primeras horas.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <ul className="space-y-2">
-              {displayedEntries.map((entry) => {
-              const isEarned = entry.entry_type === 'earned';
-              const isVoided = Boolean(entry.voided_at);
-              const requiresVoidReason =
-                !isVoided &&
-                (entry.organization_id != null || (entry.status != null && entry.status !== 'pending'));
-              const effectiveStatus = entry.status ?? 'approved';
-              const linkedEvent = entry.event_id ? workEventMap.get(entry.event_id) : null;
-              const isSelected = selectedIds.includes(entry.id);
-              const isExpanded = expandedIds.includes(entry.id);
-              const isVoidingThis = voidingEntryId === entry.id;
-              const formattedDate = formatShortDateEs(entry.entry_date);
-
-              return (
-                <li
-                  key={entry.id}
-                  className={`rounded-xl border px-3 py-3 shadow-xs transition ${
-                    isVoided
-                      ? 'border-slate-200 bg-slate-50 opacity-80'
-                      : isSelected
-                        ? 'border-[#1E3A8A]/40 bg-slate-50'
-                        : 'border-[#E2E8F0] bg-white'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-start gap-2">
-                      {!isVoided ? (
-                        <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleSelectOne(entry.id)}
-                            aria-label={`Seleccionar registro ${formattedDate}`}
-                            className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
-                          />
-                        </label>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => toggleExpandOne(entry.id)}
-                        aria-expanded={isExpanded}
-                        className="min-w-0 flex-1 py-1 text-left"
-                      >
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
-                              isVoided
-                                ? 'bg-slate-200 text-slate-600 line-through'
-                                : isEarned
-                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
-                                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
-                            }`}
-                          >
-                            {isEarned ? '+' : '-'}
-                            {formatMinutesToHoursMinutes(entry.minutes)}
-                          </span>
-                          <span className="text-xs font-medium tabular-nums text-[#475569]">
-                            {formattedDate}
-                          </span>
-                          {isVoided ? (
-                            <span className="inline-flex items-center rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                              Anulada
-                            </span>
-                          ) : (
-                            <span
-                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                                effectiveStatus === 'pending'
-                                  ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                  : effectiveStatus === 'rejected'
-                                    ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
-                                    : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                              }`}
-                            >
-                              {effectiveStatus === 'pending'
-                                ? 'Pendiente'
-                                : effectiveStatus === 'rejected'
-                                  ? 'Rechazada'
-                                  : 'Aprobada'}
-                            </span>
-                          )}
-                          {isEarned && entry.compensation_mode === 'paid' ? (
-                            <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A] ring-1 ring-blue-200">
-                              Abonada
-                            </span>
-                          ) : null}
-                          {!isVoided &&
-                          effectiveStatus !== 'rejected' &&
-                          isEarned &&
-                          entry.compensation_mode === 'paid' ? (
-                            <button
-                              type="button"
-                              disabled={verifyingId === entry.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleTogglePayrollVerified(entry);
-                              }}
-                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
-                                entry.payroll_verified === true
-                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100'
-                                  : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200'
-                              }`}
-                            >
-                              {verifyingId === entry.id ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="h-3 w-3" />
-                              )}
-                              {entry.payroll_verified === true
-                                ? 'Verificado en nómina'
-                                : 'Marcar verificada'}
-                            </button>
-                          ) : null}
-                        </div>
-                        {linkedEvent ? (
-                          <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
-                            {linkedEvent.title} · {formatTimeInZone(linkedEvent.start_time, timeZone)} -{' '}
-                            {formatTimeInZone(linkedEvent.end_time, timeZone)}
-                          </p>
-                        ) : null}
-                        {entry.void_reason ? (
-                          <p className="mt-1 text-xs text-slate-600">
-                            Motivo de anulación: {entry.void_reason}
-                          </p>
-                        ) : null}
-                        {entry.notes ? (
-                          <p
-                            className={`mt-1 text-xs text-[#475569] ${
-                              isExpanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-1'
-                            }`}
-                          >
-                            {entry.notes}
-                          </p>
-                        ) : null}
-                      </button>
-                    </div>
-
-                    {!isVoided ? (
-                      <div className="flex items-center gap-0.5">
-                        {!requiresVoidReason ? (
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(entry)}
-                            aria-label="Editar registro"
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-stone-100 hover:text-[#1C1917]"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                        ) : null}
-                        {requiresVoidReason ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setVoidingEntryId(isVoidingThis ? null : entry.id);
-                              setVoidReason('');
-                              setActionError(null);
-                            }}
-                            aria-label="Anular con motivo"
-                            title="Anular con motivo"
-                            className="inline-flex h-11 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">Anular</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(entry)}
-                            aria-label="Borrar registro"
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 transition hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {isVoidingThis ? (
-                    <div className="mt-3 space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-3">
-                      <label
-                        htmlFor={`void-reason-${entry.id}`}
-                        className="block text-xs font-semibold text-rose-900"
-                      >
-                        Anular con motivo (mínimo 3 caracteres)
-                      </label>
-                      <input
-                        id={`void-reason-${entry.id}`}
-                        type="text"
-                        maxLength={300}
-                        value={voidReason}
-                        onChange={(e) => setVoidReason(e.target.value)}
-                        placeholder="Ej: Registro duplicado tras ajuste de cuadrante"
-                        className="min-h-11 w-full rounded-lg border border-rose-200 bg-white px-3 text-base text-[#0F172A] outline-none focus:border-rose-500 sm:text-sm"
-                      />
-                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                        <button
-                          type="button"
-                          disabled={voidBusy}
-                          onClick={() => handleVoidConfirm(entry)}
-                          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-rose-700 px-3 text-xs font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
-                        >
-                          {voidBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                          Confirmar anulación
-                        </button>
-                        <button
-                          type="button"
-                          disabled={voidBusy}
-                          onClick={() => {
-                            setVoidingEntryId(null);
-                            setVoidReason('');
-                          }}
-                          className="inline-flex min-h-10 items-center rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-            </ul>
-            {remainingCount > 0 ? (
-              <button
-                type="button"
-                disabled={loadingMore}
-                onClick={handleLoadMore}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] disabled:opacity-60"
-              >
-                {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                Cargar {Math.min(OVERTIME_PAGE_SIZE, remainingCount)} más (quedan {remainingCount})
-              </button>
-            ) : null}
-          </div>
-        )}
-      </div>
+      <OvertimeEntryList
+        displayedEntries={displayedEntries}
+        deletedBackup={deletedBackup}
+        restoring={restoring}
+        selectedIds={selectedIds}
+        allSelected={allSelected}
+        deletingBulk={deletingBulk}
+        expandedIds={expandedIds}
+        statusFilter={statusFilter}
+        monthFilter={monthFilter}
+        availableMonths={availableMonths}
+        payrollCutoffDay={payrollCutoffDay}
+        workEventMap={workEventMap}
+        timeZone={timeZone}
+        verifyingId={verifyingId}
+        voidingEntryId={voidingEntryId}
+        voidReason={voidReason}
+        voidBusy={voidBusy}
+        remainingCount={remainingCount}
+        pageSize={OVERTIME_PAGE_SIZE}
+        loadingMore={loadingMore}
+        onUndoDelete={handleUndoDelete}
+        onToggleSelectAll={toggleSelectAll}
+        onToggleSelectOne={toggleSelectOne}
+        onToggleExpandOne={toggleExpandOne}
+        onStatusFilterChange={(value) => {
+          setStatusFilter(value);
+          setSelectedIds([]);
+        }}
+        onMonthFilterChange={setMonthFilter}
+        onBulkDelete={handleBulkDelete}
+        onTogglePayrollVerified={(entry) => void handleTogglePayrollVerified(entry)}
+        onEditEntry={openEditForm}
+        onDeleteEntry={handleDelete}
+        onToggleVoiding={(entryId) => {
+          setVoidingEntryId(entryId);
+          setVoidReason('');
+          setActionError(null);
+        }}
+        onVoidReasonChange={setVoidReason}
+        onVoidConfirm={handleVoidConfirm}
+        onLoadMore={handleLoadMore}
+      />
 
       <ScreenshotImporter
         open={importOpen}
