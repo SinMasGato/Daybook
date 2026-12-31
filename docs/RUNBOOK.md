@@ -79,9 +79,12 @@ Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Edito
 14. `029_shift_template_breaks.sql` (pausa no retribuida `break_minutes` en `shift_templates` y `events`).
 15. `030_atomic_rate_limit.sql` (rate limit atómico en PostgreSQL con `check_admin_rate_limit` en modo *fail-closed*).
 16. `031_time_clock_breaks_and_adjustments.sql` (pausas reales `break_started_at`/`break_minutes_accumulated` y ajuste auditable de salidas olvidadas en `time_clock_entries`).
+17. `032_sick_leave_and_absences.sql` (bajas médicas/laborales `sick_leave` y ausencias justificadas `justified_absence` privadas sobre `leave_and_holiday_entries` con `absence_hours` y `range_group_id`).
+18. `033_event_last_editor.sql` (registro en servidor del último editor `updated_at`/`updated_by` en `public.events` mediante trigger anti-suplantación con `auth.uid()`).
 
 #### Notas operativas de verificación y cliente
-- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`031` antes de desplegar.
+- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`033` antes de desplegar.
+- **Privacidad RGPD Art. 9:** Las bajas médicas y ausencias justificadas son estrictamente privadas del propietario; en `coworker_group` se enmascaran `email`/`phone` en `/team` y `notes` ajenas en `/calendar` y `/`.
 - **Cola offline IndexedDB (medicación, horas extras, apuntes privados y fichajes):** las mutaciones pendientes en `offlineMutationQueue.ts` (tomas de medicación, registros `overtime_entry`, apuntes privados `personal_note` y fichajes `time_clock` con `clientTimestamp` / `p_recorded_at`) se reintentan automáticamente al recuperar conectividad y muestran estado en `OfflineQueueSyncBanner.tsx`.
 - **Service Worker (`public/sw.js`) y ruta pública `/offline`:** el caché estático (`daybook-static-v3`) no almacena HTML de rutas autenticadas; ante pérdida de red en navegación devuelve `/offline` (`OfflineFallbackClient.tsx`) y al cerrar sesión se limpia `localStorage`.
 - **Modo discreto Push:** con `push_discrete_mode` activo, los avisos omiten detalles sensibles del contenido en la notificación.
