@@ -44,3 +44,51 @@ export function maskOtherUserEventNotes<
     };
   });
 }
+
+export interface FormatEventLastEditorInput {
+  updatedAt: string | null | undefined;
+  updatedBy: string | null | undefined;
+  viewerUserId: string;
+  editorNameByUserId?: Record<string, string>;
+  timeZone: string;
+}
+
+/**
+ * Formatea la etiqueta discreta del último editor de un turno compartido
+ * sin exponer PII (solo primer nombre o apodo público del miembro).
+ */
+export function formatEventLastEditorLabel({
+  updatedAt,
+  updatedBy,
+  viewerUserId,
+  editorNameByUserId,
+  timeZone,
+}: FormatEventLastEditorInput): string | null {
+  if (!updatedAt) return null;
+  const parsed = new Date(updatedAt);
+  if (Number.isNaN(parsed.getTime())) return null;
+
+  let actor = 'un compañero';
+  if (updatedBy && updatedBy === viewerUserId) {
+    actor = 'ti';
+  } else if (updatedBy && editorNameByUserId?.[updatedBy]) {
+    const cleanName = editorNameByUserId[updatedBy].trim();
+    if (cleanName) {
+      actor = cleanName.split(/\s+/)[0] || cleanName;
+    }
+  }
+
+  const datePart = new Intl.DateTimeFormat('es-ES', {
+    timeZone,
+    day: '2-digit',
+    month: 'short',
+  }).format(parsed);
+  const timePart = new Intl.DateTimeFormat('es-ES', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(parsed);
+
+  return `Último cambio por ${actor} · ${datePart}, ${timePart}`;
+}

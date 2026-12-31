@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { formatEventLastEditorLabel } from '@/lib/security/coworkerPrivacy';
 import type { Database } from '@/types/database';
 import type { EmployeeRow } from '@/lib/services/organizationService';
 import { resolveEventEmployee, buildWeeklyRecurringEventPayloads } from '@/lib/services/scheduleService';
@@ -32,6 +33,7 @@ export interface CalendarEventModalProps {
   initialEmployeeId: string | null;
   initialTitle: string;
   draftKey: string;
+  editorNameByUserId?: Record<string, string>;
 }
 
 function toLocalDateTimeInput(isoString: string, timeZone: string): string {
@@ -61,6 +63,7 @@ function CalendarEventModalForm({
   initialCalendarId,
   initialEmployeeId,
   initialTitle,
+  editorNameByUserId,
 }: CalendarEventModalFormProps) {
   const router = useRouter();
 
@@ -302,9 +305,22 @@ function CalendarEventModalForm({
       <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-surface-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="event-modal-title" className="text-base font-bold text-ink">
-            {editingEvent ? 'Editar turno' : 'Nuevo turno'}
-          </h2>
+          <div>
+            <h2 id="event-modal-title" className="text-base font-bold text-ink">
+              {editingEvent ? 'Editar turno' : 'Nuevo turno'}
+            </h2>
+            {editingEvent?.organization_id && editingEvent.updated_at ? (
+              <p className="mt-0.5 text-[11px] text-ink-subtle">
+                {formatEventLastEditorLabel({
+                  updatedAt: editingEvent.updated_at,
+                  updatedBy: editingEvent.updated_by,
+                  viewerUserId: userId,
+                  editorNameByUserId,
+                  timeZone,
+                })}
+              </p>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -449,7 +465,7 @@ function CalendarEventModalForm({
           </div>
 
           <div>
-            <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="ev-notes" className="mb-1 block text-xs font-semibold text-ink-muted">
               Notas (opcional)
             </label>
             <textarea
@@ -461,6 +477,11 @@ function CalendarEventModalForm({
               placeholder="Detalles adicionales..."
               className="w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
             />
+            {currentSelectedCal?.organization_id ? (
+              <p className="mt-1 text-[11px] text-ink-subtle">
+                En calendarios compartidos no escribas motivos médicos ni datos sensibles.
+              </p>
+            ) : null}
           </div>
 
           {formError ? (
@@ -491,7 +512,7 @@ function CalendarEventModalForm({
             <button
               type="submit"
               disabled={saving || deleting}
-              className="inline-flex min-h-11 flex-1 select-none items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 flex-1 select-none items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-sm font-semibold text-white transition hover:bg-[#1E3A8A] dark:bg-brand-primary dark:text-slate-950 dark:hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {editingEvent ? 'Guardar cambios' : 'Crear turno'}
