@@ -32,6 +32,7 @@ import {
   type TimeClockEntryRow,
 } from '@/lib/services/timeClockService';
 import type { PayrollEventInput } from '@/lib/services/payrollExportService';
+import { maskMembersForCoworkerGroup } from '@/lib/security/coworkerPrivacy';
 import { TeamManagerView } from '@/components/TeamManagerView';
 import { listOrgShiftSwaps, type ShiftSwapRequestRow } from '@/lib/services/shiftSwapService';
 
@@ -295,7 +296,11 @@ export default async function TeamPage({ searchParams }: TeamPageProps) {
       schemaPending={false}
       organizations={organizations}
       selectedOrgId={selectedOrg?.id ?? null}
-      members={members}
+      members={maskMembersForCoworkerGroup(
+        members,
+        user.id,
+        selectedOrg?.mode === 'coworker_group',
+      )}
       overtimeEntries={overtimeEntries}
       invites={invites}
       invitations={invitations}

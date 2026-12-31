@@ -29,6 +29,7 @@ import {
 } from '@/lib/services/dashboardService';
 import { getDailyFocusMessage } from '@/lib/daily-focus';
 import { type ClockShiftOption } from '@/components/TimeClockWidget';
+import { maskOtherUserEventNotes } from '@/lib/security/coworkerPrivacy';
 import { PersonalDashboardView } from '@/components/dashboard/PersonalDashboardView';
 import { CompanyDashboardView } from '@/components/dashboard/CompanyDashboardView';
 import {
@@ -228,8 +229,15 @@ export default async function TodayPage() {
     calendarMetaById[cal.id] = meta;
   }
 
-  const allWindowEvents = rawEventsData.filter(
-    (ev) => !trashedIds.has(ev.calendar_id) && calendarMap.has(ev.calendar_id),
+  const coworkerOrgIds = new Set(
+    organizations.filter((o) => o.mode === 'coworker_group').map((o) => o.id),
+  );
+  const allWindowEvents = maskOtherUserEventNotes(
+    rawEventsData.filter(
+      (ev) => !trashedIds.has(ev.calendar_id) && calendarMap.has(ev.calendar_id),
+    ),
+    user.id,
+    coworkerOrgIds,
   );
   const todayEvents = allWindowEvents.filter(
     (ev) => getLocalDateParts(new Date(ev.start_time), timeZone).dateStr === todayStr,
