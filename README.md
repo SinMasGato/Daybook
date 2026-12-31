@@ -28,6 +28,9 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 ### Calendario y Cuadrante (`/calendar`)
 - Ámbitos y filtros: `Todo`, `Solo Trabajo` y `Personal`.
 - Vistas: `Cuadrante`, `Día`, `Semana` y `Mes`, con capas *sticky* optimizadas para no solapar el header.
+- **Modo oscuro completo:** Adaptación integral a los tokens semánticos `@theme inline` (`0` ocurrencias de `bg-white` en `src/` sobre superficies).
+- **Bajas y ausencias justificadas (`AbsencesCard.tsx`):** Registro privado de 1 día, medio día (`0.5`) o rangos hasta 60 días (`sick_leave` / `justified_absence`), ajuste de `effectiveContractMinutes`, exclusión de alertas `< 12h` y silenciado de Push laborales en días de baja, más sección PDF neutra opcional (`includeAbsencesSummary: false` por defecto, RGPD Art. 9).
+- **Último editor en turnos compartidos:** Muestra `"Último cambio por <nombre> · fecha, HH:MM"` (`formatEventLastEditorLabel` en `CalendarEventModal.tsx`) y aviso de no escribir motivos médicos en calendarios compartidos.
 - Filtro/desplegable de empleados sin cuadrante asignado, solicitudes de intercambio/cesión de turnos (`027_shift_swaps.sql`, `shiftSwapService.ts`) y alerta preventiva de descanso mínimo al aceptar intercambios (`evaluateSwapAcceptRestImpact` y `ShiftSwapRestConfirmModal`).
 - Pausas no retribuidas / comida (`029_shift_template_breaks.sql`, `break_minutes`) en plantillas/turnos y cómputo neto (`computeNetShiftMinutes`).
 - Comparador `Comparar con…` para contrastar turnos con compañeros del grupo.
@@ -83,6 +86,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **RLS y MFA restrictivo** | Row Level Security estricta en base de datos + función `check_mfa_aal()` restrictiva (migraciones `007`, `017`, `018`, `021`). | Garantiza aislamiento por usuario/organización y exige nivel `aal2` cuando MFA está activo. |
 | **Aislamiento `coworker_group`** | Visibilidad compartida limitada a calendario/cuadrante laboral (`014`). | Mantiene horas extras, notas, medicación y festivos privados por usuario. |
+| **Privacidad RSC en `coworker_group`** | Enmascaramiento en servidor (`src/lib/security/coworkerPrivacy.ts`). | Oculta `email`/`phone` en `/team` y `notes` ajenas en `/calendar` y `/`, más limpieza de `sessionStorage` al cerrar sesión. |
 | **CSP y cabeceras HTTP** | Política de seguridad de contenido y cabeceras en `src/proxy.ts` (`src/lib/security/csp.ts`). | Mitiga XSS, *clickjacking* y *MIME sniffing*. |
 | **Anti *Open Redirect*** | Validación de rutas de retorno en `src/lib/security/redirect.ts`. | Bloquea redirecciones externas o esquemas no permitidos en login. |
 | **Subidas en memoria** | Validación de tamaño, MIME y *magic bytes* antes de enviar el `Buffer` a Gemini. | Evita *spoofing* y que capturas laborales o médicas se guarden en disco o Storage. |
@@ -157,10 +161,10 @@ flowchart LR
 └── supabase/migrations/
     ├── 001_initial_schema.sql
     ├── ...
-    └── 027_shift_swaps.sql
+    └── 033_event_last_editor.sql
 ```
 
-### Migraciones de base de datos (`001` a `027`)
+### Migraciones de base de datos (`001` a `033`)
 
 - `001_initial_schema.sql` — Esquema base, índices y RLS inicial.
 - `002_organizations_and_roles.sql` — Organizaciones y roles.
@@ -193,6 +197,8 @@ flowchart LR
 - `029_shift_template_breaks.sql` — Pausa no retribuida `break_minutes` en `shift_templates` y `events`.
 - `030_atomic_rate_limit.sql` — Rate limit atómico en PostgreSQL (`check_admin_rate_limit`, modo *fail-closed*).
 - `031_time_clock_breaks_and_adjustments.sql` — Pausas reales (`break_started_at`, `break_minutes_accumulated`) y ajuste auditable de salidas olvidadas en `time_clock_entries`.
+- `032_sick_leave_and_absences.sql` — Bajas médicas/laborales (`sick_leave`) y ausencias justificadas (`justified_absence`) privadas sobre `leave_and_holiday_entries` (`absence_hours`, `range_group_id`, RLS y MFA).
+- `033_event_last_editor.sql` — Registro en servidor del último editor (`updated_at`, `updated_by`) en `public.events` mediante trigger anti-suplantación (`auth.uid()`).
 
 ---
 
@@ -205,7 +211,7 @@ flowchart LR
 2. **Configurar variables de entorno:**
    Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`), `CRON_SECRET` y, si corresponde, el bloque opcional de **Square POS**. No subas secretos reales al repositorio.
 3. **Aplicar migraciones SQL:**
-   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `031_time_clock_breaks_and_adjustments.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `033_event_last_editor.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 4. **Comandos principales:**
    ```bash
    npm run dev        # Servidor de desarrollo local
