@@ -1,3 +1,4 @@
+import { maskOtherUserEventNotes } from '@/lib/security/coworkerPrivacy';
 import { CalendarView } from '@/components/CalendarView';
 import {
   isMissingSchemaError,
@@ -145,12 +146,17 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     visibleDepartments = [];
   }
 
+  const coworkerOrgIds = new Set(
+    organizations.filter((o) => o.mode === 'coworker_group').map((o) => o.id),
+  );
+  const safeEvents = maskOtherUserEventNotes(events, user.id, coworkerOrgIds);
+
   return (
     <CalendarView
       userId={user.id}
       timeZone={timeZone}
       calendars={calendars}
-      events={events}
+      events={safeEvents}
       organizations={organizations}
       activeOrgId={activeOrgId}
       canManage={canManage}
