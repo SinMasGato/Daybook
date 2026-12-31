@@ -352,35 +352,35 @@ export function PersonalDashboardView({
           ) : null}
 
           {weeklyWorkSummary ? (
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-[#1E3A8A]" />
-                  <h2 className="text-sm font-bold text-[#0F172A]">
+                  <Clock className="h-4 w-4 text-brand-primary" />
+                  <h2 className="text-sm font-bold text-ink">
                     Mi semana y próximos días libres
                   </h2>
                 </div>
-                <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+                <Link href="/calendar" className="text-xs font-semibold text-brand-primary hover:underline">
                   Ver cuadrante
                 </Link>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                  <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                <div className="rounded-lg border border-border-subtle bg-surface-muted p-3.5">
+                  <p className="text-[11px] font-bold tracking-wider text-ink-subtle uppercase">
                     Horas esta semana
                   </p>
-                  <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A]">
+                  <p className="mt-1 text-xl font-bold tabular-nums text-ink">
                     {formatMinutesToHoursMinutes(weeklyWorkSummary.plannedMinutesThisWeek)}{' '}
-                    <span className="text-xs font-semibold text-[#64748B]">
+                    <span className="text-xs font-semibold text-ink-subtle">
                       / {formatMinutesToHoursMinutes(weeklyWorkSummary.weeklyTargetMinutes)}
                     </span>
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                  <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                <div className="rounded-lg border border-border-subtle bg-surface-muted p-3.5">
+                  <p className="text-[11px] font-bold tracking-wider text-ink-subtle uppercase">
                     Próximo día libre
                   </p>
-                  <p className="mt-1 text-xl font-bold text-[#0F172A]">
+                  <p className="mt-1 text-xl font-bold text-ink">
                     {weeklyWorkSummary.nextDayOffDate
                       ? formatShortDateEs(weeklyWorkSummary.nextDayOffDate)
                       : 'Sin datos en 14 días'}
@@ -393,13 +393,13 @@ export function PersonalDashboardView({
       ) : null}
 
       {coworkerOnly && coworkerTodayShifts.length > 0 ? (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-[#1E3A8A]" />
-              <h2 className="text-sm font-bold text-[#0F172A]">En el cuadrante hoy</h2>
+              <Building2 className="h-4 w-4 text-brand-primary" />
+              <h2 className="text-sm font-bold text-ink">En el cuadrante hoy</h2>
             </div>
-            <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+            <Link href="/calendar" className="text-xs font-semibold text-brand-primary hover:underline">
               Ver cuadrante
             </Link>
           </div>
@@ -407,7 +407,7 @@ export function PersonalDashboardView({
             {coworkerTodayShifts.map((shift) => (
               <li
                 key={shift.id}
-                className="flex items-center gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5"
+                className="flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-muted px-3 py-2.5"
               >
                 <span
                   className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
@@ -416,10 +416,10 @@ export function PersonalDashboardView({
                   {shift.initials}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#0F172A]">
+                  <p className="truncate text-sm font-semibold text-ink">
                     {shift.displayName}
                   </p>
-                  <p className="text-xs tabular-nums text-[#64748B]">
+                  <p className="text-xs tabular-nums text-ink-subtle">
                     {shift.startTimeLabel} - {shift.endTimeLabel}
                   </p>
                 </div>
@@ -446,21 +446,21 @@ export function PersonalDashboardView({
       ) : null}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-[#1E3A8A]" />
-              <h2 className="text-sm font-bold text-[#0F172A]">Mi próximo turno</h2>
+              <CalendarDays className="h-4 w-4 text-brand-primary" />
+              <h2 className="text-sm font-bold text-ink">Mi próximo turno</h2>
             </div>
-            <Link href="/calendar" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+            <Link href="/calendar" className="text-xs font-semibold text-brand-primary hover:underline">
               Mi horario
             </Link>
           </div>
 
           {myUpcomingWorkShift ? (
-            <div className="mt-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+            <div className="mt-4 rounded-lg border border-border-subtle bg-surface-muted p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[#1E3A8A] tabular-nums">
+                <p className="text-xs font-semibold text-brand-primary tabular-nums">
                   {formatShortDateEs(
                     getLocalDateParts(new Date(myUpcomingWorkShift.start_time), timeZone).dateStr,
                   )}
@@ -470,17 +470,17 @@ export function PersonalDashboardView({
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                       upcomingShiftCountdown.status === 'in_progress'
                         ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                        : 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200/80'
+                        : 'bg-blue-50 text-brand-primary ring-1 ring-blue-200/80'
                     }`}
                   >
                     {upcomingShiftCountdown.label}
                   </span>
                 ) : null}
               </div>
-              <p className="mt-1 text-base font-bold text-[#0F172A]">
+              <p className="mt-1 text-base font-bold text-ink">
                 {myUpcomingWorkShift.title}
               </p>
-              <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
+              <p className="mt-0.5 text-xs tabular-nums text-ink-subtle">
                 {formatTimeInZone(myUpcomingWorkShift.start_time, timeZone)} -{' '}
                 {formatTimeInZone(myUpcomingWorkShift.end_time, timeZone)}
               </p>
@@ -492,7 +492,7 @@ export function PersonalDashboardView({
             </div>
           ) : (
             <div className="mt-4 space-y-2">
-              <p className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+              <p className="rounded-lg border border-dashed border-border-subtle bg-surface-muted p-4 text-xs text-ink-subtle">
                 No tienes turnos próximos asignados en este momento.
               </p>
               {todaySplitShiftSummary ? (
@@ -505,20 +505,20 @@ export function PersonalDashboardView({
 
           <Link
             href="/calendar"
-            className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+            className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 text-xs font-semibold text-ink transition hover:bg-surface-muted"
           >
             Ver mi calendario completo
-            <ArrowRight className="h-3.5 w-3.5 text-[#1E3A8A]" />
+            <ArrowRight className="h-3.5 w-3.5 text-brand-primary" />
           </Link>
         </div>
 
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-[#1E3A8A]" />
-              <h2 className="text-sm font-bold text-[#0F172A]">Mi bolsa de horas</h2>
+              <Clock className="h-4 w-4 text-brand-primary" />
+              <h2 className="text-sm font-bold text-ink">Mi bolsa de horas</h2>
             </div>
-            <Link href="/overtime" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+            <Link href="/overtime" className="text-xs font-semibold text-brand-primary hover:underline">
               Ver historial
             </Link>
           </div>
@@ -526,13 +526,13 @@ export function PersonalDashboardView({
           <div className="mt-4 flex items-baseline justify-between gap-2">
             <p
               className={`text-3xl font-bold tracking-tight tabular-nums ${
-                netMinutes < 0 ? 'text-rose-700' : 'text-[#0F172A]'
+                netMinutes < 0 ? 'text-rose-700' : 'text-ink'
               }`}
             >
               {netMinutes > 0 ? '+' : ''}
               {formatMinutesToHoursMinutes(netMinutes)}
             </p>
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-[#334155]">
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
               {pendingCount === 1 ? '1 pendiente' : `${pendingCount} pendientes`}
             </span>
           </div>
@@ -550,7 +550,7 @@ export function PersonalDashboardView({
                   }}
                 />
               </div>
-              <p className="mt-1.5 text-[11px] font-medium tabular-nums text-[#64748B]">
+              <p className="mt-1.5 text-[11px] font-medium tabular-nums text-ink-subtle">
                 {formatMinutesToHoursMinutes(Math.max(0, netMinutes))} / límite{' '}
                 {formatMinutesToHoursMinutes(overtimeAlertThresholdMinutes)}
               </p>
@@ -558,16 +558,16 @@ export function PersonalDashboardView({
           ) : null}
 
           <div className="mt-3 grid grid-cols-2 gap-2.5">
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-              <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+            <div className="rounded-lg border border-border-subtle bg-surface-muted px-3 py-2">
+              <p className="text-[10px] font-bold tracking-wider text-ink-subtle uppercase">
                 + Ganadas
               </p>
               <p className="mt-0.5 text-sm font-bold tabular-nums text-emerald-700">
                 +{formatMinutesToHoursMinutes(earnedMinutes)}
               </p>
             </div>
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-              <p className="text-[10px] font-bold tracking-wider text-[#64748B] uppercase">
+            <div className="rounded-lg border border-border-subtle bg-surface-muted px-3 py-2">
+              <p className="text-[10px] font-bold tracking-wider text-ink-subtle uppercase">
                 - Disfrutadas
               </p>
               <p className="mt-0.5 text-sm font-bold tabular-nums text-amber-700">
@@ -586,23 +586,23 @@ export function PersonalDashboardView({
         </div>
       </div>
 
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+      <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-[#1E3A8A]" />
-            <h2 className="text-sm font-bold text-[#0F172A]">Mis temas personales</h2>
+            <CalendarDays className="h-4 w-4 text-brand-primary" />
+            <h2 className="text-sm font-bold text-ink">Mis temas personales</h2>
           </div>
           <Link
             href="/calendar?scope=personal&new=true"
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] transition hover:border-[#1E3A8A]/40 hover:bg-white"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border-subtle bg-surface-muted px-3 text-xs font-semibold text-ink transition hover:border-[#1E3A8A]/40 hover:bg-surface-card"
           >
-            <Plus className="h-3.5 w-3.5 text-[#1E3A8A]" />
+            <Plus className="h-3.5 w-3.5 text-brand-primary" />
             Añadir tema personal
           </Link>
         </div>
 
         {myPersonalEvents.length > 0 ? (
-          <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-[#E2E8F0]">
+          <ul className="mt-3 divide-y divide-border-subtle rounded-lg border border-border-subtle">
             {myPersonalEvents.map((ev) => {
               const cal = calendarMetaById[ev.calendar_id];
               const dateLabel = formatShortDateEs(
@@ -616,8 +616,8 @@ export function PersonalDashboardView({
                       style={{ backgroundColor: cal?.color ?? '#1E3A8A' }}
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#0F172A]">{ev.title}</p>
-                      <p className="text-xs tabular-nums text-[#64748B]">
+                      <p className="truncate text-sm font-semibold text-ink">{ev.title}</p>
+                      <p className="text-xs tabular-nums text-ink-subtle">
                         {dateLabel} · {formatTimeInZone(ev.start_time, timeZone)} -{' '}
                         {formatTimeInZone(ev.end_time, timeZone)}
                         {cal ? ` · ${cal.name}` : ''}
@@ -629,7 +629,7 @@ export function PersonalDashboardView({
             })}
           </ul>
         ) : (
-          <p className="mt-3 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
+          <p className="mt-3 rounded-lg border border-dashed border-border-subtle bg-surface-muted p-4 text-xs text-ink-subtle">
             Aún no tienes citas ni temas personales próximos. Este espacio es privado: solo tú
             puedes verlo.
           </p>
@@ -639,7 +639,7 @@ export function PersonalDashboardView({
           <div className="mt-3 flex items-center justify-end">
             <Link
               href="/meds"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E3A8A] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:underline"
             >
               Control de medicación (privado)
               <ArrowRight className="h-3.5 w-3.5" />
@@ -651,19 +651,19 @@ export function PersonalDashboardView({
       {personalNotesAvailable ? (
         <Link
           href="/notes"
-          className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-4 shadow-xs transition hover:border-[#1E3A8A]/40 hover:bg-[#F8FAFC]"
+          className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card px-5 py-4 shadow-xs transition hover:border-[#1E3A8A]/40 hover:bg-surface-muted"
         >
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-2">
               <Lock className="h-4 w-4 shrink-0 text-[#2D6A4F]" />
-              <h2 className="text-sm font-bold text-[#0F172A]">Bitácora privada</h2>
+              <h2 className="text-sm font-bold text-ink">Bitácora privada</h2>
             </div>
-            <p className="text-xs tabular-nums text-[#64748B]">
+            <p className="text-xs tabular-nums text-ink-subtle">
               {personalNotesCount}{' '}
               {personalNotesCount === 1 ? 'apunte' : 'apuntes'} · Solo tú puedes verlos
             </p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#1E3A8A]">
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-primary">
             Abrir
             <ArrowRight className="h-3.5 w-3.5" />
           </span>

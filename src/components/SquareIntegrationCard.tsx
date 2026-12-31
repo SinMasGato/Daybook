@@ -167,11 +167,11 @@ export function SquareIntegrationCard({
     : null;
 
   return (
-    <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+    <div className="rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-bold text-[#0F172A]">Integración Square POS</h3>
+            <h3 className="text-sm font-bold text-ink">Integración Square POS</h3>
             {loading ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -194,16 +194,16 @@ export function SquareIntegrationCard({
           </div>
 
           {!loading && (!status || !status.configured) ? (
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-ink-subtle">
               Integración no activada en este centro.
             </p>
           ) : !loading && status?.connected ? (
-            <p className="text-xs tabular-nums text-[#64748B]">
+            <p className="text-xs tabular-nums text-ink-subtle">
               Merchant {status.merchantId ?? '—'}
               {lastSyncLabel ? ` · Última sync: ${lastSyncLabel}` : ' · Sin sincronizar aún'}
             </p>
           ) : (
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-ink-subtle">
               Sincroniza empleados, turnos publicados y fichajes desde Square POS.
             </p>
           )}
@@ -240,7 +240,7 @@ export function SquareIntegrationCard({
                 <button
                   type="button"
                   onClick={() => setConfirmDisconnect(true)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
                 >
                   <Unlink className="h-3.5 w-3.5" />
                   Desconectar
@@ -268,7 +268,7 @@ export function SquareIntegrationCard({
               type="button"
               disabled={disconnecting}
               onClick={() => setConfirmDisconnect(false)}
-              className="inline-flex min-h-9 items-center rounded-lg border border-[#E2E8F0] bg-white px-3 font-semibold text-slate-700 hover:bg-[#F8FAFC]"
+              className="inline-flex min-h-9 items-center rounded-lg border border-border-subtle bg-surface-card px-3 font-semibold text-slate-700 hover:bg-surface-muted"
             >
               Cancelar
             </button>

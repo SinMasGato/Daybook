@@ -158,7 +158,7 @@ export function OfflineQueueSyncBanner({ userId }: OfflineQueueSyncBannerProps) 
         type="button"
         disabled={syncing || !effectiveUserId}
         onClick={() => void runSync(effectiveUserId)}
-        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-950 shadow-xs transition hover:bg-amber-100 disabled:opacity-60"
+        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-surface-card px-3 text-xs font-semibold text-amber-950 shadow-xs transition hover:bg-amber-100 disabled:opacity-60"
       >
         {syncing ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />

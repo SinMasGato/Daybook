@@ -3,7 +3,7 @@ import { ArrowLeft, ShieldCheck } from 'lucide-react';
 
 export default function PrivacyPage() {
   return (
-    <main className="min-h-dvh bg-[#F7F5F2] px-4 py-8 text-[#1C1917]">
+    <main className="min-h-dvh bg-[#F7F5F2] px-4 py-8 text-ink">
       <div className="mx-auto max-w-2xl space-y-5">
         <Link
           href="/login"
@@ -13,21 +13,21 @@ export default function PrivacyPage() {
           Volver
         </Link>
 
-        <article className="space-y-5 rounded-3xl border border-stone-900/[0.06] bg-white p-6 shadow-sm sm:p-8">
+        <article className="space-y-5 rounded-3xl border border-border-subtle bg-surface-card p-6 shadow-sm sm:p-8">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-[#2D6A4F]">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-[#1C1917]">
+              <h1 className="text-xl font-bold tracking-tight text-ink">
                 Política de Privacidad
               </h1>
-              <p className="text-xs text-[#6B7280]">Resumen claro conforme al RGPD</p>
+              <p className="text-xs text-ink-subtle">Resumen claro conforme al RGPD</p>
             </div>
           </div>
 
           <section className="space-y-2 text-sm leading-relaxed text-stone-700">
-            <h2 className="text-sm font-bold text-[#1C1917]">
+            <h2 className="text-sm font-bold text-ink">
               1. Capturas y fotos procesadas solo en memoria
             </h2>
             <p>
@@ -38,7 +38,7 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-stone-700">
-            <h2 className="text-sm font-bold text-[#1C1917]">
+            <h2 className="text-sm font-bold text-ink">
               2. Datos de salud aislados (Art. 9 RGPD)
             </h2>
             <p>
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-2 text-sm leading-relaxed text-stone-700">
-            <h2 className="text-sm font-bold text-[#1C1917]">
+            <h2 className="text-sm font-bold text-ink">
               3. Cookies estrictamente técnicas
             </h2>
             <p>
@@ -58,7 +58,7 @@ export default function PrivacyPage() {
             </p>
           </section>
 
-          <div className="border-t border-stone-100 pt-4 text-xs text-[#6B7280]">
+          <div className="border-t border-stone-100 pt-4 text-xs text-ink-subtle">
             Puedes ver también las{' '}
             <Link href="/terms" className="font-semibold text-[#2D6A4F] underline underline-offset-2">
               Condiciones de uso

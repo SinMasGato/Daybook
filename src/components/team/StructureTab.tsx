@@ -143,10 +143,10 @@ export function StructureTab(props: StructureTabProps) {
   return (
             <div className="space-y-4">
               {/* Departamentos */}
-              <div className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
+              <div className="space-y-4 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-                    <Building2 className="h-4 w-4 text-[#1E3A8A]" />
+                  <div className="flex items-center gap-2 text-sm font-bold text-ink">
+                    <Building2 className="h-4 w-4 text-brand-primary" />
                     <span>Departamentos ({departments.length})</span>
                   </div>
                   {departments.length === 0 && isOwner ? (
@@ -154,7 +154,7 @@ export function StructureTab(props: StructureTabProps) {
                       type="button"
                       disabled={busyDept}
                       onClick={handleCreateDefaultDepartments}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#1E3A8A]/30 bg-blue-50 px-3 text-xs font-semibold text-[#1E3A8A] hover:bg-blue-100 disabled:opacity-50"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#1E3A8A]/30 bg-blue-50 px-3 text-xs font-semibold text-brand-primary hover:bg-blue-100 disabled:opacity-50"
                     >
                       {busyDept ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -176,13 +176,13 @@ export function StructureTab(props: StructureTabProps) {
                       value={newDeptName}
                       onChange={(e) => setNewDeptName(e.target.value)}
                       placeholder="Nuevo departamento (ej. Cocina, Sala...)"
-                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                      className="min-h-11 rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                     />
                     <select
                       aria-label="Responsable del departamento"
                       value={newDeptManagerId}
                       onChange={(e) => setNewDeptManagerId(e.target.value)}
-                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                      className="min-h-11 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                     >
                       <option value="">Sin responsable</option>
                       {managerCandidates.map((m) => (
@@ -197,7 +197,7 @@ export function StructureTab(props: StructureTabProps) {
                         value={newDeptColor}
                         onChange={(e) => setNewDeptColor(e.target.value)}
                         aria-label="Color departamento"
-                        className="h-11 w-11 shrink-0 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+                        className="h-11 w-11 shrink-0 cursor-pointer rounded-lg border border-border-subtle bg-surface-card p-1"
                       />
                       <button
                         type="submit"
@@ -211,11 +211,11 @@ export function StructureTab(props: StructureTabProps) {
                 ) : null}
 
                 {departments.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-4 text-center text-sm text-[#64748B]">
+                  <p className="rounded-xl border border-dashed border-border-subtle bg-surface-muted px-4 py-4 text-center text-sm text-ink-subtle">
                     No hay departamentos creados todavía.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
+                  <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle">
                     {departments.map((dept) => {
                       const isEditing = editingDeptId === dept.id;
                       const managerName = dept.manager_id
@@ -234,18 +234,18 @@ export function StructureTab(props: StructureTabProps) {
                                 value={editingDeptColor}
                                 onChange={(e) => setEditingDeptColor(e.target.value)}
                                 aria-label="Color"
-                                className="h-10 w-10 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+                                className="h-10 w-10 cursor-pointer rounded-lg border border-border-subtle bg-surface-card p-1"
                               />
                               <input
                                 type="text"
                                 value={editingDeptName}
                                 onChange={(e) => setEditingDeptName(e.target.value)}
-                                className="min-h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                                className="min-h-10 flex-1 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                               />
                               <select
                                 value={editingDeptManagerId}
                                 onChange={(e) => setEditingDeptManagerId(e.target.value)}
-                                className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:w-44"
+                                className="min-h-10 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:w-44"
                               >
                                 <option value="">Sin responsable</option>
                                 {managerCandidates.map((m) => (
@@ -265,7 +265,7 @@ export function StructureTab(props: StructureTabProps) {
                                 <button
                                   type="button"
                                   onClick={() => setEditingDeptId(null)}
-                                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] text-slate-500 hover:bg-[#F8FAFC]"
+                                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle text-slate-500 hover:bg-surface-muted"
                                 >
                                   <X className="h-4 w-4" />
                                 </button>
@@ -300,10 +300,10 @@ export function StructureTab(props: StructureTabProps) {
                                         style={{ backgroundColor: dept.color }}
                                       />
                                       <div className="min-w-0">
-                                        <p className="truncate text-sm font-semibold text-[#0F172A]">
+                                        <p className="truncate text-sm font-semibold text-ink">
                                           {dept.name}
                                         </p>
-                                        <p className="truncate text-xs text-[#64748B]">
+                                        <p className="truncate text-xs text-ink-subtle">
                                           Responsable: {managerName}
                                         </p>
                                         <p className="truncate text-xs text-slate-600">
@@ -327,7 +327,7 @@ export function StructureTab(props: StructureTabProps) {
                                           className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition ${
                                             isAssignOpen
                                               ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100'
+                                              : 'border-border-subtle bg-surface-muted text-ink hover:bg-slate-100'
                                           }`}
                                         >
                                           <Users className="h-3.5 w-3.5" />
@@ -346,7 +346,7 @@ export function StructureTab(props: StructureTabProps) {
                                               setEditingDeptColor(dept.color);
                                               setEditingDeptManagerId(dept.manager_id ?? '');
                                             }}
-                                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-slate-600 hover:bg-[#F8FAFC]"
+                                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-card text-slate-600 hover:bg-surface-muted"
                                           >
                                             <Pencil className="h-3.5 w-3.5" />
                                           </button>
@@ -365,8 +365,8 @@ export function StructureTab(props: StructureTabProps) {
                                   </div>
 
                                   {isAssignOpen ? (
-                                    <div className="space-y-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                                      <p className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+                                    <div className="space-y-2 rounded-lg border border-border-subtle bg-surface-muted p-3">
+                                      <p className="text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
                                         Pulsa para asignar o desvincular de {dept.name}
                                       </p>
                                       <div className="flex flex-wrap gap-1.5">
@@ -385,8 +385,8 @@ export function StructureTab(props: StructureTabProps) {
                                               onClick={() => handleToggleMemberDept(m, dept.id)}
                                               className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition disabled:opacity-50 ${
                                                 isHere
-                                                  ? 'border-[#1E3A8A]/30 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100'
-                                                  : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#1E3A8A]/40'
+                                                  ? 'border-[#1E3A8A]/30 bg-blue-50 text-brand-primary hover:bg-blue-100'
+                                                  : 'border-border-subtle bg-surface-card text-ink hover:border-[#1E3A8A]/40'
                                               }`}
                                             >
                                               {isBusy ? (
@@ -394,14 +394,14 @@ export function StructureTab(props: StructureTabProps) {
                                               ) : isHere ? (
                                                 <Check className="h-3 w-3" />
                                               ) : (
-                                                <Plus className="h-3 w-3 text-[#64748B]" />
+                                                <Plus className="h-3 w-3 text-ink-subtle" />
                                               )}
                                               <span>
                                                 {isHere ? `En ${dept.name}: ` : ''}
                                                 {m.full_name}
                                               </span>
                                               {otherDeptName ? (
-                                                <span className="text-[10px] font-normal text-[#64748B]">
+                                                <span className="text-[10px] font-normal text-ink-subtle">
                                                   ({otherDeptName})
                                                 </span>
                                               ) : null}
@@ -424,8 +424,8 @@ export function StructureTab(props: StructureTabProps) {
                                               onClick={() => handleToggleEmployeeDept(emp, dept.id)}
                                               className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed px-3 text-xs font-semibold transition disabled:opacity-50 ${
                                                 isHere
-                                                  ? 'border-[#1E3A8A]/40 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100'
-                                                  : 'border-slate-300 bg-white text-slate-700 hover:border-[#1E3A8A]/40'
+                                                  ? 'border-[#1E3A8A]/40 bg-blue-50 text-brand-primary hover:bg-blue-100'
+                                                  : 'border-slate-300 bg-surface-card text-slate-700 hover:border-[#1E3A8A]/40'
                                               }`}
                                             >
                                               {isBusy ? (
@@ -433,16 +433,16 @@ export function StructureTab(props: StructureTabProps) {
                                               ) : isHere ? (
                                                 <Check className="h-3 w-3" />
                                               ) : (
-                                                <Plus className="h-3 w-3 text-[#64748B]" />
+                                                <Plus className="h-3 w-3 text-ink-subtle" />
                                               )}
                                               <span>
                                                 {emp.full_name}
-                                                <span className="ml-1 text-[10px] font-normal text-[#64748B]">
+                                                <span className="ml-1 text-[10px] font-normal text-ink-subtle">
                                                   (ficha)
                                                 </span>
                                               </span>
                                               {otherDeptName ? (
-                                                <span className="text-[10px] font-normal text-[#64748B]">
+                                                <span className="text-[10px] font-normal text-ink-subtle">
                                                   ({otherDeptName})
                                                 </span>
                                               ) : null}
@@ -466,15 +466,15 @@ export function StructureTab(props: StructureTabProps) {
               {/* Políticas del centro */}
               <form
                 onSubmit={handleSavePolicies}
-                className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5"
+                className="space-y-4 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs sm:p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-                    <ShieldCheck className="h-4 w-4 text-[#1E3A8A]" />
+                  <div className="flex items-center gap-2 text-sm font-bold text-ink">
+                    <ShieldCheck className="h-4 w-4 text-brand-primary" />
                     <span>Políticas del centro</span>
                   </div>
                   {!isOwner ? (
-                    <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B] ring-1 ring-[#E2E8F0]">
+                    <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-ink-subtle ring-1 ring-[#E2E8F0]">
                       Solo lectura
                     </span>
                   ) : null}
@@ -484,7 +484,7 @@ export function StructureTab(props: StructureTabProps) {
                   <div className="space-y-1">
                     <label
                       htmlFor="policy-rest-hours"
-                      className="text-xs font-semibold text-[#0F172A]"
+                      className="text-xs font-semibold text-ink"
                     >
                       Descanso mínimo (h)
                     </label>
@@ -496,14 +496,14 @@ export function StructureTab(props: StructureTabProps) {
                       disabled={!isOwner}
                       value={minRestHours}
                       onChange={(e) => setMinRestHours(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
+                      className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card disabled:opacity-60"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <label
                       htmlFor="policy-grace"
-                      className="text-xs font-semibold text-[#0F172A]"
+                      className="text-xs font-semibold text-ink"
                     >
                       Cortesía fichaje (min)
                     </label>
@@ -515,14 +515,14 @@ export function StructureTab(props: StructureTabProps) {
                       disabled={!isOwner}
                       value={clockGraceMinutes}
                       onChange={(e) => setClockGraceMinutes(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
+                      className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card disabled:opacity-60"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <label
                       htmlFor="policy-overtime-threshold"
-                      className="text-xs font-semibold text-[#0F172A]"
+                      className="text-xs font-semibold text-ink"
                     >
                       Alerta bolsa (min)
                     </label>
@@ -534,9 +534,9 @@ export function StructureTab(props: StructureTabProps) {
                       disabled={!isOwner}
                       value={overtimeThresholdMinutes}
                       onChange={(e) => setOvertimeThresholdMinutes(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
+                      className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card disabled:opacity-60"
                     />
-                    <p className="text-[11px] tabular-nums text-[#64748B]">
+                    <p className="text-[11px] tabular-nums text-ink-subtle">
                       Equivale a{' '}
                       {formatMinutesToHoursMinutes(
                         Math.max(0, Number(overtimeThresholdMinutes) || 0),
@@ -545,13 +545,13 @@ export function StructureTab(props: StructureTabProps) {
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0F172A] select-none">
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-sm text-ink select-none">
                   <input
                     type="checkbox"
                     disabled={!isOwner}
                     checked={requireManager2fa}
                     onChange={(e) => setRequireManager2fa(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                    className="h-4 w-4 rounded border-slate-300 text-brand-primary focus:ring-[#1E3A8A]"
                   />
                   <span>Exigir 2FA activo a propietarios y encargados</span>
                 </label>
@@ -586,7 +586,7 @@ export function StructureTab(props: StructureTabProps) {
                     <button
                       type="button"
                       onClick={() => setConfirmModeSwitch(true)}
-                      className="inline-flex min-h-10 items-center justify-center rounded-lg border border-amber-300 bg-white px-4 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg border border-amber-300 bg-surface-card px-4 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
                     >
                       Pasar a Grupo compartido
                     </button>
@@ -605,7 +605,7 @@ export function StructureTab(props: StructureTabProps) {
                         type="button"
                         disabled={switchingMode}
                         onClick={() => setConfirmModeSwitch(false)}
-                        className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] hover:bg-[#F8FAFC] disabled:opacity-50"
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border-subtle bg-surface-card px-3 text-xs font-semibold text-ink-subtle hover:bg-surface-muted disabled:opacity-50"
                       >
                         Cancelar
                       </button>

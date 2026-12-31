@@ -577,12 +577,12 @@ export function SettingsView({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
+      <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
+        <p className="text-[11px] font-bold tracking-wider text-brand-primary uppercase">
           Preferencias y Seguridad
         </p>
-        <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Ajustes</h1>
-        <p className="mt-0.5 text-sm text-[#64748B]">
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Ajustes</h1>
+        <p className="mt-0.5 text-sm text-ink-subtle">
           Configura tu zona horaria, verificación 2FA, avisos Push, exportación y sesión.
         </p>
       </div>
@@ -594,10 +594,10 @@ export function SettingsView({
       ) : null}
 
       {!isEmployeeOnly ? (
-        <div className="rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+        <div className="rounded-2xl border border-border-subtle bg-surface-card shadow-sm">
           <Link
             href="/team"
-            className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-[#1C1917] transition hover:bg-[#FAF8F5]"
+            className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-ink transition hover:bg-surface-muted"
           >
             <span className="flex items-center gap-2.5">
               <Users className="h-4 w-4 text-[#2D6A4F]" />
@@ -648,7 +648,7 @@ export function SettingsView({
           </div>
 
           <div className="p-4">
-            <label htmlFor="timezone" className="mb-1.5 block text-xs font-semibold text-stone-600">
+            <label htmlFor="timezone" className="mb-1.5 block text-xs font-semibold text-ink-muted">
               Zona horaria
             </label>
             <input
@@ -657,12 +657,12 @@ export function SettingsView({
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
               placeholder="Europe/Madrid"
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
+              className="min-h-11 w-full rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2 text-base text-ink outline-none transition focus:border-[#2D6A4F] focus:bg-surface-card focus:ring-2 focus:ring-[#2D6A4F]/15"
             />
           </div>
 
           <div className="p-4">
-            <label htmlFor="roster-name" className="mb-1.5 block text-xs font-semibold text-stone-600">
+            <label htmlFor="roster-name" className="mb-1.5 block text-xs font-semibold text-ink-muted">
               Nombre en el cuadrante
             </label>
             <input
@@ -672,9 +672,9 @@ export function SettingsView({
               value={rosterName}
               onChange={(e) => setRosterName(e.target.value)}
               placeholder="Ej. Naye o Soto"
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15"
+              className="min-h-11 w-full rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2 text-base text-ink outline-none transition focus:border-[#2D6A4F] focus:bg-surface-card focus:ring-2 focus:ring-[#2D6A4F]/15"
             />
-            <p className="mt-1 text-xs text-[#6B7280]">
+            <p className="mt-1 text-xs text-ink-subtle">
               Como apareces en la foto del horario, p. ej. Naye o Soto. Ayuda a destacar tus turnos
               y calcular tus horas semanales.
             </p>
@@ -682,10 +682,10 @@ export function SettingsView({
 
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
             <div>
-              <span className="block text-sm font-medium text-[#1C1917]">
+              <span className="block text-sm font-medium text-ink">
                 Mostrar control de medicación
               </span>
-              <span className="block text-xs text-[#6B7280]">
+              <span className="block text-xs text-ink-subtle">
                 Muestra el acceso privado a tus tomas en el panel principal.
               </span>
             </div>
@@ -699,10 +699,10 @@ export function SettingsView({
 
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
             <div>
-              <span className="block text-sm font-medium text-[#1C1917]">
+              <span className="block text-sm font-medium text-ink">
                 Aviso 1 hora antes del turno
               </span>
-              <span className="block text-xs text-[#6B7280]">
+              <span className="block text-xs text-ink-subtle">
                 Recibe un aviso previo una hora antes de empezar.
               </span>
             </div>
@@ -716,10 +716,10 @@ export function SettingsView({
 
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
             <div>
-              <span className="block text-sm font-medium text-[#1C1917]">
+              <span className="block text-sm font-medium text-ink">
                 Aviso 30 minutos antes (salir a trabajar)
               </span>
-              <span className="block text-xs text-[#6B7280]">
+              <span className="block text-xs text-ink-subtle">
                 Recibe el aviso de salida media hora antes del turno.
               </span>
             </div>
@@ -733,10 +733,10 @@ export function SettingsView({
 
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
             <div>
-              <span className="block text-sm font-medium text-[#1C1917]">
+              <span className="block text-sm font-medium text-ink">
                 Recordatorio de horas extras
               </span>
-              <span className="block text-xs text-[#6B7280]">
+              <span className="block text-xs text-ink-subtle">
                 Avisa al terminar tu turno de trabajo.
               </span>
             </div>
@@ -749,7 +749,7 @@ export function SettingsView({
           </label>
 
           <div className="p-4">
-            <label htmlFor="overtime-delay" className="mb-1.5 block text-xs font-semibold text-stone-600">
+            <label htmlFor="overtime-delay" className="mb-1.5 block text-xs font-semibold text-ink-muted">
               Retraso tras finalizar el turno (minutos)
             </label>
             <input
@@ -760,7 +760,7 @@ export function SettingsView({
               value={overtimeDelay}
               onChange={(e) => setOvertimeDelay(Number(e.target.value))}
               disabled={!overtimeEnabled}
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 py-2 text-base tabular-nums text-[#1C1917] outline-none transition focus:border-[#2D6A4F] focus:bg-white focus:ring-2 focus:ring-[#2D6A4F]/15 disabled:bg-stone-100 disabled:text-stone-400"
+              className="min-h-11 w-full rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2 text-base tabular-nums text-ink outline-none transition focus:border-[#2D6A4F] focus:bg-surface-card focus:ring-2 focus:ring-[#2D6A4F]/15 disabled:bg-stone-100 disabled:text-stone-400"
             />
           </div>
 
@@ -779,15 +779,15 @@ export function SettingsView({
       </form>
 
       <section className="space-y-2">
-        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-ink-subtle uppercase">
           <Smartphone className="h-3.5 w-3.5" />
           Avisos Push en iPhone
         </h2>
 
-        <div className="divide-y divide-stone-100 rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
-          <div className="grid grid-cols-1 gap-2 bg-[#FAF8F5]/70 p-4 text-xs sm:grid-cols-3">
+        <div className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface-card shadow-sm">
+          <div className="grid grid-cols-1 gap-2 bg-surface-muted/70 p-4 text-xs sm:grid-cols-3">
             <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
-              <span className="text-stone-500">Modo App (standalone)</span>
+              <span className="text-ink-subtle">Modo App (standalone)</span>
               <span
                 className={`font-semibold ${isStandalone ? 'text-emerald-700' : 'text-amber-700'}`}
               >
@@ -795,13 +795,13 @@ export function SettingsView({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
-              <span className="text-stone-500">Service Worker</span>
-              <span className={`font-semibold ${swActive ? 'text-emerald-700' : 'text-stone-600'}`}>
+              <span className="text-ink-subtle">Service Worker</span>
+              <span className={`font-semibold ${swActive ? 'text-emerald-700' : 'text-ink-muted'}`}>
                 {swActive ? 'Activo' : 'Inactivo'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
-              <span className="text-stone-500">Permiso iOS</span>
+              <span className="text-ink-subtle">Permiso iOS</span>
               <span
                 className={`font-semibold ${
                   notificationPermission === 'granted'
@@ -828,17 +828,17 @@ export function SettingsView({
           ) : null}
 
           {!pushSupported ? (
-            <p className="p-4 text-sm text-[#6B7280]">
+            <p className="p-4 text-sm text-ink-subtle">
               Este navegador no admite notificaciones Push web.
             </p>
           ) : (
             <div className="flex items-center justify-between p-4 text-sm">
-              <span className="font-medium text-[#1C1917]">Estado en este dispositivo</span>
+              <span className="font-medium text-ink">Estado en este dispositivo</span>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                   pushActive
                     ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-stone-100 text-stone-600'
+                    : 'bg-stone-100 text-ink-muted'
                 }`}
               >
                 {pushActive ? 'Activados' : 'Desactivados'}
@@ -848,10 +848,10 @@ export function SettingsView({
 
           <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 p-4">
             <div>
-              <span className="block text-sm font-medium text-[#1C1917]">
+              <span className="block text-sm font-medium text-ink">
                 Modo discreto en notificaciones
               </span>
-              <span className="block text-xs text-[#6B7280]">
+              <span className="block text-xs text-ink-subtle">
                 Oculta nombres de medicinas, turnos y eventos en la pantalla bloqueada del móvil.
               </span>
             </div>
@@ -885,7 +885,7 @@ export function SettingsView({
                     type="button"
                     onClick={handleDisablePush}
                     disabled={pushBusy}
-                    className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-[#1C1917] transition-all duration-150 hover:bg-[#FAF8F5] active:scale-[0.98] disabled:opacity-50"
+                    className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-stone-200 bg-surface-card px-4 py-2 text-sm font-semibold text-ink transition-all duration-150 hover:bg-surface-muted active:scale-[0.98] disabled:opacity-50"
                   >
                     {pushBusy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -916,12 +916,12 @@ export function SettingsView({
               type="button"
               onClick={handleRunDiagnostic}
               disabled={runningDiagnostic || pushBusy}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-4 py-2 text-sm font-semibold text-[#0F172A] transition-all duration-150 hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-xl border border-[#CBD5E1] bg-surface-muted px-4 py-2 text-sm font-semibold text-ink transition-all duration-150 hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-50"
             >
               {runningDiagnostic ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#1E3A8A]" />
+                <Loader2 className="h-4 w-4 animate-spin text-brand-primary" />
               ) : (
-                <Stethoscope className="h-4 w-4 text-[#1E3A8A]" />
+                <Stethoscope className="h-4 w-4 text-brand-primary" />
               )}
               Comprobar avisos y cuadrante
             </button>
@@ -938,8 +938,8 @@ export function SettingsView({
           ) : null}
 
           {diagnosticChecks ? (
-            <div className="space-y-2.5 bg-[#FAF8F5]/60 p-4">
-              <p className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            <div className="space-y-2.5 bg-surface-muted/60 p-4">
+              <p className="text-xs font-semibold tracking-wider text-ink-subtle uppercase">
                 Resultado del diagnóstico
               </p>
               <ul className="space-y-2">
@@ -953,10 +953,10 @@ export function SettingsView({
                   return (
                     <li
                       key={check.id}
-                      className="rounded-xl border border-stone-200/80 bg-white p-3"
+                      className="rounded-xl border border-stone-200/80 bg-surface-card p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+                        <span className="flex items-center gap-2 text-sm font-semibold text-ink">
                           {check.status === 'ok' ? (
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                           ) : check.status === 'warning' ? (
@@ -972,7 +972,7 @@ export function SettingsView({
                           {check.statusLabel}
                         </span>
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
+                      <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                         {check.detail}
                       </p>
                     </li>
@@ -985,21 +985,21 @@ export function SettingsView({
       </section>
 
       <section className="space-y-2">
-        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+        <h2 className="flex items-center gap-1.5 px-2 text-xs font-semibold tracking-wider text-ink-subtle uppercase">
           <ShieldCheck className="h-3.5 w-3.5" />
           Seguridad de cuenta (2FA)
         </h2>
-        <div className="overflow-hidden rounded-2xl border border-stone-900/[0.06] bg-white shadow-sm">
+        <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-card shadow-sm">
           <MfaSetupCard />
         </div>
       </section>
 
       <section className="space-y-2">
-        <h2 className="px-2 text-xs font-semibold tracking-wider text-stone-500 uppercase">
+        <h2 className="px-2 text-xs font-semibold tracking-wider text-ink-subtle uppercase">
           Atajos de iOS (Accesos rápidos)
         </h2>
-        <div className="space-y-4 rounded-2xl border border-stone-900/[0.06] bg-white p-4 shadow-sm">
-          <p className="text-xs text-stone-600">
+        <div className="space-y-4 rounded-2xl border border-border-subtle bg-surface-card p-4 shadow-sm">
+          <p className="text-xs text-ink-muted">
             Crea accesos directos en tu iPhone para abrir estas acciones con un toque:
           </p>
           <div className="space-y-2.5">
@@ -1013,12 +1013,12 @@ export function SettingsView({
               return (
                 <div
                   key={option.id}
-                  className="flex flex-col gap-2 rounded-xl border border-stone-200/80 bg-[#FAF8F5] p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2 rounded-xl border border-stone-200/80 bg-surface-muted p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <p className="text-sm font-semibold text-[#1C1917]">{option.label}</p>
-                    <p className="text-xs text-stone-600">{option.description}</p>
-                    <p className="truncate font-mono text-[11px] text-stone-500">{safeUrl}</p>
+                    <p className="text-sm font-semibold text-ink">{option.label}</p>
+                    <p className="text-xs text-ink-muted">{option.description}</p>
+                    <p className="truncate font-mono text-[11px] text-ink-subtle">{safeUrl}</p>
                   </div>
                   <button
                     type="button"
@@ -1041,7 +1041,7 @@ export function SettingsView({
                         );
                       }
                     }}
-                    className="inline-flex min-h-10 shrink-0 select-none items-center justify-center rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] transition-all duration-150 hover:bg-stone-100 active:scale-[0.98]"
+                    className="inline-flex min-h-10 shrink-0 select-none items-center justify-center rounded-xl border border-stone-200 bg-surface-card px-3.5 py-2 text-xs font-semibold text-ink transition-all duration-150 hover:bg-stone-100 active:scale-[0.98]"
                   >
                     {isCopied ? '¡Copiada!' : 'Copiar URL'}
                   </button>
@@ -1052,7 +1052,7 @@ export function SettingsView({
           {shortcutCopyError ? (
             <p className="text-xs font-medium text-amber-700">{shortcutCopyError}</p>
           ) : null}
-          <ol className="list-inside list-decimal space-y-1 text-xs text-stone-600">
+          <ol className="list-inside list-decimal space-y-1 text-xs text-ink-muted">
             <li>Abre la app <strong>Atajos</strong> en tu iPhone y pulsa <strong>+</strong>.</li>
             <li>Añade la acción <strong>Abrir URL</strong> y pega la URL copiada.</li>
             <li>Guarda el atajo o añádelo a la pantalla de inicio.</li>
@@ -1061,12 +1061,12 @@ export function SettingsView({
       </section>
 
       {squareOrganizationId ? (
-        <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <section className="space-y-3 rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
           <div>
-            <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
+            <p className="text-[11px] font-bold tracking-wider text-brand-primary uppercase">
               Integraciones
             </p>
-            <h2 className="text-base font-bold text-[#0F172A]">Conectores del centro</h2>
+            <h2 className="text-base font-bold text-ink">Conectores del centro</h2>
           </div>
           <SquareIntegrationCard
             organizationId={squareOrganizationId}

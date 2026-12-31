@@ -245,15 +245,15 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 p-4 text-sm text-[#64748B]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#1E3A8A]" />
+      <div className="flex items-center gap-2 p-4 text-sm text-ink-subtle">
+        <Loader2 className="h-4 w-4 animate-spin text-brand-primary" />
         Comprobando seguridad 2FA...
       </div>
     );
   }
 
   return (
-    <div className="divide-y divide-slate-100">
+    <div className="divide-y divide-border-subtle">
       <div className="flex flex-wrap items-center justify-between gap-2 p-4">
         <div className="flex items-center gap-2.5">
           {verifiedFactors.length > 0 ? (
@@ -262,10 +262,10 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
             <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
           )}
           <div>
-            <p className="text-sm font-semibold text-[#0F172A]">
+            <p className="text-sm font-semibold text-ink">
               Verificación en dos pasos (TOTP)
             </p>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-ink-subtle">
               Google Authenticator, Authy o Contraseñas de Apple.
             </p>
           </div>
@@ -301,11 +301,11 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
           {verifiedFactors.map((factor) => (
             <div
               key={factor.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2.5"
             >
               <div>
-                <p className="text-sm font-medium text-[#0F172A]">{factor.friendlyName}</p>
-                <p className="text-xs tabular-nums text-[#64748B]">
+                <p className="text-sm font-medium text-ink">{factor.friendlyName}</p>
+                <p className="text-xs tabular-nums text-ink-subtle">
                   Vinculado el {formatShortDateEs(factor.createdAt.slice(0, 10))}
                 </p>
               </div>
@@ -326,7 +326,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
                       type="button"
                       disabled={busy}
                       onClick={() => setConfirmUnenrollId(null)}
-                      className="inline-flex min-h-10 items-center rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                      className="inline-flex min-h-10 items-center rounded-lg border border-border-subtle bg-surface-card px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
                     >
                       Cancelar
                     </button>
@@ -341,7 +341,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
                         ? 'Requiere haber validado el código 2FA en esta sesión'
                         : 'Desvincular autenticador'
                     }
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5 text-rose-600" />
                     Desvincular
@@ -355,7 +355,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
 
       {!pendingEnrollment && verifiedFactors.length === 0 ? (
         <div className="space-y-3 p-4">
-          <p className="text-sm text-[#64748B]">
+          <p className="text-sm text-ink-subtle">
             Protege el acceso de encargados con códigos temporales de 6 dígitos en tu móvil.
           </p>
           <button
@@ -376,8 +376,8 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
 
       {pendingEnrollment ? (
         <form onSubmit={handleVerifyEnroll} className="space-y-4 p-4">
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center">
-            <p className="text-xs font-medium text-[#0F172A]">
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-border-subtle bg-surface-muted p-4 text-center">
+            <p className="text-xs font-medium text-ink">
               1. Escanea este QR con tu app autenticadora o copia la clave manual:
             </p>
             {pendingEnrollment.qrDataUrl ? (
@@ -385,17 +385,17 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
               <img
                 src={pendingEnrollment.qrDataUrl}
                 alt="Código QR para configurar verificación en dos pasos"
-                className="h-44 w-44 rounded-xl border border-[#E2E8F0] bg-white p-2"
+                className="h-44 w-44 rounded-xl border border-border-subtle bg-surface-card p-2"
               />
             ) : null}
             <div className="flex w-full flex-col items-center gap-2">
-              <code className="max-w-full break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 font-mono text-xs text-[#0F172A]">
+              <code className="max-w-full break-all rounded-lg border border-border-subtle bg-surface-card px-3 py-1.5 font-mono text-xs text-ink">
                 {pendingEnrollment.secret}
               </code>
               <button
                 type="button"
                 onClick={handleCopySecret}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-muted"
               >
                 {copiedSecret ? (
                   <>
@@ -415,7 +415,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
           <div>
             <label
               htmlFor="mfa-enroll-code"
-              className="mb-1.5 block text-xs font-semibold text-[#64748B]"
+              className="mb-1.5 block text-xs font-semibold text-ink-subtle"
             >
               2. Introduce el código de 6 dígitos que muestra la app
             </label>
@@ -430,7 +430,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="123456"
-              className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2 text-center text-base font-semibold tracking-[0.3em] tabular-nums text-[#0F172A] outline-none transition focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+              className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-4 py-2 text-center text-base font-semibold tracking-[0.3em] tabular-nums text-ink outline-none transition focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
             />
           </div>
 
@@ -447,7 +447,7 @@ export function MfaSetupCard({ mandatory = false, nextPath = null }: MfaSetupCar
               type="button"
               disabled={busy}
               onClick={handleCancelEnroll}
-              className="inline-flex min-h-11 select-none items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+              className="inline-flex min-h-11 select-none items-center justify-center rounded-lg border border-border-subtle bg-surface-card px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:opacity-50"
             >
               Cancelar
             </button>

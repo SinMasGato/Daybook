@@ -273,25 +273,25 @@ export function TodayMedQuickCard({
   };
 
   return (
-    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+    <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Pill className="h-4 w-4 text-[#2D6A4F]" />
-          <h2 className="text-sm font-bold text-[#0F172A]">Tomas de hoy</h2>
+          <h2 className="text-sm font-bold text-ink">Tomas de hoy</h2>
           <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
             <Lock className="h-2.5 w-2.5" />
             Privado
           </span>
         </div>
-        <Link href="/meds" className="text-xs font-semibold text-[#1E3A8A] hover:underline">
+        <Link href="/meds" className="text-xs font-semibold text-brand-primary hover:underline">
           Abrir medicación
         </Link>
       </div>
 
       <div className="mt-3 flex items-baseline justify-between gap-2">
-        <p className="text-xl font-bold tabular-nums text-[#0F172A]">
+        <p className="text-xl font-bold tabular-nums text-ink">
           {summary.takenCount} / {summary.totalSlots}{' '}
-          <span className="text-xs font-medium text-[#64748B]">tomas completadas</span>
+          <span className="text-xs font-medium text-ink-subtle">tomas completadas</span>
         </p>
       </div>
 
@@ -306,12 +306,12 @@ export function TodayMedQuickCard({
         </div>
       ) : null}
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#334155]">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-xs text-ink-muted">
         {summary.nextPendingSlot ? (
           <>
             <p className="min-w-0">
               Próxima pendiente:{' '}
-              <strong className="text-[#0F172A]">
+              <strong className="text-ink">
                 {summary.nextPendingSlot.name}
                 {summary.nextPendingSlot.dosage ? ` (${summary.nextPendingSlot.dosage})` : ''}
               </strong>{' '}
@@ -335,7 +335,7 @@ export function TodayMedQuickCard({
             ¡Todo al día! Has completado todas las tomas de hoy.
           </p>
         ) : (
-          <p className="text-[#64748B]">No tienes tomas activas configuradas para hoy.</p>
+          <p className="text-ink-subtle">No tienes tomas activas configuradas para hoy.</p>
         )}
       </div>
 
@@ -352,7 +352,7 @@ export function TodayMedQuickCard({
             type="button"
             disabled={busy}
             onClick={handleUndo}
-            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-white px-2.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-surface-card px-2.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-60"
           >
             <RotateCcw className="h-3 w-3" />
             Deshacer

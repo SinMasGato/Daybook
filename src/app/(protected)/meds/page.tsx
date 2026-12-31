@@ -45,14 +45,14 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
   if (!showMedications) {
     return (
       <section className="mx-auto max-w-2xl space-y-4">
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
+        <div className="rounded-xl border border-border-subtle bg-surface-card p-6 shadow-xs">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-muted text-ink-subtle">
               <Pill className="h-5 w-5" />
             </span>
             <div className="space-y-2">
-              <h1 className="text-lg font-bold text-[#0F172A]">Control de medicación oculto</h1>
-              <p className="text-sm text-[#475569]">
+              <h1 className="text-lg font-bold text-ink">Control de medicación oculto</h1>
+              <p className="text-sm text-ink-muted">
                 Tienes desactivado el módulo privado de medicación en tus preferencias. Puedes
                 volver a mostrarlo cuando quieras desde Ajustes.
               </p>
@@ -66,13 +66,13 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
                 </Link>
                 <Link
                   href="/notes"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3.5 text-xs font-semibold text-ink transition hover:bg-surface-muted"
                 >
                   Ir a mi Bitácora
                 </Link>
                 <Link
                   href="/"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3.5 text-xs font-semibold text-ink transition hover:bg-surface-muted"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Volver al panel
@@ -184,17 +184,17 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
 
   return (
     <section className="mx-auto max-w-3xl space-y-5">
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+      <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
               <Lock className="h-3 w-3" />
               Espacio privado · Solo tú puedes verlo
             </div>
-            <h2 className="text-lg font-bold tracking-tight text-[#0F172A]">
+            <h2 className="text-lg font-bold tracking-tight text-ink">
               Medicación y bitácora privada
             </h2>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-ink-subtle">
               Lleva el control diario de tus tomas, avisos privados y apuntes personales de salud.
             </p>
           </div>

@@ -22,12 +22,12 @@ export default function ProtectedError({
   }, [error]);
 
   return (
-    <div className="mx-auto max-w-md rounded-3xl border border-stone-200/80 bg-white/95 p-6 text-center shadow-[0_2px_12px_rgba(28,25,23,0.04)]">
+    <div className="mx-auto max-w-md rounded-3xl border border-stone-200/80 bg-surface-card/95 p-6 text-center shadow-[0_2px_12px_rgba(28,25,23,0.04)]">
       <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 ring-1 ring-amber-200/70">
         <AlertTriangle className="h-6 w-6" />
       </div>
-      <h1 className="text-lg font-bold text-[#1C1917]">Algo ha fallado</h1>
-      <p className="mt-1.5 text-sm leading-relaxed text-[#6B7280]">
+      <h1 className="text-lg font-bold text-ink">Algo ha fallado</h1>
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-subtle">
         No se pudo cargar esta vista. Puedes reintentarlo o volver al inicio.
       </p>
       <div className="mt-5 flex flex-col gap-2 sm:flex-row">
@@ -41,7 +41,7 @@ export default function ProtectedError({
         </button>
         <Link
           href="/"
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-2xl border border-stone-200 bg-[#FAF8F5] px-4 text-sm font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-[0.98]"
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-2xl border border-stone-200 bg-surface-muted px-4 text-sm font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-[0.98]"
         >
           Inicio
         </Link>

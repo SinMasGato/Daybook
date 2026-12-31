@@ -131,16 +131,16 @@ export function CenterSelectorSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[#E2E8F0] bg-white shadow-xl sm:rounded-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface-card shadow-xl sm:rounded-2xl">
         {/* Handle móvil */}
         <div className="flex justify-center pt-2.5 sm:hidden">
           <span className="h-1 w-10 rounded-full bg-slate-300" />
         </div>
 
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
           <div className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-[#1E3A8A]" />
-            <h2 id="center-selector-title" className="text-base font-bold text-[#0F172A]">
+            <Building2 className="h-4 w-4 text-brand-primary" />
+            <h2 id="center-selector-title" className="text-base font-bold text-ink">
               Grupos y centros
             </h2>
           </div>
@@ -148,7 +148,7 @@ export function CenterSelectorSheet({
             type="button"
             onClick={onClose}
             aria-label="Cerrar selector de centro"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-surface-muted hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -166,15 +166,15 @@ export function CenterSelectorSheet({
 
           {/* Lista de centros */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold tracking-wider text-[#64748B] uppercase">
+            <p className="text-xs font-semibold tracking-wider text-ink-subtle uppercase">
               Tus centros ({organizations.length})
             </p>
             {organizations.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-4 text-center text-sm text-[#64748B]">
+              <p className="rounded-xl border border-dashed border-border-subtle bg-surface-muted px-4 py-4 text-center text-sm text-ink-subtle">
                 Aún no tienes ningún centro asignado.
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0] bg-white">
+              <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-card">
                 {organizations.map((org) => {
                   const isSelected = org.id === selectedOrgId;
                   return (
@@ -183,17 +183,17 @@ export function CenterSelectorSheet({
                         type="button"
                         onClick={() => handleSelectOrg(org.id)}
                         className={`flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
-                          isSelected ? 'bg-[#F8FAFC]' : 'hover:bg-[#F8FAFC]'
+                          isSelected ? 'bg-surface-muted' : 'hover:bg-surface-muted'
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#0F172A]">
+                          <p className="truncate text-sm font-semibold text-ink">
                             {org.name}
                           </p>
-                          <p className="text-xs text-[#64748B]">{ROLE_LABELS[org.role]}</p>
+                          <p className="text-xs text-ink-subtle">{ROLE_LABELS[org.role]}</p>
                         </div>
                         {isSelected ? (
-                          <Check className="h-4 w-4 shrink-0 text-[#1E3A8A]" />
+                          <Check className="h-4 w-4 shrink-0 text-brand-primary" />
                         ) : null}
                       </button>
                     </li>
@@ -204,10 +204,10 @@ export function CenterSelectorSheet({
           </div>
 
           {/* Crear nuevo centro */}
-          <form onSubmit={handleCreateOrg} className="space-y-2.5 border-t border-[#E2E8F0] pt-4">
+          <form onSubmit={handleCreateOrg} className="space-y-2.5 border-t border-border-subtle pt-4">
             <label
               htmlFor="new-org-name"
-              className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#64748B] uppercase"
+              className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-ink-subtle uppercase"
             >
               <Plus className="h-3.5 w-3.5" />
               Crear nuevo grupo o centro
@@ -219,11 +219,11 @@ export function CenterSelectorSheet({
                 className={`rounded-lg border p-2.5 text-left transition ${
                   orgMode === 'coworker_group'
                     ? 'border-[#1E3A8A] bg-blue-50/70 ring-1 ring-[#1E3A8A]/20'
-                    : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
+                    : 'border-border-subtle bg-surface-muted hover:bg-surface-card'
                 }`}
               >
-                <p className="text-xs font-bold text-[#0F172A]">Grupo de compañeras</p>
-                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                <p className="text-xs font-bold text-ink">Grupo de compañeras</p>
+                <p className="mt-0.5 text-[11px] text-ink-subtle">
                   Horarios compartidos, horas extras 100% privadas, sin 2FA obligatorio.
                 </p>
               </button>
@@ -233,11 +233,11 @@ export function CenterSelectorSheet({
                 className={`rounded-lg border p-2.5 text-left transition ${
                   orgMode === 'company'
                     ? 'border-[#1E3A8A] bg-blue-50/70 ring-1 ring-[#1E3A8A]/20'
-                    : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
+                    : 'border-border-subtle bg-surface-muted hover:bg-surface-card'
                 }`}
               >
-                <p className="text-xs font-bold text-[#0F172A]">Empresa / Restaurante</p>
-                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                <p className="text-xs font-bold text-ink">Empresa / Restaurante</p>
+                <p className="mt-0.5 text-[11px] text-ink-subtle">
                   Control de encargados, aprobaciones, gestoría y 2FA reforzado.
                 </p>
               </button>
@@ -252,7 +252,7 @@ export function CenterSelectorSheet({
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
                 placeholder="Nombre del local o empresa"
-                className="min-h-11 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none transition focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+                className="min-h-11 flex-1 rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-base text-ink outline-none transition focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
               />
               <button
                 type="submit"
@@ -270,10 +270,10 @@ export function CenterSelectorSheet({
           </form>
 
           {/* Unirse con código */}
-          <form onSubmit={handleJoinOrg} className="space-y-2.5 border-t border-[#E2E8F0] pt-4">
+          <form onSubmit={handleJoinOrg} className="space-y-2.5 border-t border-border-subtle pt-4">
             <label
               htmlFor="join-org-code"
-              className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#64748B] uppercase"
+              className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-ink-subtle uppercase"
             >
               <KeyRound className="h-3.5 w-3.5" />
               Unirse con código
@@ -285,12 +285,12 @@ export function CenterSelectorSheet({
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
                 placeholder="DBK-XXXXXX"
-                className="min-h-11 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 font-mono text-base uppercase text-[#0F172A] outline-none transition focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+                className="min-h-11 flex-1 rounded-lg border border-border-subtle bg-surface-muted px-3.5 font-mono text-base uppercase text-ink outline-none transition focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
               />
               <button
                 type="submit"
                 disabled={joiningOrg || !joinCode.trim()}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-4 text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:opacity-50"
               >
                 {joiningOrg ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Unirme

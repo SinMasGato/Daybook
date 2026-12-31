@@ -83,7 +83,7 @@ export function MedsWorkspace({
       <div
         role="tablist"
         aria-label="Secciones de medicación y bitácora"
-        className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1"
+        className="grid grid-cols-3 gap-1.5 rounded-xl border border-border-subtle bg-surface-muted p-1"
       >
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -97,8 +97,8 @@ export function MedsWorkspace({
               onClick={() => selectTab(tab.id)}
               className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition sm:text-sm ${
                 isSelected
-                  ? 'bg-white text-[#0F172A] shadow-xs ring-1 ring-[#E2E8F0]'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  ? 'bg-surface-card text-ink shadow-xs ring-1 ring-[#E2E8F0]'
+                  : 'text-ink-subtle hover:text-ink'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -141,7 +141,7 @@ export function MedsWorkspace({
           <div className="flex justify-end">
             <Link
               href="/notes"
-              className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] transition hover:bg-[#F8FAFC]"
+              className="inline-flex items-center rounded-lg border border-border-subtle bg-surface-card px-3 py-1.5 text-xs font-semibold text-brand-primary transition hover:bg-surface-muted"
             >
               Abrir en vista dedicada (/notes)
             </Link>

@@ -119,8 +119,8 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
 
   if (loadingFactor) {
     return (
-      <div className="flex items-center justify-center gap-2 py-6 text-sm text-[#64748B]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#1E3A8A]" />
+      <div className="flex items-center justify-center gap-2 py-6 text-sm text-ink-subtle">
+        <Loader2 className="h-4 w-4 animate-spin text-brand-primary" />
         Preparando verificación...
       </div>
     );
@@ -146,7 +146,7 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             placeholder="000000"
-            className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-center text-base font-semibold tracking-[0.35em] tabular-nums text-[#0F172A] shadow-xs outline-none transition placeholder:text-slate-400 focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+            className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-4 py-2.5 text-center text-base font-semibold tracking-[0.35em] tabular-nums text-ink shadow-xs outline-none transition placeholder:text-slate-400 focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
           />
         </div>
 
@@ -182,7 +182,7 @@ export function MfaVerifyForm({ nextPath }: MfaVerifyFormProps) {
         type="button"
         disabled={signingOut}
         onClick={handleSignOut}
-        className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+        className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:opacity-50"
       >
         {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
         Cerrar sesión

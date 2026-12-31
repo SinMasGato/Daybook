@@ -25,7 +25,7 @@ export function MfaSignOutButton() {
       type="button"
       disabled={signingOut}
       onClick={handleSignOut}
-      className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-[#FAF8F5] disabled:opacity-50"
+      className="flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-surface-card px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-surface-muted disabled:opacity-50"
     >
       {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
       Cerrar sesión
