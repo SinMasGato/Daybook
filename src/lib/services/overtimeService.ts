@@ -1099,3 +1099,84 @@ export function computePeriodPlannedVsActualPayroll(params: {
     justifiedAbsenceMinutes,
   };
 }
+
+/**
+ * Convierte un saldo en minutos a una etiqueta equivalente en jornadas laborales
+ * usando la jornada semanal configurada (40h por defecto).
+ */
+export function formatMinutesAsWorkdaysLabel(
+  minutes: number,
+  weeklyContractHours?: number | null,
+): string | null {
+  if (!Number.isFinite(minutes) || minutes === 0) return null;
+  const safeWeekly =
+    weeklyContractHours && weeklyContractHours > 0 ? weeklyContractHours : 40;
+  const dailyMinutes = (safeWeekly / 5) * 60;
+  const workdays = Math.abs(minutes) / dailyMinutes;
+  const roundedOneDecimal = Math.round(workdays * 10) / 10;
+  const formatted = workdays.toLocaleString('es-ES', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  const unit = roundedOneDecimal === 1 ? 'jornada' : 'jornadas';
+  const sign = minutes < 0 ? '-' : '';
+  const weeklyLabel = Number.isInteger(safeWeekly)
+    ? String(safeWeekly)
+    : safeWeekly.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+  return `≈ ${sign}${formatted} ${unit} (base ${weeklyLabel}h/sem)`;
+}
+
+export interface LeaveExpiryAlert {
+  id: string;
+  severity: 'warning' | 'info';
+  message: string;
+}
+
+/**
+ * Calcula alertas de caducidad anual de vacaciones y festivos pendientes
+ * dentro de los últimos 60 días del año (noviembre-diciembre).
+ */
+export function computeLeaveExpiryAlerts(params: {
+  todayDateStr: string;
+  vacationRemainingDays: number;
+  pendingHolidayCompensationDays: number;
+  year: number;
+}): LeaveExpiryAlert[] {
+  const { todayDateStr, vacationRemainingDays, pendingHolidayCompensationDays, year } = params;
+  const currentYear = Number(todayDateStr.slice(0, 4));
+  if (!Number.isFinite(currentYear) || year !== currentYear) return [];
+
+  const todayMs = Date.parse(`${todayDateStr}T00:00:00Z`);
+  const yearEndMs = Date.parse(`${year}-12-31T00:00:00Z`);
+  if (!Number.isFinite(todayMs) || !Number.isFinite(yearEndMs)) return [];
+
+  const daysLeft = Math.round((yearEndMs - todayMs) / 86_400_000);
+  if (daysLeft < 0 || daysLeft > 60) return [];
+
+  const severity: 'warning' | 'info' = daysLeft <= 30 ? 'warning' : 'info';
+  const alerts: LeaveExpiryAlert[] = [];
+
+  if (vacationRemainingDays > 0) {
+    const daysLabel = Number.isInteger(vacationRemainingDays)
+      ? String(vacationRemainingDays)
+      : vacationRemainingDays.toFixed(1);
+    alerts.push({
+      id: 'vacation-expiry',
+      severity,
+      message: `Tienes ${daysLabel} ${vacationRemainingDays === 1 ? 'día' : 'días'} de vacaciones sin disfrutar antes del 31 de diciembre (quedan ${daysLeft} días).`,
+    });
+  }
+
+  if (pendingHolidayCompensationDays > 0) {
+    const daysLabel = Number.isInteger(pendingHolidayCompensationDays)
+      ? String(pendingHolidayCompensationDays)
+      : pendingHolidayCompensationDays.toFixed(1);
+    alerts.push({
+      id: 'holiday-expiry',
+      severity,
+      message: `Tienes ${daysLabel} ${pendingHolidayCompensationDays === 1 ? 'festivo pendiente' : 'festivos pendientes'} de compensar antes del cierre anual.`,
+    });
+  }
+
+  return alerts;
+}

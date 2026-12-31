@@ -1,8 +1,12 @@
-import type { PeriodPlannedVsActualPayroll } from '@/lib/services/overtimeService';
+import {
+  formatMinutesAsWorkdaysLabel,
+  type PeriodPlannedVsActualPayroll,
+} from '@/lib/services/overtimeService';
 import { formatMinutesToHoursMinutes, formatShortDateEs } from '@/lib/time';
 
 interface PlannedVsActualPayrollCardProps {
   summary: PeriodPlannedVsActualPayroll | null | undefined;
+  weeklyContractHours?: number | null;
 }
 
 function formatEurFromCents(cents: number): string {
@@ -22,7 +26,10 @@ function formatSignedMinutes(minutes: number): string {
  * Tarjeta comparativa del ciclo de nómina activo: contrato prorrateado,
  * horas planificadas netas, fichadas reales netas y bolsa/extra del periodo.
  */
-export function PlannedVsActualPayrollCard({ summary }: PlannedVsActualPayrollCardProps) {
+export function PlannedVsActualPayrollCard({
+  summary,
+  weeklyContractHours = null,
+}: PlannedVsActualPayrollCardProps) {
   if (!summary) return null;
 
   return (
@@ -77,6 +84,11 @@ export function PlannedVsActualPayrollCard({ summary }: PlannedVsActualPayrollCa
           <p className="mt-1 text-lg font-bold tabular-nums text-ink">
             {formatSignedMinutes(summary.netOvertimeMinutes)}
           </p>
+          {formatMinutesAsWorkdaysLabel(summary.netOvertimeMinutes, weeklyContractHours) ? (
+            <p className="mt-0.5 text-[11px] tabular-nums text-ink-subtle">
+              {formatMinutesAsWorkdaysLabel(summary.netOvertimeMinutes, weeklyContractHours)}
+            </p>
+          ) : null}
           <p className="mt-0.5 text-[11px] tabular-nums text-ink-muted">
             Aprobadas: {formatMinutesToHoursMinutes(summary.earnedApprovedMinutes)} · Pend.:{' '}
             {formatMinutesToHoursMinutes(summary.earnedPendingMinutes)} · Disfr.:{' '}
