@@ -2,6 +2,7 @@ import type { DepartmentRow, EmployeeRow } from '@/lib/services/organizationServ
 import { normalizeRosterKey } from '@/lib/rosterMatching';
 import {
   addDaysToIsoDate,
+  formatDurationMinutesCompact,
   formatTimeInZone,
   getLocalDateParts,
 } from '@/lib/time';
@@ -312,6 +313,78 @@ export function compareMatrixEmployeeRows(params: {
     bothOffDates,
     overlapDates,
     totalOverlapMinutes,
+  };
+}
+
+export interface DailyShiftCoverage {
+  dateStr: string;
+  middayCount: number;
+  nightCount: number;
+  totalCount: number;
+}
+
+/**
+ * Calcula la cobertura diaria del cuadrante semanal separando turnos de
+ * día/mediodía (`M`) y tarde/noche (`N`) sin duplicar empleados en `totalCount`.
+ */
+export function computeDailyShiftCoverage(
+  rows: WeeklyMatrixRow[],
+  weekDates: string[],
+  timeZone: string,
+): DailyShiftCoverage[] {
+  return weekDates.map((dateStr) => {
+    let middayCount = 0;
+    let nightCount = 0;
+    let totalCount = 0;
+
+    for (const row of rows) {
+      const block = row.days[dateStr];
+      if (!block || block.segments.length === 0) continue;
+
+      totalCount += 1;
+      let hasMidday = false;
+      let hasNight = false;
+
+      for (const seg of block.segments) {
+        const startHour = Number(formatTimeInZone(seg.start_time, timeZone).slice(0, 2));
+        const endHour = Number(formatTimeInZone(seg.end_time, timeZone).slice(0, 2));
+        const crossesMidnight =
+          getLocalDateParts(new Date(seg.end_time), timeZone).dateStr !== dateStr;
+
+        if (startHour < 16) {
+          hasMidday = true;
+        }
+        if (startHour >= 16 || block.isNight || endHour >= 20 || crossesMidnight) {
+          hasNight = true;
+        }
+      }
+
+      if (hasMidday) middayCount += 1;
+      if (hasNight) nightCount += 1;
+    }
+
+    return { dateStr, middayCount, nightCount, totalCount };
+  });
+}
+
+/**
+ * Formatea las horas semanales asignadas frente al contrato semanal del miembro.
+ */
+export function formatWeeklyContractProgress(
+  totalMinutes: number,
+  weeklyContractHours?: number | null,
+): { label: string; isOverContract: boolean } {
+  const totalLabel = formatDurationMinutesCompact(totalMinutes);
+  if (!weeklyContractHours || weeklyContractHours <= 0) {
+    return { label: totalLabel, isOverContract: false };
+  }
+  const contractMinutes = Math.round(weeklyContractHours * 60);
+  const contractLabel = Number.isInteger(weeklyContractHours)
+    ? `${weeklyContractHours}h`
+    : `${weeklyContractHours.toLocaleString('es-ES', { maximumFractionDigits: 1 })}h`;
+  return {
+    label: `${totalLabel} / ${contractLabel}`,
+    isOverContract: totalMinutes > contractMinutes,
   };
 }
 

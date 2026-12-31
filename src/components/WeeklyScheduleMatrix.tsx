@@ -1,12 +1,18 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Info, Moon } from 'lucide-react';
+import { AlertTriangle, FileDown, ImageDown, Info, Moon } from 'lucide-react';
+import {
+  exportWeeklyMatrixPdf,
+  exportWeeklyMatrixPng,
+} from '@/lib/export/weeklyMatrixExport';
 import {
   ALLOWED_MIN_REST_HOURS,
   buildWeeklyScheduleMatrix,
   compareMatrixEmployeeRows,
+  computeDailyShiftCoverage,
   findUnmatchedWorkEventsInWeek,
+  formatWeeklyContractProgress,
   getShiftPeriodInfo,
   isOvernightShiftInZone,
   isOwnMatrixEmployee,
@@ -51,6 +57,8 @@ interface WeeklyScheduleMatrixProps {
     block: DayShiftBlock;
   }) => void;
   isCoworkerGroup?: boolean;
+  contractHoursByUserId?: Record<string, number>;
+  organizationName?: string;
   onLinkUnmatchedEvents?: (params: {
     eventIds: string[];
     employeeId: string;
@@ -89,6 +97,8 @@ export function WeeklyScheduleMatrix({
   canProposeSwap = false,
   onProposeSwap,
   isCoworkerGroup = false,
+  contractHoursByUserId = {},
+  organizationName = 'Equipo',
   onLinkUnmatchedEvents,
 }: WeeklyScheduleMatrixProps) {
   const [linkingUnmatched, setLinkingUnmatched] = useState(false);
@@ -104,6 +114,8 @@ export function WeeklyScheduleMatrix({
     () => Array.from({ length: 7 }, (_, i) => addDaysToIsoDate(weekStartDate, i)),
     [weekStartDate],
   );
+
+  const [exportingFormat, setExportingFormat] = useState<'pdf' | 'png' | null>(null);
 
   const calendarColorById = useMemo(() => {
     const map = new Map<string, string>();
@@ -328,6 +340,59 @@ export function WeeklyScheduleMatrix({
               ))}
             </select>
           </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={exportingFormat !== null}
+              onClick={() => {
+                setExportingFormat('pdf');
+                try {
+                  const coverage = computeDailyShiftCoverage(rows, weekDates, timeZone);
+                  exportWeeklyMatrixPdf({
+                    organizationName,
+                    weekStartDate,
+                    weekDates,
+                    rows,
+                    coverage,
+                    timeZone,
+                    contractHoursByUserId,
+                  });
+                } finally {
+                  setExportingFormat(null);
+                }
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-xs font-semibold text-ink transition hover:bg-surface-card disabled:opacity-50"
+            >
+              <FileDown className="h-3.5 w-3.5 text-brand-primary" />
+              Exportar PDF
+            </button>
+            <button
+              type="button"
+              disabled={exportingFormat !== null}
+              onClick={() => {
+                setExportingFormat('png');
+                try {
+                  const coverage = computeDailyShiftCoverage(rows, weekDates, timeZone);
+                  exportWeeklyMatrixPng({
+                    organizationName,
+                    weekStartDate,
+                    weekDates,
+                    rows,
+                    coverage,
+                    timeZone,
+                    contractHoursByUserId,
+                  });
+                } finally {
+                  setExportingFormat(null);
+                }
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-xs font-semibold text-ink transition hover:bg-surface-card disabled:opacity-50"
+            >
+              <ImageDown className="h-3.5 w-3.5 text-brand-primary" />
+              Exportar PNG
+            </button>
+          </div>
         </div>
 
         {comparison ? (
@@ -403,6 +468,7 @@ export function WeeklyScheduleMatrix({
                 onCellClick={onCellClick}
                 canProposeSwap={canProposeSwap}
                 onProposeSwap={onProposeSwap}
+                contractHoursByUserId={contractHoursByUserId}
               />
             ))}
             {personalEventsByDate.total > 0 ? (
@@ -465,6 +531,39 @@ export function WeeklyScheduleMatrix({
               </>
             ) : null}
           </tbody>
+          <tfoot>
+            {(() => {
+              const coverage = computeDailyShiftCoverage(rows, weekDates, timeZone);
+              const totalWeeklyAssignments = coverage.reduce((sum, d) => sum + d.totalCount, 0);
+              return (
+                <tr className="bg-surface-muted/80 font-semibold">
+                  <td className="sticky left-0 z-10 border-t border-r border-border-subtle bg-surface-muted px-3 py-2 text-ink">
+                    <div className="text-xs font-bold">Cobertura</div>
+                    <div className="text-[10px] font-normal text-ink-subtle">M · N</div>
+                  </td>
+                  {coverage.map((day) => (
+                    <td
+                      key={day.dateStr}
+                      aria-label={`${day.middayCount} personas mediodía, ${day.nightCount} personas noche`}
+                      className="border-t border-r border-border-subtle px-2 py-2 text-center"
+                    >
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-brand-primary dark:bg-blue-950/50 dark:text-blue-200">
+                          M: {day.middayCount}
+                        </span>
+                        <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted dark:bg-slate-800 dark:text-slate-200">
+                          N: {day.nightCount}
+                        </span>
+                      </div>
+                    </td>
+                  ))}
+                  <td className="border-t border-border-subtle px-3 py-2 text-right text-xs tabular-nums text-ink">
+                    {totalWeeklyAssignments}
+                  </td>
+                </tr>
+              );
+            })()}
+          </tfoot>
         </table>
       </div>
 
@@ -573,6 +672,7 @@ function SectionRows({
   onCellClick,
   canProposeSwap = false,
   onProposeSwap,
+  contractHoursByUserId = {},
 }: {
   label: string;
   color: string;
@@ -589,6 +689,7 @@ function SectionRows({
   onCellClick: WeeklyScheduleMatrixProps['onCellClick'];
   canProposeSwap?: boolean;
   onProposeSwap?: WeeklyScheduleMatrixProps['onProposeSwap'];
+  contractHoursByUserId?: Record<string, number>;
 }) {
   return (
     <>
@@ -622,6 +723,24 @@ function SectionRows({
                   </span>
                 ) : null}
               </div>
+              {(() => {
+                const contractHours = row.employee.user_id
+                  ? contractHoursByUserId[row.employee.user_id]
+                  : undefined;
+                if (!contractHours || contractHours <= 0) return null;
+                const progress = formatWeeklyContractProgress(row.totalMinutes, contractHours);
+                return (
+                  <p
+                    className={`mt-0.5 pl-4.5 text-[10px] font-semibold tabular-nums ${
+                      progress.isOverContract
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-ink-subtle'
+                    }`}
+                  >
+                    {progress.label}
+                  </p>
+                );
+              })()}
             </td>
             {weekDates.map((dateStr) => {
               const block = row.days[dateStr] ?? null;

@@ -88,6 +88,7 @@ interface CalendarViewProps {
   initialShiftSwaps?: ShiftSwapRequestRow[];
   shiftSwapsSchemaPending?: boolean;
   editorNameByUserId?: Record<string, string>;
+  contractHoursByUserId?: Record<string, number>;
 }
 
 function addDays(dateStr: string, days: number): string {
@@ -126,6 +127,7 @@ export function CalendarView({
   initialShiftSwaps = [],
   shiftSwapsSchemaPending = false,
   editorNameByUserId,
+  contractHoursByUserId,
 }: CalendarViewProps) {
   const router = useRouter();
   const [shiftSwaps, setShiftSwaps] = useState<ShiftSwapRequestRow[]>(initialShiftSwaps);
@@ -1081,6 +1083,8 @@ export function CalendarView({
           timeZone={timeZone}
           canManage={canManage}
           isCoworkerGroup={organizations.find((o) => o.id === activeOrgId)?.mode === 'coworker_group'}
+          contractHoursByUserId={contractHoursByUserId}
+          organizationName={organizations.find((o) => o.id === activeOrgId)?.name ?? 'Equipo'}
           onLinkUnmatchedEvents={async ({ eventIds, employeeId }) => {
             if (!activeOrgId) {
               return { ok: false, error: 'No hay organización activa.' };
