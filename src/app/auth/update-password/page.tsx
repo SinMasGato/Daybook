@@ -109,20 +109,20 @@ export default function UpdatePasswordPage() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#F8FAFC] px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
+    <main className="flex min-h-dvh items-center justify-center bg-surface-muted px-4 py-10">
+      <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface-card p-6 shadow-xs">
+        <p className="text-[11px] font-bold tracking-wider text-brand-primary uppercase">
           Recuperación de acceso
         </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#0F172A]">
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">
           Nueva contraseña
         </h1>
-        <p className="mt-1 text-sm text-[#64748B]">
+        <p className="mt-1 text-sm text-ink-subtle">
           Elige una contraseña segura de al menos 8 caracteres para tu cuenta de Daybook.
         </p>
 
         {!ready ? (
-          <div className="mt-6 flex items-center justify-center gap-2 py-8 text-sm text-[#64748B]">
+          <div className="mt-6 flex items-center justify-center gap-2 py-8 text-sm text-ink-subtle">
             <Loader2 className="h-4 w-4 animate-spin" />
             Verificando enlace...
           </div>
@@ -160,7 +160,7 @@ export default function UpdatePasswordPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Mínimo 8 caracteres"
-                className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+                className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-4 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
               />
             </div>
 
@@ -180,7 +180,7 @@ export default function UpdatePasswordPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repite la contraseña"
-                className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+                className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-4 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
               />
             </div>
 

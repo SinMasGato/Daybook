@@ -66,17 +66,17 @@ export function ImporterPreviewLists({
     <>
             {mode === 'schedule' ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted px-3 py-2 text-xs">
                   <span
                     className={`inline-flex items-center rounded-full px-2.5 py-1 font-semibold ${
                       parsedTarget.kind === 'own_personal'
                         ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-blue-50 text-[#1E3A8A]'
+                        : 'bg-blue-50 text-brand-primary'
                     }`}
                   >
                     Destino: {targetDestinationLabel}
                   </span>
-                  <span className="text-[#64748B]">
+                  <span className="text-ink-subtle">
                     {compatibleCalendars.length === 0
                       ? 'Se creará el calendario automáticamente al guardar.'
                       : `${compatibleCalendars.length} ${compatibleCalendars.length === 1 ? 'calendario compatible' : 'calendarios compatibles'}`}
@@ -90,7 +90,7 @@ export function ImporterPreviewLists({
                     <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-amber-800">
                       ~{scheduleDiff.counts.changed} cambios
                     </span>
-                    <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-slate-700">
+                    <span className="rounded-full border border-border-subtle bg-slate-100 px-2.5 py-0.5 text-slate-700">
                       ={scheduleDiff.counts.unchanged} iguales
                     </span>
                     <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-rose-700">
@@ -113,7 +113,7 @@ export function ImporterPreviewLists({
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           scheduleSaveStrategy === 'apply_diff'
                             ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
-                            : 'border-amber-300 bg-white text-amber-900'
+                            : 'border-amber-300 bg-surface-card text-amber-900'
                         }`}
                       >
                         Aplicar cambios (diff)
@@ -124,7 +124,7 @@ export function ImporterPreviewLists({
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           scheduleSaveStrategy === 'skip_duplicates'
                             ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                            : 'border-amber-300 bg-white text-amber-900'
+                            : 'border-amber-300 bg-surface-card text-amber-900'
                         }`}
                       >
                         Añadir solo los nuevos (omitir duplicados)
@@ -135,7 +135,7 @@ export function ImporterPreviewLists({
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           scheduleSaveStrategy === 'replace'
                             ? 'border-rose-600 bg-rose-600 text-white'
-                            : 'border-amber-300 bg-white text-amber-900'
+                            : 'border-amber-300 bg-surface-card text-amber-900'
                         }`}
                       >
                         Reemplazar los de esos días
@@ -172,14 +172,14 @@ export function ImporterPreviewLists({
                 ) : null}
 
                 {detectedPersons.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2">
-                    <span className="mr-1 text-xs font-semibold text-[#64748B]">Personas:</span>
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-card px-3 py-2">
+                    <span className="mr-1 text-xs font-semibold text-ink-subtle">Personas:</span>
                     <button
                       type="button"
                       onClick={() =>
                         setScheduleRows((prev) => prev.map((item) => ({ ...item, selected: true })))
                       }
-                      className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100"
+                      className="rounded-full border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-xs font-semibold text-ink hover:bg-slate-100"
                     >
                       Todas
                     </button>
@@ -204,7 +204,7 @@ export function ImporterPreviewLists({
                           className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition ${
                             allPersonSelected
                               ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] hover:bg-slate-100'
+                              : 'border-border-subtle bg-surface-muted text-ink-subtle hover:bg-slate-100'
                           }`}
                         >
                           {person} ({personRows.length})
@@ -223,10 +223,10 @@ export function ImporterPreviewLists({
                       key={row.id}
                       className={`space-y-2 rounded-xl border p-3 transition ${
                         !row.selected
-                          ? 'border-[#E2E8F0] bg-slate-100/60 opacity-60'
+                          ? 'border-border-subtle bg-slate-100/60 opacity-60'
                           : row.confidence !== 'high'
                             ? 'border-amber-200 bg-amber-50/70'
-                            : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                            : 'border-border-subtle bg-surface-muted'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -244,7 +244,7 @@ export function ImporterPreviewLists({
                                   ),
                                 )
                               }
-                              className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
+                              className="h-4 w-4 rounded border-slate-300 text-ink"
                             />
                             Incluir
                           </label>
@@ -260,7 +260,7 @@ export function ImporterPreviewLists({
                                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                                   : diffEntry.status === 'changed'
                                     ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                    : 'border-slate-200 bg-slate-100 text-slate-600'
+                                    : 'border-border-subtle bg-slate-100 text-slate-600'
                               }`}
                             >
                               {diffEntry.status === 'added'
@@ -271,7 +271,7 @@ export function ImporterPreviewLists({
                             </span>
                           ) : null}
                           {row.personName ? (
-                            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A]">
+                            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-brand-primary">
                               {row.personName}
                             </span>
                           ) : null}
@@ -287,7 +287,7 @@ export function ImporterPreviewLists({
                             setScheduleRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-[#64748B] hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -305,7 +305,7 @@ export function ImporterPreviewLists({
                             )
                           }
                           placeholder="Título"
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                         />
                         <select
                           value={row.calendarId}
@@ -316,7 +316,7 @@ export function ImporterPreviewLists({
                               ),
                             )
                           }
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                         >
                           {compatibleCalendars.length === 0 ? (
                             <option value="">
@@ -346,7 +346,7 @@ export function ImporterPreviewLists({
                               ),
                             )
                           }
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2 py-1.5 text-base tabular-nums text-ink sm:text-sm"
                         />
                         <input
                           type="time"
@@ -358,7 +358,7 @@ export function ImporterPreviewLists({
                               ),
                             )
                           }
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2 py-1.5 text-base tabular-nums text-ink sm:text-sm"
                         />
                         <input
                           type="time"
@@ -370,14 +370,14 @@ export function ImporterPreviewLists({
                               ),
                             )
                           }
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2 py-1.5 text-base tabular-nums text-ink sm:text-sm"
                         />
                       </div>
                     </div>
                   );
                 })}
                 {scheduleRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-[#64748B]">
+                  <p className="py-4 text-center text-sm text-ink-subtle">
                     No se detectaron turnos. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}
@@ -397,7 +397,7 @@ export function ImporterPreviewLists({
                       onClick={() =>
                         setOvertimeRows((prev) => prev.filter((item) => !item.isDuplicate))
                       }
-                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                      className="rounded-lg border border-amber-300 bg-surface-card px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
                     >
                       Quitar duplicados ({duplicateCount})
                     </button>
@@ -412,7 +412,7 @@ export function ImporterPreviewLists({
                       className={`space-y-2 rounded-xl border p-3 transition ${
                         row.isDuplicate && !row.selected
                           ? 'border-amber-200 bg-amber-50/40 opacity-80'
-                          : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                          : 'border-border-subtle bg-surface-muted'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -430,7 +430,7 @@ export function ImporterPreviewLists({
                                   ),
                                 )
                               }
-                              className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
+                              className="h-4 w-4 rounded border-slate-300 text-ink"
                             />
                             Incluir
                           </label>
@@ -451,7 +451,7 @@ export function ImporterPreviewLists({
                             setOvertimeRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-[#64748B] hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -468,7 +468,7 @@ export function ImporterPreviewLists({
                               ),
                             )
                           }
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base tabular-nums text-ink sm:text-sm"
                         />
                         <select
                           value={row.entryType}
@@ -481,7 +481,7 @@ export function ImporterPreviewLists({
                               ),
                             )
                           }
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                         >
                           <option value="earned">Ganadas (+)</option>
                           <option value="used">Disfrutadas (-)</option>
@@ -489,7 +489,7 @@ export function ImporterPreviewLists({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        <label className="text-xs text-[#64748B]">
+                        <label className="text-xs text-ink-subtle">
                           Horas
                           <input
                             type="number"
@@ -505,10 +505,10 @@ export function ImporterPreviewLists({
                                 ),
                               )
                             }
-                            className="mt-1 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
+                            className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base tabular-nums text-ink sm:text-sm"
                           />
                         </label>
-                        <label className="text-xs text-[#64748B]">
+                        <label className="text-xs text-ink-subtle">
                           Minutos
                           <input
                             type="number"
@@ -524,10 +524,10 @@ export function ImporterPreviewLists({
                                 ),
                               )
                             }
-                            className="mt-1 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base tabular-nums text-[#0F172A] sm:text-sm"
+                            className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base tabular-nums text-ink sm:text-sm"
                           />
                         </label>
-                        <label className="col-span-2 text-xs text-[#64748B]">
+                        <label className="col-span-2 text-xs text-ink-subtle">
                           Notas
                           <input
                             type="text"
@@ -540,7 +540,7 @@ export function ImporterPreviewLists({
                               )
                             }
                             placeholder="Notas (opcional)"
-                            className="mt-1 min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                            className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                           />
                         </label>
                       </div>
@@ -548,7 +548,7 @@ export function ImporterPreviewLists({
                   );
                 })}
                 {overtimeRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-[#64748B]">
+                  <p className="py-4 text-center text-sm text-ink-subtle">
                     No se detectaron horas extras. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}
@@ -560,7 +560,7 @@ export function ImporterPreviewLists({
                   return (
                     <div
                       key={row.id}
-                      className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+                      className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
@@ -574,7 +574,7 @@ export function ImporterPreviewLists({
                             setMedRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-[#64748B] hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -592,7 +592,7 @@ export function ImporterPreviewLists({
                             )
                           }
                           placeholder="Medicamento"
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                         />
                         <input
                           type="text"
@@ -605,7 +605,7 @@ export function ImporterPreviewLists({
                             )
                           }
                           placeholder="Dosis (opcional)"
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                         />
                       </div>
 
@@ -623,7 +623,7 @@ export function ImporterPreviewLists({
                             )
                           }
                           placeholder="Horas HH:MM separadas por comas"
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                         />
                         <input
                           type="text"
@@ -636,14 +636,14 @@ export function ImporterPreviewLists({
                             )
                           }
                           placeholder="Notas (opcional)"
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-base text-[#0F172A] sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-base text-ink sm:text-sm"
                         />
                       </div>
                     </div>
                   );
                 })}
                 {medRows.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-[#64748B]">
+                  <p className="py-4 text-center text-sm text-ink-subtle">
                     No se detectaron medicamentos. Vuelve atrás para probar otra imagen.
                   </p>
                 ) : null}

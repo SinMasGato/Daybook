@@ -104,8 +104,8 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
 
 const ROLE_BADGE_CLASSES: Record<OrganizationRole, string> = {
   owner: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
-  manager: 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200',
-  employee: 'bg-[#F8FAFC] text-slate-600 ring-1 ring-[#E2E8F0]',
+  manager: 'bg-blue-50 text-brand-primary ring-1 ring-blue-200',
+  employee: 'bg-surface-muted text-slate-600 ring-1 ring-[#E2E8F0]',
   advisor: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
 };
 
@@ -698,17 +698,17 @@ export function TeamManagerView({
 
   const rosterEmployeesSection =
     selectedOrg && canManageRosterEmployees ? (
-      <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
+      <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-[#0F172A]">
+            <h2 className="text-sm font-bold text-ink">
               Fichas del cuadrante (sin cuenta)
             </h2>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-ink-subtle">
               Personas que aparecen en el cuadrante sin necesidad de tener cuenta en Daybook.
             </p>
           </div>
-          <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155] ring-1 ring-[#E2E8F0]">
+          <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted ring-1 ring-[#E2E8F0]">
             {unlinkedEmployees.length} activas
           </span>
         </div>
@@ -723,14 +723,14 @@ export function TeamManagerView({
             onChange={(e) => setNewRosterEmpName(e.target.value)}
             placeholder="Nombre en el cuadrante (ej. Toñin, Naye...)"
             maxLength={120}
-            className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+            className="min-h-10 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:text-sm"
           />
           {departments.length > 0 ? (
             <select
               aria-label="Departamento de la nueva ficha"
               value={newRosterEmpDeptId}
               onChange={(e) => setNewRosterEmpDeptId(e.target.value)}
-              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+              className="min-h-10 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:text-sm"
             >
               <option value="">Cocina</option>
               {departments.map((d) => (
@@ -746,7 +746,7 @@ export function TeamManagerView({
               aria-label="Color de la ficha"
               value={newRosterEmpColor}
               onChange={(e) => setNewRosterEmpColor(e.target.value)}
-              className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+              className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-border-subtle bg-surface-card p-1"
             />
             <button
               type="submit"
@@ -760,11 +760,11 @@ export function TeamManagerView({
         </form>
 
         {unlinkedEmployees.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-4 text-center text-xs text-[#64748B]">
+          <p className="rounded-lg border border-dashed border-border-subtle bg-surface-muted px-4 py-4 text-center text-xs text-ink-subtle">
             No hay fichas activas sin cuenta en este grupo.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
+          <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle">
             {unlinkedEmployees.map((emp) => {
               const dept = emp.department_id ? departmentNameById.get(emp.department_id) : null;
               const isEditing = editingRosterEmpId === emp.id;
@@ -781,7 +781,7 @@ export function TeamManagerView({
                         aria-label={`Color de ${emp.full_name}`}
                         value={editingRosterEmpColor}
                         onChange={(e) => setEditingRosterEmpColor(e.target.value)}
-                        className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white p-1"
+                        className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-border-subtle bg-surface-card p-1"
                       />
                       <input
                         type="text"
@@ -789,14 +789,14 @@ export function TeamManagerView({
                         maxLength={120}
                         value={editingRosterEmpName}
                         onChange={(e) => setEditingRosterEmpName(e.target.value)}
-                        className="min-h-10 flex-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+                        className="min-h-10 flex-1 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:text-sm"
                       />
                       {departments.length > 0 ? (
                         <select
                           aria-label={`Departamento de ${emp.full_name}`}
                           value={editingRosterEmpDeptId}
                           onChange={(e) => setEditingRosterEmpDeptId(e.target.value)}
-                          className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:w-40 sm:text-sm"
+                          className="min-h-10 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:w-40 sm:text-sm"
                         >
                           <option value="">Cocina</option>
                           {departments.map((d) => (
@@ -817,7 +817,7 @@ export function TeamManagerView({
                         <button
                           type="button"
                           onClick={() => setEditingRosterEmpId(null)}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] text-slate-500 hover:bg-[#F8FAFC]"
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle text-slate-500 hover:bg-surface-muted"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -831,10 +831,10 @@ export function TeamManagerView({
                           style={{ backgroundColor: emp.color }}
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#0F172A]">
+                          <p className="truncate text-sm font-semibold text-ink">
                             {emp.full_name}
                           </p>
-                          <p className="truncate text-xs text-[#64748B]">
+                          <p className="truncate text-xs text-ink-subtle">
                             {dept ? dept.name : 'Cocina'}
                           </p>
                         </div>
@@ -849,7 +849,7 @@ export function TeamManagerView({
                             setEditingRosterEmpColor(emp.color);
                             setEditingRosterEmpDeptId(emp.department_id ?? '');
                           }}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs font-semibold text-ink hover:bg-surface-muted disabled:opacity-50"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           Editar
@@ -878,13 +878,13 @@ export function TeamManagerView({
                 type="checkbox"
                 checked={showInactiveRosterEmployees}
                 onChange={(e) => setShowInactiveRosterEmployees(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                className="h-4 w-4 rounded border-slate-300 text-brand-primary focus:ring-[#1E3A8A]"
               />
               Mostrar fichas dadas de baja ({inactiveUnlinkedEmployees.length})
             </label>
 
             {showInactiveRosterEmployees ? (
-              <ul className="divide-y divide-slate-100 rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC]">
+              <ul className="divide-y divide-border-subtle rounded-xl border border-dashed border-border-subtle bg-surface-muted">
                 {inactiveUnlinkedEmployees.map((emp) => {
                   const dept = emp.department_id ? departmentNameById.get(emp.department_id) : null;
                   return (
@@ -901,7 +901,7 @@ export function TeamManagerView({
                           <p className="truncate text-sm font-semibold text-slate-700">
                             {emp.full_name}
                           </p>
-                          <p className="truncate text-xs text-[#64748B]">
+                          <p className="truncate text-xs text-ink-subtle">
                             {dept ? dept.name : 'Cocina'} · Baja
                           </p>
                         </div>
@@ -927,23 +927,23 @@ export function TeamManagerView({
   return (
     <section className="space-y-4">
       {/* Cabecera de contexto compacta */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3.5 shadow-xs sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card px-4 py-3.5 shadow-xs sm:px-5">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setCenterSheetOpen(true)}
-            className="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-left text-base font-bold text-[#0F172A] transition hover:border-[#1E3A8A]/40 hover:bg-white"
+            className="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted px-3 text-left text-base font-bold text-ink transition hover:border-[#1E3A8A]/40 hover:bg-surface-card"
           >
-            <Building2 className="h-4 w-4 shrink-0 text-[#1E3A8A]" />
+            <Building2 className="h-4 w-4 shrink-0 text-brand-primary" />
             <span className="truncate">{selectedOrg ? selectedOrg.name : 'Seleccionar centro'}</span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-[#64748B]" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-ink-subtle" />
           </button>
 
           {selectedOrg ? (
             <span
               className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                 isCoworkerGroup
-                  ? 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200'
+                  ? 'bg-blue-50 text-brand-primary ring-1 ring-blue-200'
                   : ROLE_BADGE_CLASSES[selectedOrg.role]
               }`}
             >
@@ -956,9 +956,9 @@ export function TeamManagerView({
           <button
             type="button"
             onClick={() => setCenterSheetOpen(true)}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98]"
           >
-            <Plus className="h-4 w-4 text-[#1E3A8A]" />
+            <Plus className="h-4 w-4 text-brand-primary" />
             Nuevo grupo
           </button>
 
@@ -1038,11 +1038,11 @@ export function TeamManagerView({
 
       {/* Sin centro seleccionado */}
       {!schemaPending && !selectedOrg ? (
-        <div className="space-y-3 rounded-xl border border-dashed border-[#E2E8F0] bg-white px-5 py-10 text-center">
-          <Building2 className="mx-auto h-8 w-8 text-[#64748B]" />
+        <div className="space-y-3 rounded-xl border border-dashed border-border-subtle bg-surface-card px-5 py-10 text-center">
+          <Building2 className="mx-auto h-8 w-8 text-ink-subtle" />
           <div className="space-y-1">
-            <h1 className="text-base font-bold text-[#0F172A]">Aún no estás en ningún centro</h1>
-            <p className="text-sm text-[#64748B]">
+            <h1 className="text-base font-bold text-ink">Aún no estás en ningún centro</h1>
+            <p className="text-sm text-ink-subtle">
               Crea tu empresa o únete con un código de invitación para gestionar el equipo.
             </p>
           </div>
@@ -1060,11 +1060,11 @@ export function TeamManagerView({
       {/* Vista simplificada para Grupo de compañeras (coworker_group) */}
       {!schemaPending && selectedOrg && isCoworkerGroup ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-lg font-bold text-[#0F172A]">Compañeros y Turnos</h1>
-                <p className="mt-0.5 text-xs text-[#64748B]">
+                <h1 className="text-lg font-bold text-ink">Compañeros y Turnos</h1>
+                <p className="mt-0.5 text-xs text-ink-subtle">
                   Todos comparten el cuadrante de turnos. Las horas extras y los temas personales de
                   cada una son 100% privados.
                 </p>
@@ -1072,7 +1072,7 @@ export function TeamManagerView({
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href="/settings"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:bg-white"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted px-3 text-xs font-semibold text-ink hover:bg-surface-card"
                 >
                   Mi nombre en el cuadrante
                 </Link>
@@ -1086,19 +1086,19 @@ export function TeamManagerView({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
-            <div className="border-b border-[#E2E8F0] px-5 py-3">
-              <h2 className="text-sm font-bold text-[#0F172A]">
+          <div className="rounded-xl border border-border-subtle bg-surface-card shadow-xs">
+            <div className="border-b border-border-subtle px-5 py-3">
+              <h2 className="text-sm font-bold text-ink">
                 Integrantes del grupo ({activeMembers.length})
               </h2>
             </div>
             {activeMembers.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-[#64748B]">
+              <p className="px-5 py-8 text-center text-sm text-ink-subtle">
                 Aún no hay más compañeras. Pulsa &ldquo;Invitar compañera&rdquo; para compartir el
                 enlace.
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-border-subtle">
                 {activeMembers.map((member) => {
                   const isSelf = member.user_id === userId;
                   const resolvedName = resolveMemberDisplayName({
@@ -1111,15 +1111,15 @@ export function TeamManagerView({
                       className="flex items-center justify-between gap-3 px-5 py-3.5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#0F172A]">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-surface-muted text-xs font-bold text-ink">
                           {getInitials(resolvedName.primaryName)}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#0F172A]">
+                          <p className="truncate text-sm font-semibold text-ink">
                             {resolvedName.primaryName}
                           </p>
                           {(isSelf || permissions.canViewTeam) && resolvedName.secondaryLabel ? (
-                            <p className="truncate text-xs text-[#64748B]">
+                            <p className="truncate text-xs text-ink-subtle">
                               {resolvedName.secondaryLabel}
                             </p>
                           ) : null}
@@ -1128,8 +1128,8 @@ export function TeamManagerView({
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
                           isSelf
-                            ? 'bg-blue-50 text-[#1E3A8A] ring-blue-200'
-                            : 'bg-[#F8FAFC] text-[#334155] ring-[#E2E8F0]'
+                            ? 'bg-blue-50 text-brand-primary ring-blue-200'
+                            : 'bg-surface-muted text-ink-muted ring-[#E2E8F0]'
                         }`}
                       >
                         {isSelf ? 'Tú' : 'Miembro'}
@@ -1147,13 +1147,13 @@ export function TeamManagerView({
 
       {/* Control de rol para employee */}
       {!schemaPending && selectedOrg && !isCoworkerGroup && isEmployee ? (
-        <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-10 text-center shadow-xs">
-          <ShieldCheck className="mx-auto h-8 w-8 text-[#1E3A8A]" />
+        <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-card px-5 py-10 text-center shadow-xs">
+          <ShieldCheck className="mx-auto h-8 w-8 text-brand-primary" />
           <div className="space-y-1">
-            <h1 className="text-base font-bold text-[#0F172A]">
+            <h1 className="text-base font-bold text-ink">
               Acceso restringido a gestión de equipo
             </h1>
-            <p className="mx-auto max-w-md text-sm text-[#64748B]">
+            <p className="mx-auto max-w-md text-sm text-ink-subtle">
               Tu cuenta tiene perfil de <strong>Empleado</strong> en {selectedOrg.name}. Puedes
               consultar tus turnos y horas extras desde el Panel principal.
             </p>
@@ -1172,12 +1172,12 @@ export function TeamManagerView({
         <>
           {/* 3 KPIs compactos */}
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs sm:p-4">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
+            <div className="rounded-xl border border-border-subtle bg-surface-card p-3.5 shadow-xs sm:p-4">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
                 <Users className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">Activos</span>
               </div>
-              <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A] sm:text-2xl">
+              <p className="mt-1 text-xl font-bold tabular-nums text-ink sm:text-2xl">
                 {activeMembers.length}
               </p>
             </div>
@@ -1186,12 +1186,12 @@ export function TeamManagerView({
               className={`rounded-xl border p-3.5 shadow-xs sm:p-4 ${
                 scopedPendingEntries.length > 0
                   ? 'border-amber-200 bg-amber-50/60'
-                  : 'border-[#E2E8F0] bg-white'
+                  : 'border-border-subtle bg-surface-card'
               }`}
             >
               <div
                 className={`flex items-center gap-1.5 text-xs font-medium ${
-                  scopedPendingEntries.length > 0 ? 'text-amber-800' : 'text-[#64748B]'
+                  scopedPendingEntries.length > 0 ? 'text-amber-800' : 'text-ink-subtle'
                 }`}
               >
                 <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -1199,19 +1199,19 @@ export function TeamManagerView({
               </div>
               <p
                 className={`mt-1 text-xl font-bold tabular-nums sm:text-2xl ${
-                  scopedPendingEntries.length > 0 ? 'text-amber-700' : 'text-[#0F172A]'
+                  scopedPendingEntries.length > 0 ? 'text-amber-700' : 'text-ink'
                 }`}
               >
                 {scopedPendingEntries.length}
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs sm:p-4">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
+            <div className="rounded-xl border border-border-subtle bg-surface-card p-3.5 shadow-xs sm:p-4">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
                 <History className="h-3.5 w-3.5 shrink-0" />
                 <span className="whitespace-nowrap">Bolsa</span>
               </div>
-              <p className="mt-1 text-xl font-bold tabular-nums text-[#0F172A] sm:text-2xl">
+              <p className="mt-1 text-xl font-bold tabular-nums text-ink sm:text-2xl">
                 {teamNetMinutes < 0 ? '-' : ''}
                 {formatMinutesToHoursMinutes(Math.abs(teamNetMinutes))}
               </p>
@@ -1220,7 +1220,7 @@ export function TeamManagerView({
 
           {/* Barra de sub-pestañas */}
           <div className="relative">
-            <div className="flex gap-1 overflow-x-auto rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1 pr-6 sm:pr-1">
+            <div className="flex gap-1 overflow-x-auto rounded-xl border border-border-subtle bg-surface-muted p-1 pr-6 sm:pr-1">
               {availableTabs.map((tab) => {
                 const isActive = effectiveTab === tab.id;
                 return (
@@ -1230,8 +1230,8 @@ export function TeamManagerView({
                     onClick={() => setActiveTab(tab.id)}
                     className={`inline-flex min-h-10 shrink-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition sm:px-3 sm:text-sm ${
                       isActive
-                        ? 'bg-white text-[#0F172A] shadow-xs'
-                        : 'text-[#64748B] hover:text-[#0F172A]'
+                        ? 'bg-surface-card text-ink shadow-xs'
+                        : 'text-ink-subtle hover:text-ink'
                     }`}
                   >
                   <span>{tab.label}</span>
@@ -1251,16 +1251,16 @@ export function TeamManagerView({
           {effectiveTab === 'roster' ? (
             <div className="space-y-3">
               {/* Buscador, filtro y exportaciones para Gestoría */}
-              <div className="space-y-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
+              <div className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-card p-3.5 shadow-xs">
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
                     <input
                       type="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Buscar por nombre, correo o puesto..."
-                      className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-9 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                      className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted pr-3 pl-9 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                     />
                   </div>
                   {departments.length > 1 ? (
@@ -1268,7 +1268,7 @@ export function TeamManagerView({
                       aria-label="Filtrar por departamento"
                       value={departmentFilter}
                       onChange={(e) => setDepartmentFilter(e.target.value)}
-                      className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:w-52"
+                      className="min-h-11 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:w-52"
                     >
                       <option value="all">Todos los dptos.</option>
                       {departments.map((d) => (
@@ -1288,7 +1288,7 @@ export function TeamManagerView({
                         type="checkbox"
                         checked={showInactive}
                         onChange={(e) => setShowInactive(e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                        className="h-4 w-4 rounded border-slate-300 text-brand-primary focus:ring-[#1E3A8A]"
                       />
                       Mostrar bajas históricas
                     </label>
@@ -1315,7 +1315,7 @@ export function TeamManagerView({
                       <button
                         type="button"
                         onClick={handleExportCsv}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-[#F8FAFC]"
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs font-semibold text-slate-700 hover:bg-surface-muted"
                       >
                         <Download className="h-3.5 w-3.5" />
                         CSV
@@ -1324,7 +1324,7 @@ export function TeamManagerView({
                         type="button"
                         disabled={exportingPdf}
                         onClick={handleExportPdf}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-[#F8FAFC] disabled:opacity-50"
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs font-semibold text-slate-700 hover:bg-surface-muted disabled:opacity-50"
                       >
                         {exportingPdf ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1340,10 +1340,10 @@ export function TeamManagerView({
 
               {/* Informe mensual para Gestoría */}
               {permissions.canViewTeam && selectedOrg ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-3.5 shadow-xs">
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#0F172A]">Informe mensual para Gestoría</p>
-                    <p className="text-[11px] text-[#64748B]">
+                    <p className="text-xs font-bold text-ink">Informe mensual para Gestoría</p>
+                    <p className="text-[11px] text-ink-subtle">
                       Agrupado por empleado (excluye registros anulados y rechazados).
                     </p>
                   </div>
@@ -1353,7 +1353,7 @@ export function TeamManagerView({
                       aria-label="Mes del informe para Gestoría"
                       value={payrollMonth}
                       onChange={(e) => setPayrollMonth(e.target.value)}
-                      className="min-h-10 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-xs"
+                      className="min-h-10 rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:text-xs"
                     />
                     <button
                       type="button"
@@ -1371,9 +1371,9 @@ export function TeamManagerView({
                     <button
                       type="button"
                       onClick={handleExportPayrollCsv}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 text-xs font-semibold text-ink transition hover:bg-surface-muted"
                     >
-                      <Download className="h-3.5 w-3.5 text-[#64748B]" />
+                      <Download className="h-3.5 w-3.5 text-ink-subtle" />
                       CSV Gestoría
                     </button>
                   </div>
@@ -1382,7 +1382,7 @@ export function TeamManagerView({
 
               {/* Listado de tarjetas de miembros */}
               {filteredMembers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-white px-4 py-8 text-center text-sm text-[#64748B]">
+                <div className="rounded-xl border border-dashed border-border-subtle bg-surface-card px-4 py-8 text-center text-sm text-ink-subtle">
                   No hay miembros que coincidan con el filtro actual.
                 </div>
               ) : (
@@ -1405,7 +1405,7 @@ export function TeamManagerView({
                         <button
                           type="button"
                           onClick={() => setSelectedMemberId(member.id)}
-                          className={`flex w-full items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-left shadow-xs transition hover:border-[#1E3A8A]/40 hover:bg-[#F8FAFC]/60 active:scale-[0.99] sm:p-4 ${
+                          className={`flex w-full items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-3.5 text-left shadow-xs transition hover:border-[#1E3A8A]/40 hover:bg-surface-muted/60 active:scale-[0.99] sm:p-4 ${
                             isInactive ? 'opacity-70' : ''
                           }`}
                         >
@@ -1422,7 +1422,7 @@ export function TeamManagerView({
 
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="truncate text-sm font-bold text-[#0F172A]">
+                                <p className="truncate text-sm font-bold text-ink">
                                   {resolveMemberDisplayName({ member, employees }).primaryName}
                                 </p>
                                 <span
@@ -1439,7 +1439,7 @@ export function TeamManagerView({
                                 ) : null}
                               </div>
 
-                              <p className="truncate text-xs text-[#64748B]">
+                              <p className="truncate text-xs text-ink-subtle">
                                 {member.job_title ? `${member.job_title} · ` : ''}
                                 {dept ? dept.name : 'Cocina'} ·{' '}
                                 <span className="tabular-nums">
@@ -1473,7 +1473,7 @@ export function TeamManagerView({
                                   ? 'text-emerald-700'
                                   : balance.netMinutes < 0
                                     ? 'text-rose-700'
-                                    : 'text-[#0F172A]'
+                                    : 'text-ink'
                               }`}
                             >
                               {balance.netMinutes > 0 ? '+' : balance.netMinutes < 0 ? '-' : ''}
@@ -1484,7 +1484,7 @@ export function TeamManagerView({
                                 {formatMinutesToHoursMinutes(balance.pendingMinutes)} pend.
                               </p>
                             ) : (
-                              <p className="text-[10px] text-[#64748B]">Saldo</p>
+                              <p className="text-[10px] text-ink-subtle">Saldo</p>
                             )}
                           </div>
                         </button>

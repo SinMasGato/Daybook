@@ -354,7 +354,7 @@ export function TimeClockWidget({
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${
               activeEntry
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#1E3A8A]'
+                : 'border-border-subtle bg-surface-muted text-brand-primary'
             }`}
           >
             <Clock className="h-4 w-4" />
@@ -362,7 +362,7 @@ export function TimeClockWidget({
 
           <div className="min-w-0">
             {forcePersonalMode ? (
-              <p className="mb-0.5 text-[11px] font-semibold text-[#1E3A8A]">
+              <p className="mb-0.5 text-[11px] font-semibold text-brand-primary">
                 Fichaje personal privado
               </p>
             ) : null}
@@ -373,24 +373,24 @@ export function TimeClockWidget({
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
                     En turno
                   </span>
-                  <p className="text-sm font-bold text-[#0F172A] tabular-nums">
+                  <p className="text-sm font-bold text-ink tabular-nums">
                     Entrada {formatTimeInZone(activeEntry.clock_in, timeZone)} ·{' '}
                     {formatDurationMinutesCompact(elapsedMinutes)}
                   </p>
                 </>
               ) : (
-                <p className="text-sm font-bold text-[#0F172A]">Fichaje planificado vs. real</p>
+                <p className="text-sm font-bold text-ink">Fichaje planificado vs. real</p>
               )}
             </div>
 
             {activeEntry ? (
-              <p className="mt-0.5 text-xs text-[#64748B] tabular-nums">
+              <p className="mt-0.5 text-xs text-ink-subtle tabular-nums">
                 {activeEntry.planned_end
                   ? `Fin planificado a las ${formatTimeInZone(activeEntry.planned_end, timeZone)}`
                   : 'Turno libre sin hora de fin planificada'}
               </p>
             ) : (
-              <p className="mt-0.5 text-xs text-[#64748B]">
+              <p className="mt-0.5 text-xs text-ink-subtle">
                 Registra entrada y salida para comparar con tu cuadrante.
               </p>
             )}
@@ -442,7 +442,7 @@ export function TimeClockWidget({
                 aria-label="Seleccionar turno de hoy"
                 value={selectedShiftId}
                 onChange={(e) => setSelectedShiftId(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:w-auto sm:max-w-[260px] sm:text-xs"
+                className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:w-auto sm:max-w-[260px] sm:text-xs"
               >
                 {todayShifts.map((shift) => (
                   <option key={shift.id} value={shift.id}>
@@ -453,7 +453,7 @@ export function TimeClockWidget({
                 <option value="">Turno libre / sin turno asignado</option>
               </select>
             ) : (
-              <span className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs text-[#64748B]">
+              <span className="rounded-lg border border-border-subtle bg-surface-muted px-2.5 py-2 text-xs text-ink-subtle">
                 Turno libre / sin turno asignado
               </span>
             )}

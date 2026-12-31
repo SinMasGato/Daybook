@@ -88,10 +88,10 @@ export function TimezoneNotice({ savedTimezone }: TimezoneNoticeProps) {
   return (
     <div
       role="status"
-      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0F172A] shadow-xs"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-card px-4 py-2.5 text-xs text-ink shadow-xs"
     >
       <div className="flex items-center gap-2">
-        <Globe className="h-4 w-4 shrink-0 text-[#1E3A8A]" />
+        <Globe className="h-4 w-4 shrink-0 text-brand-primary" />
         <span>
           Tu dispositivo está en <strong>{deviceTimezone}</strong> (ajustes:{' '}
           <strong>{savedTimezone}</strong>). ¿Actualizar zona horaria?
@@ -111,7 +111,7 @@ export function TimezoneNotice({ savedTimezone }: TimezoneNoticeProps) {
           type="button"
           onClick={handleDismiss}
           aria-label="Mantener zona actual"
-          className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] px-2.5 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
+          className="inline-flex h-9 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-xs font-medium text-ink-muted hover:bg-surface-muted"
         >
           <X className="h-3.5 w-3.5" />
           Mantener

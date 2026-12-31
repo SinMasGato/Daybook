@@ -103,7 +103,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="tu@correo.com"
-          className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-base text-[#0F172A] shadow-xs outline-none transition placeholder:text-slate-400 focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+          className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-4 py-2.5 text-base text-ink shadow-xs outline-none transition placeholder:text-slate-400 focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
         />
       </div>
 
@@ -120,7 +120,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
                 setError(null);
                 setRecoverySent(false);
               }}
-              className="text-xs font-semibold text-[#1E3A8A] hover:underline"
+              className="text-xs font-semibold text-brand-primary hover:underline"
             >
               ¿Olvidaste tu contraseña?
             </button>
@@ -134,7 +134,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-base text-[#0F172A] shadow-xs outline-none transition placeholder:text-slate-400 focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+            className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-4 py-2.5 text-base text-ink shadow-xs outline-none transition placeholder:text-slate-400 focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
           />
         </div>
       ) : null}
@@ -188,7 +188,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             setError(null);
             setRecoverySent(false);
           }}
-          className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+          className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-4 text-xs font-semibold text-ink transition hover:bg-surface-muted"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver a iniciar sesión

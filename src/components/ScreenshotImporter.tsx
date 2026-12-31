@@ -800,17 +800,17 @@ export function ScreenshotImporter({
       aria-labelledby="import-dialog-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-sm sm:items-center sm:p-4"
     >
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-[#E2E8F0] bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="import-dialog-title" className="text-base font-bold text-[#0F172A]">
+          <h2 id="import-dialog-title" className="text-base font-bold text-ink">
             Importar desde captura o foto
           </h2>
           <button
             type="button"
             onClick={resetAndClose}
             aria-label="Cerrar"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-subtle transition hover:bg-surface-muted hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -836,7 +836,7 @@ export function ScreenshotImporter({
               <div>
                 <label
                   htmlFor="import-target-bucket"
-                  className="mb-1 block text-xs font-semibold text-[#64748B]"
+                  className="mb-1 block text-xs font-semibold text-ink-subtle"
                 >
                   Guardar en
                 </label>
@@ -844,7 +844,7 @@ export function ScreenshotImporter({
                   id="import-target-bucket"
                   value={targetBucket}
                   onChange={(e) => handleTargetBucketChange(e.target.value)}
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                  className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                 >
                   {managedOrganizations.map((org) => (
                     <option key={org.id} value={`org:${org.id}`}>
@@ -864,7 +864,7 @@ export function ScreenshotImporter({
                 className={`min-h-11 rounded-lg border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
                   mode === 'schedule'
                     ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                    : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
+                    : 'border-border-subtle bg-surface-card text-ink hover:bg-surface-muted'
                 }`}
               >
                 Horarios
@@ -875,23 +875,23 @@ export function ScreenshotImporter({
                 className={`min-h-11 rounded-lg border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
                   mode === 'overtime'
                     ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                    : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
+                    : 'border-border-subtle bg-surface-card text-ink hover:bg-surface-muted'
                 }`}
               >
                 Horas Extras
               </button>
             </div>
 
-            <label className="flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center transition active:scale-[0.98] hover:border-[#1E3A8A]/50">
-              <Upload className="mb-2 h-6 w-6 text-[#1E3A8A]" />
-              <span className="text-base font-medium text-[#0F172A]">
+            <label className="flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border-subtle bg-surface-muted px-4 py-8 text-center transition active:scale-[0.98] hover:border-[#1E3A8A]/50">
+              <Upload className="mb-2 h-6 w-6 text-brand-primary" />
+              <span className="text-base font-medium text-ink">
                 {files.length === 0
                   ? 'Toca para subir capturas o hacer fotos'
                   : files.length === 1
                     ? '1 imagen seleccionada (toca para añadir más)'
                     : `${files.length} imágenes seleccionadas (toca para añadir más)`}
               </span>
-              <span className="mt-1 text-xs text-[#64748B]">
+              <span className="mt-1 text-xs text-ink-subtle">
                 JPG, PNG, WebP o HEIC · Hasta {MAX_FILES_PER_BATCH} imágenes por lote
               </span>
               <input
@@ -911,14 +911,14 @@ export function ScreenshotImporter({
                 {files.map((item, idx) => (
                   <span
                     key={`${item.name}::${item.size}`}
-                    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-xs"
+                    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-border-subtle bg-surface-card px-3 py-1 text-xs font-medium text-slate-700 shadow-xs"
                   >
                     <span className="truncate max-w-[180px]">{item.name}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveFile(idx)}
                       aria-label={`Quitar ${item.name}`}
-                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-[#0F172A]"
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-ink"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -988,7 +988,7 @@ export function ScreenshotImporter({
                 type="button"
                 onClick={() => setStep('upload')}
                 disabled={saving}
-                className="min-h-11 rounded-lg border border-[#E2E8F0] px-4 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                className="min-h-11 rounded-lg border border-border-subtle px-4 py-2.5 text-sm font-semibold text-ink hover:bg-surface-muted disabled:opacity-50"
               >
                 Volver
               </button>

@@ -55,7 +55,7 @@ export function SettingsDataAndAccountSection({
           <CalendarPlus className="h-3.5 w-3.5" />
           Suscripción a Calendario (.ics)
         </h2>
-        <div className="divide-y divide-[#EBECF0] rounded-xl border border-[#DFE1E6] bg-white shadow-xs">
+        <div className="divide-y divide-[#EBECF0] rounded-xl border border-border-subtle bg-surface-card shadow-xs">
           <p className="p-4 text-sm text-[#5E6C84]">
             Sincroniza tus turnos de Daybook en modo solo lectura dentro de Apple Calendar (iPhone) o Google Calendar sin OAuth.
           </p>
@@ -65,9 +65,9 @@ export function SettingsDataAndAccountSection({
                 type="button"
                 disabled={icalBusy}
                 onClick={onGenerateOrRotateIcal}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:opacity-50"
               >
-                {icalBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4 text-[#1E3A8A]" />}
+                {icalBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4 text-brand-primary" />}
                 Activar enlace privado .ics
               </button>
             ) : (
@@ -75,18 +75,18 @@ export function SettingsDataAndAccountSection({
                 <button
                   type="button"
                   onClick={onCopyIcalUrl}
-                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted"
                 >
-                  {copiedIcal ? <Check className="h-4 w-4 text-emerald-700" /> : <Copy className="h-4 w-4 text-[#1E3A8A]" />}
+                  {copiedIcal ? <Check className="h-4 w-4 text-emerald-700" /> : <Copy className="h-4 w-4 text-brand-primary" />}
                   {copiedIcal ? 'Enlace copiado' : 'Copiar URL .ics'}
                 </button>
                 <button
                   type="button"
                   disabled={icalBusy}
                   onClick={onGenerateOrRotateIcal}
-                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+                  className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-3.5 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:opacity-50"
                 >
-                  <RefreshCw className="h-4 w-4 text-[#64748B]" />
+                  <RefreshCw className="h-4 w-4 text-ink-subtle" />
                   Rotar enlace
                 </button>
                 <button
@@ -112,7 +112,7 @@ export function SettingsDataAndAccountSection({
           <Download className="h-3.5 w-3.5" />
           Copia de seguridad y exportación
         </h2>
-        <div className="divide-y divide-[#EBECF0] rounded-xl border border-[#DFE1E6] bg-white shadow-xs">
+        <div className="divide-y divide-[#EBECF0] rounded-xl border border-border-subtle bg-surface-card shadow-xs">
           <p className="p-4 text-sm text-[#5E6C84]">
             Descarga tus calendarios, turnos y horas extras en JSON técnico o en informe PDF listo para compartir.
           </p>
@@ -121,12 +121,12 @@ export function SettingsDataAndAccountSection({
               type="button"
               onClick={onDownloadBackup}
               disabled={backingUp || backingUpPdf}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98] disabled:opacity-50"
             >
               {backingUp ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Download className="h-4 w-4 text-[#64748B]" />
+                <Download className="h-4 w-4 text-ink-subtle" />
               )}
               Descargar JSON
             </button>
@@ -134,12 +134,12 @@ export function SettingsDataAndAccountSection({
               type="button"
               onClick={onDownloadBackupPdf}
               disabled={backingUp || backingUpPdf}
-              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98] disabled:opacity-50"
             >
               {backingUpPdf ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#1E3A8A]" />
+                <Loader2 className="h-4 w-4 animate-spin text-brand-primary" />
               ) : (
-                <FileText className="h-4 w-4 text-[#1E3A8A]" />
+                <FileText className="h-4 w-4 text-brand-primary" />
               )}
               Descargar informe (PDF)
             </button>
@@ -149,13 +149,13 @@ export function SettingsDataAndAccountSection({
       </section>
 
       <section className="space-y-2">
-        <h2 className="px-2 text-xs font-semibold tracking-wider text-[#64748B] uppercase">
+        <h2 className="px-2 text-xs font-semibold tracking-wider text-ink-subtle uppercase">
           Cuenta y sesión
         </h2>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#0F172A]">Sesión iniciada</p>
-            <p className="truncate text-xs text-[#64748B]">{userEmail}</p>
+            <p className="text-sm font-semibold text-ink">Sesión iniciada</p>
+            <p className="truncate text-xs text-ink-subtle">{userEmail}</p>
           </div>
           <button
             type="button"
@@ -169,7 +169,7 @@ export function SettingsDataAndAccountSection({
         </div>
       </section>
 
-      <div className="flex items-center justify-center gap-3 pt-1 text-xs text-[#6B7280]">
+      <div className="flex items-center justify-center gap-3 pt-1 text-xs text-ink-subtle">
         <Link href="/privacy" className="underline-offset-2 hover:text-[#2D6A4F] hover:underline">
           Privacidad
         </Link>

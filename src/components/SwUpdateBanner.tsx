@@ -66,7 +66,7 @@ export function SwUpdateBanner() {
   return (
     <div
       role="status"
-      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs text-[#0F172A] shadow-xs"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-surface-card px-4 py-2.5 text-xs text-ink shadow-xs"
     >
       <span className="font-medium">Hay una nueva versión de Daybook disponible.</span>
       <div className="flex items-center gap-1.5">
@@ -82,7 +82,7 @@ export function SwUpdateBanner() {
           type="button"
           aria-label="Cerrar aviso de actualización"
           onClick={() => setDismissed(true)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F8FAFC]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-subtle hover:bg-surface-muted"
         >
           <X className="h-4 w-4" />
         </button>

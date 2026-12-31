@@ -53,8 +53,8 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
 
 const ROLE_BADGE_CLASSES: Record<OrganizationRole, string> = {
   owner: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
-  manager: 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200',
-  employee: 'bg-[#F8FAFC] text-slate-600 ring-1 ring-[#E2E8F0]',
+  manager: 'bg-blue-50 text-brand-primary ring-1 ring-blue-200',
+  employee: 'bg-surface-muted text-slate-600 ring-1 ring-[#E2E8F0]',
   advisor: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
 };
 
@@ -185,14 +185,14 @@ export function MemberDetailSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[#E2E8F0] bg-white shadow-xl sm:rounded-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface-card shadow-xl sm:rounded-2xl">
         {/* Handle móvil */}
         <div className="flex justify-center pt-2.5 sm:hidden">
           <span className="h-1 w-10 rounded-full bg-slate-300" />
         </div>
 
         {/* Cabecera */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0F172A] text-sm font-bold text-white">
               {getInitials(resolvedDisplayName ?? member.full_name)}
@@ -200,7 +200,7 @@ export function MemberDetailSheet({
             <div className="min-w-0">
               <h2
                 id="member-detail-title"
-                className="truncate text-base font-bold text-[#0F172A]"
+                className="truncate text-base font-bold text-ink"
               >
                 {resolvedDisplayName ?? member.full_name}
               </h2>
@@ -225,7 +225,7 @@ export function MemberDetailSheet({
             type="button"
             onClick={onClose}
             aria-label="Cerrar ficha de empleado"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-surface-muted hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -263,12 +263,12 @@ export function MemberDetailSheet({
           ) : null}
 
           {/* Datos de contacto y resumen */}
-          <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-sm">
+          <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-border-subtle bg-surface-muted p-3.5 text-sm">
             <div>
-              <p className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+              <p className="text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
                 Saldo bolsa
               </p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-[#0F172A]">
+              <p className="mt-0.5 text-base font-bold tabular-nums text-ink">
                 {balance.netMinutes < 0 ? '-' : ''}
                 {formatMinutesToHoursMinutes(Math.abs(balance.netMinutes))}
               </p>
@@ -279,24 +279,24 @@ export function MemberDetailSheet({
               ) : null}
             </div>
             <div>
-              <p className="text-[11px] font-semibold tracking-wider text-[#64748B] uppercase">
+              <p className="text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
                 Contrato / Alta
               </p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-[#0F172A]">
+              <p className="mt-0.5 text-base font-bold tabular-nums text-ink">
                 {member.weekly_contract_hours ?? 40}h/sem
               </p>
-              <p className="text-[11px] tabular-nums text-[#64748B]">
+              <p className="text-[11px] tabular-nums text-ink-subtle">
                 Alta: {formatShortDateEs(member.created_at.slice(0, 10))}
               </p>
             </div>
-            <div className="col-span-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-[#E2E8F0] pt-2.5 text-xs text-slate-600">
+            <div className="col-span-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-border-subtle pt-2.5 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5 text-[#64748B]" />
+                <Mail className="h-3.5 w-3.5 text-ink-subtle" />
                 {member.email ?? 'Sin correo registrado'}
               </span>
               {member.phone ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <Phone className="h-3.5 w-3.5 text-[#64748B]" />
+                  <Phone className="h-3.5 w-3.5 text-ink-subtle" />
                   {member.phone}
                 </span>
               ) : null}
@@ -310,7 +310,7 @@ export function MemberDetailSheet({
                 <div className="space-y-1">
                   <label
                     htmlFor="member-dept"
-                    className="text-xs font-semibold text-[#0F172A]"
+                    className="text-xs font-semibold text-ink"
                   >
                     Departamento
                   </label>
@@ -318,7 +318,7 @@ export function MemberDetailSheet({
                     id="member-dept"
                     value={departmentId}
                     onChange={(e) => setDepartmentId(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                    className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                   >
                     <option value="">Cocina</option>
                     {departments.map((d) => (
@@ -332,7 +332,7 @@ export function MemberDetailSheet({
                 <div className="space-y-1">
                   <label
                     htmlFor="member-hours"
-                    className="text-xs font-semibold text-[#0F172A]"
+                    className="text-xs font-semibold text-ink"
                   >
                     Horas semanales
                   </label>
@@ -344,7 +344,7 @@ export function MemberDetailSheet({
                     step={0.5}
                     value={weeklyHours}
                     onChange={(e) => setWeeklyHours(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                    className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                   />
                 </div>
               </div>
@@ -352,7 +352,7 @@ export function MemberDetailSheet({
               <div className="space-y-1">
                 <label
                   htmlFor="member-job-title"
-                  className="text-xs font-semibold text-[#0F172A]"
+                  className="text-xs font-semibold text-ink"
                 >
                   Puesto
                 </label>
@@ -363,7 +363,7 @@ export function MemberDetailSheet({
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
                   placeholder="Ej. Jefe de cocina, Camarero..."
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                  className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                 />
               </div>
 
@@ -371,7 +371,7 @@ export function MemberDetailSheet({
                 <div className="space-y-1">
                   <label
                     htmlFor="member-role"
-                    className="text-xs font-semibold text-[#0F172A]"
+                    className="text-xs font-semibold text-ink"
                   >
                     Rol en el centro
                   </label>
@@ -379,7 +379,7 @@ export function MemberDetailSheet({
                     id="member-role"
                     value={role}
                     onChange={(e) => setRole(e.target.value as OrganizationRole)}
-                    className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                    className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                   >
                     <option value="employee">Empleado</option>
                     <option value="manager">Encargado</option>
@@ -399,12 +399,12 @@ export function MemberDetailSheet({
               </button>
             </form>
           ) : (
-            <div className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-3.5 text-sm text-slate-600">
+            <div className="space-y-1 rounded-xl border border-border-subtle bg-surface-card p-3.5 text-sm text-slate-600">
               <p>
-                <span className="font-semibold text-[#0F172A]">Departamento:</span> {deptName}
+                <span className="font-semibold text-ink">Departamento:</span> {deptName}
               </p>
               <p>
-                <span className="font-semibold text-[#0F172A]">Puesto:</span>{' '}
+                <span className="font-semibold text-ink">Puesto:</span>{' '}
                 {member.job_title ?? 'Sin especificar'}
               </p>
               {isInactive && member.deactivated_at ? (
@@ -422,7 +422,7 @@ export function MemberDetailSheet({
                 <button
                   type="button"
                   onClick={() => setConfirmStep('confirm')}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-white px-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-surface-card px-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
                 >
                   <UserMinus className="h-4 w-4" />
                   Dar de baja del centro
@@ -441,7 +441,7 @@ export function MemberDetailSheet({
                     value={deactivateReason}
                     onChange={(e) => setDeactivateReason(e.target.value)}
                     placeholder="Ej. Fin de contrato temporal"
-                    className="min-h-11 w-full rounded-lg border border-rose-200 bg-white px-3.5 text-base text-[#0F172A] outline-none focus:border-rose-500"
+                    className="min-h-11 w-full rounded-lg border border-rose-200 bg-surface-card px-3.5 text-base text-ink outline-none focus:border-rose-500"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -450,7 +450,7 @@ export function MemberDetailSheet({
                         setConfirmStep('idle');
                         setDeactivateReason('');
                       }}
-                      className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-[#F8FAFC]"
+                      className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-3 text-sm font-semibold text-slate-700 hover:bg-surface-muted"
                     >
                       Cancelar
                     </button>

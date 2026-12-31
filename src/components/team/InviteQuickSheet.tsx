@@ -130,16 +130,16 @@ export function InviteQuickSheet({
         if (e.target === e.currentTarget) resetAndClose();
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[#E2E8F0] bg-white shadow-xl sm:rounded-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface-card shadow-xl sm:rounded-2xl">
         {/* Handle móvil */}
         <div className="flex justify-center pt-2.5 sm:hidden">
           <span className="h-1 w-10 rounded-full bg-slate-300" />
         </div>
 
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
           <div className="flex items-center gap-2">
-            <UserPlus className="h-4 w-4 text-[#1E3A8A]" />
-            <h2 id="invite-quick-title" className="text-base font-bold text-[#0F172A]">
+            <UserPlus className="h-4 w-4 text-brand-primary" />
+            <h2 id="invite-quick-title" className="text-base font-bold text-ink">
               Invitar al centro
             </h2>
           </div>
@@ -147,7 +147,7 @@ export function InviteQuickSheet({
             type="button"
             onClick={resetAndClose}
             aria-label="Cerrar invitación"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-surface-muted hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -160,7 +160,7 @@ export function InviteQuickSheet({
                 <p className="text-xs font-semibold tracking-wider text-emerald-700 uppercase">
                   Código listo (caduca en 48h)
                 </p>
-                <p className="mt-2 font-mono text-2xl font-bold tracking-widest text-[#0F172A]">
+                <p className="mt-2 font-mono text-2xl font-bold tracking-widest text-ink">
                   {createdCode}
                 </p>
                 <p className="mt-1 text-xs text-emerald-800">
@@ -199,7 +199,7 @@ export function InviteQuickSheet({
               <button
                 type="button"
                 onClick={resetAndClose}
-                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
               >
                 Cerrar
               </button>
@@ -218,7 +218,7 @@ export function InviteQuickSheet({
               <div className="space-y-1">
                 <label
                   htmlFor="invite-name"
-                  className="text-xs font-semibold text-[#0F172A]"
+                  className="text-xs font-semibold text-ink"
                 >
                   Nombre completo
                 </label>
@@ -231,7 +231,7 @@ export function InviteQuickSheet({
                   value={invitedName}
                   onChange={(e) => setInvitedName(e.target.value)}
                   placeholder="Ej. Marta Gómez"
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                  className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                 />
               </div>
 
@@ -241,7 +241,7 @@ export function InviteQuickSheet({
                     <div className="space-y-1">
                       <label
                         htmlFor="invite-role"
-                        className="text-xs font-semibold text-[#0F172A]"
+                        className="text-xs font-semibold text-ink"
                       >
                         Rol
                       </label>
@@ -250,7 +250,7 @@ export function InviteQuickSheet({
                         value={isOwner ? role : 'employee'}
                         disabled={!isOwner}
                         onChange={(e) => setRole(e.target.value as OrganizationRole)}
-                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
+                        className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card disabled:opacity-60"
                       >
                         <option value="employee">Empleado</option>
                         {isOwner ? <option value="manager">Encargado</option> : null}
@@ -262,7 +262,7 @@ export function InviteQuickSheet({
                     <div className="space-y-1">
                       <label
                         htmlFor="invite-dept"
-                        className="text-xs font-semibold text-[#0F172A]"
+                        className="text-xs font-semibold text-ink"
                       >
                         Departamento
                       </label>
@@ -271,7 +271,7 @@ export function InviteQuickSheet({
                         value={isOwner ? departmentId : (actorDepartmentId ?? '')}
                         disabled={!isOwner}
                         onChange={(e) => setDepartmentId(e.target.value)}
-                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white disabled:opacity-60"
+                        className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card disabled:opacity-60"
                       >
                         <option value="">Cocina</option>
                         {departments.map((d) => (
@@ -287,7 +287,7 @@ export function InviteQuickSheet({
                     <div className="space-y-1">
                       <label
                         htmlFor="invite-job"
-                        className="text-xs font-semibold text-[#0F172A]"
+                        className="text-xs font-semibold text-ink"
                       >
                         Puesto
                       </label>
@@ -298,14 +298,14 @@ export function InviteQuickSheet({
                         value={jobTitle}
                         onChange={(e) => setJobTitle(e.target.value)}
                         placeholder="Ej. Camarero"
-                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                        className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                       />
                     </div>
 
                     <div className="space-y-1">
                       <label
                         htmlFor="invite-hours"
-                        className="text-xs font-semibold text-[#0F172A]"
+                        className="text-xs font-semibold text-ink"
                       >
                         Horas semanales
                       </label>
@@ -317,7 +317,7 @@ export function InviteQuickSheet({
                         step={0.5}
                         value={weeklyHours}
                         onChange={(e) => setWeeklyHours(e.target.value)}
-                        className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                        className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                       />
                     </div>
                   </div>
@@ -327,7 +327,7 @@ export function InviteQuickSheet({
               <div className="space-y-1">
                 <label
                   htmlFor="invite-email"
-                  className="text-xs font-semibold text-[#0F172A]"
+                  className="text-xs font-semibold text-ink"
                 >
                   Correo electrónico (opcional)
                 </label>
@@ -337,7 +337,7 @@ export function InviteQuickSheet({
                   value={invitedEmail}
                   onChange={(e) => setInvitedEmail(e.target.value)}
                   placeholder="Si lo indicas, solo ese correo podrá canjearlo"
-                  className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                  className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
                 />
               </div>
 

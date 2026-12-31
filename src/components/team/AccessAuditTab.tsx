@@ -72,7 +72,7 @@ const INVITATION_STATUS_LABELS: Record<InvitationStatus, string> = {
 };
 
 const INVITATION_STATUS_CLASSES: Record<InvitationStatus, string> = {
-  pending: 'bg-blue-50 text-[#1E3A8A] ring-1 ring-blue-200',
+  pending: 'bg-blue-50 text-brand-primary ring-1 ring-blue-200',
   used: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
   expired: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
   revoked: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
@@ -202,10 +202,10 @@ export function AccessAuditTab({
   return (
     <div className="space-y-4">
       {/* Bloque 1: Invitaciones activas y recientes */}
-      <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
+      <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-            <UserPlus className="h-4 w-4 text-[#1E3A8A]" />
+          <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <UserPlus className="h-4 w-4 text-brand-primary" />
             <span>Invitaciones ({invitations.length + legacyInvites.length})</span>
           </div>
           {canInviteRoles ? (
@@ -221,11 +221,11 @@ export function AccessAuditTab({
         </div>
 
         {invitations.length === 0 && legacyInvites.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-5 text-center text-sm text-[#64748B]">
+          <p className="rounded-xl border border-dashed border-border-subtle bg-surface-muted px-4 py-5 text-center text-sm text-ink-subtle">
             No hay invitaciones registradas todavía.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
+          <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle">
             {invitations.map((inv) => {
               const status = getInvitationStatus(inv);
               const isPending = status === 'pending';
@@ -243,8 +243,8 @@ export function AccessAuditTab({
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate font-semibold text-[#0F172A]">{inv.invited_name}</p>
-                      <span className="font-mono text-xs font-semibold text-[#1E3A8A]">
+                      <p className="truncate font-semibold text-ink">{inv.invited_name}</p>
+                      <span className="font-mono text-xs font-semibold text-brand-primary">
                         {inv.code}
                       </span>
                       <span
@@ -253,7 +253,7 @@ export function AccessAuditTab({
                         {INVITATION_STATUS_LABELS[status]}
                       </span>
                     </div>
-                    <p className="text-xs text-[#64748B]">
+                    <p className="text-xs text-ink-subtle">
                       {ROLE_LABELS[inv.role]}
                       {inv.invited_email ? ` · ${inv.invited_email}` : ''} ·{' '}
                       <span className="tabular-nums">
@@ -271,7 +271,7 @@ export function AccessAuditTab({
                       <button
                         type="button"
                         onClick={() => handleCopy(inv.id, inv.code)}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-[#F8FAFC]"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs font-medium text-slate-700 hover:bg-surface-muted"
                       >
                         {copiedId === inv.id ? (
                           <Check className="h-3.5 w-3.5 text-emerald-700" />
@@ -311,8 +311,8 @@ export function AccessAuditTab({
                 className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 text-sm"
               >
                 <div className="min-w-0">
-                  <p className="font-mono font-semibold text-[#0F172A]">{invite.invite_code}</p>
-                  <p className="text-xs text-[#64748B]">
+                  <p className="font-mono font-semibold text-ink">{invite.invite_code}</p>
+                  <p className="text-xs text-ink-subtle">
                     {ROLE_LABELS[invite.role]}
                     {invite.invited_email ? ` · ${invite.invited_email}` : ''}
                   </p>
@@ -321,7 +321,7 @@ export function AccessAuditTab({
                   <button
                     type="button"
                     onClick={() => handleCopy(invite.id, invite.invite_code)}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-[#F8FAFC]"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs font-medium text-slate-700 hover:bg-surface-muted"
                   >
                     {copiedId === invite.id ? (
                       <Check className="h-3.5 w-3.5 text-emerald-700" />
@@ -348,9 +348,9 @@ export function AccessAuditTab({
       </div>
 
       {/* Bloque 2: Seguridad 2FA de mandos */}
-      <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-          <ShieldCheck className="h-4 w-4 text-[#1E3A8A]" />
+      <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs sm:p-5">
+        <div className="flex items-center gap-2 text-sm font-bold text-ink">
+          <ShieldCheck className="h-4 w-4 text-brand-primary" />
           <span>Seguridad 2FA del equipo</span>
         </div>
 
@@ -365,9 +365,9 @@ export function AccessAuditTab({
         ) : null}
 
         {activeManagers.length === 0 ? (
-          <p className="text-xs text-[#64748B]">No hay mandos activos registrados.</p>
+          <p className="text-xs text-ink-subtle">No hay mandos activos registrados.</p>
         ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
+          <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle">
             {activeManagers.map((m) => {
               const status = mfaStatusByUserId[m.user_id] ?? null;
               return (
@@ -376,8 +376,8 @@ export function AccessAuditTab({
                   className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#0F172A]">{m.full_name}</p>
-                    <p className="text-xs text-[#64748B]">{ROLE_LABELS[m.role]}</p>
+                    <p className="truncate font-semibold text-ink">{m.full_name}</p>
+                    <p className="text-xs text-ink-subtle">{ROLE_LABELS[m.role]}</p>
                   </div>
                   {status === true ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
@@ -403,13 +403,13 @@ export function AccessAuditTab({
 
       {/* Bloque 3: Visor paginado de Auditoría */}
       {canViewAuditLogs ? (
-        <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:p-5">
+        <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-card p-4 shadow-xs sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-              <History className="h-4 w-4 text-[#1E3A8A]" />
+            <div className="flex items-center gap-2 text-sm font-bold text-ink">
+              <History className="h-4 w-4 text-brand-primary" />
               <span>Auditoría ({filteredLogs.length})</span>
             </div>
-            <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B] ring-1 ring-[#E2E8F0]">
+            <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-ink-subtle ring-1 ring-[#E2E8F0]">
               Solo lectura
             </span>
           </div>
@@ -422,7 +422,7 @@ export function AccessAuditTab({
                 setAuditCategory(e.target.value as AuditCategory);
                 setPage(1);
               }}
-              className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+              className="min-h-11 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
             >
               <option value="all">Todas las acciones</option>
               <option value="invitations">Invitaciones</option>
@@ -439,7 +439,7 @@ export function AccessAuditTab({
                 setDateFrom(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+              className="min-h-11 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
             />
             <input
               type="date"
@@ -449,31 +449,31 @@ export function AccessAuditTab({
                 setDateTo(e.target.value);
                 setPage(1);
               }}
-              className="min-h-11 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+              className="min-h-11 rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
             />
           </div>
 
           {pagedLogs.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-5 text-center text-sm text-[#64748B]">
+            <p className="rounded-xl border border-dashed border-border-subtle bg-surface-muted px-4 py-5 text-center text-sm text-ink-subtle">
               Sin eventos de auditoría para el filtro seleccionado.
             </p>
           ) : (
             <>
-              <ul className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0]">
+              <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle">
                 {pagedLogs.map((log) => (
                   <li
                     key={log.id}
                     className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#0F172A]">
+                      <p className="font-semibold text-ink">
                         {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                       </p>
-                      <p className="text-[#64748B]">
+                      <p className="text-ink-subtle">
                         Por {memberNameByUserId.get(log.actor_id) ?? 'Usuario'}
                       </p>
                     </div>
-                    <span className="shrink-0 tabular-nums text-[#64748B]">
+                    <span className="shrink-0 tabular-nums text-ink-subtle">
                       {formatShortDateEs(log.created_at.slice(0, 10))}
                     </span>
                   </li>
@@ -486,18 +486,18 @@ export function AccessAuditTab({
                     type="button"
                     disabled={safePage <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="min-h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                    className="min-h-9 rounded-lg border border-border-subtle bg-surface-card px-3 font-semibold text-ink hover:bg-surface-muted disabled:opacity-50"
                   >
                     Anterior
                   </button>
-                  <span className="tabular-nums text-[#64748B]">
+                  <span className="tabular-nums text-ink-subtle">
                     Página {safePage} de {totalPages}
                   </span>
                   <button
                     type="button"
                     disabled={safePage >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="min-h-9 rounded-lg border border-[#E2E8F0] bg-white px-3 font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                    className="min-h-9 rounded-lg border border-border-subtle bg-surface-card px-3 font-semibold text-ink hover:bg-surface-muted disabled:opacity-50"
                   >
                     Siguiente
                   </button>
