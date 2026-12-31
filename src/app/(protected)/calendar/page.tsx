@@ -8,7 +8,7 @@ import {
   type EmployeeRow,
   type OrganizationWithRole,
 } from '@/lib/services/organizationService';
-import { isEmployeeOnlyView } from '@/lib/services/hrService';
+import { isEmployeeOnlyView, listOrgMembersWithProfiles } from '@/lib/services/hrService';
 import { loadUserShiftTemplates } from '@/lib/services/shiftTemplateService';
 import { listOrgShiftSwaps } from '@/lib/services/shiftSwapService';
 import {
@@ -74,13 +74,21 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const rangeStartIso = windowStart.toISOString();
   const rangeEndIso = windowEnd.toISOString();
 
-  const [calendarsContext, initialEventsResult, deptResult, empResult, shiftTemplatesResult, shiftSwapsResult] =
+  const [
+    calendarsContext,
+    initialEventsResult,
+    deptResult,
+    empResult,
+    shiftTemplatesResult,
+    shiftSwapsResult,
+    membersResult,
+  ] =
     await Promise.all([
       getCurrentUserCalendars(),
       supabase
         .from('events')
         .select(
-          'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time, break_minutes',
+          'id, user_id, organization_id, calendar_id, employee_id, department_id, shift_type, split_group_id, title, notes, start_time, end_time, break_minutes, updated_at, updated_by',
         )
         .gte('end_time', rangeStartIso)
         .lte('start_time', rangeEndIso)
@@ -98,6 +106,12 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       activeOrgId
         ? listOrgShiftSwaps(supabase, activeOrgId)
         : Promise.resolve({ ok: true as const, data: [], schemaPending: false }),
+      activeOrgId
+        ? listOrgMembersWithProfiles(supabase, activeOrgId).catch(() => ({
+            ok: false as const,
+            error: '',
+          }))
+        : Promise.resolve({ ok: false as const, error: '' }),
     ]);
 
   let rawEventsData = initialEventsResult.data ?? [];
@@ -110,7 +124,12 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       .gte('end_time', rangeStartIso)
       .lte('start_time', rangeEndIso)
       .order('start_time', { ascending: true });
-    rawEventsData = (legacyEventsResult.data ?? []).map((row) => ({ ...row, break_minutes: 0 }));
+    rawEventsData = (legacyEventsResult.data ?? []).map((row) => ({
+      ...row,
+      break_minutes: 0,
+      updated_at: null,
+      updated_by: null,
+    }));
   }
 
   const departments: DepartmentRow[] = deptResult.ok ? deptResult.data : [];
@@ -150,6 +169,14 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     organizations.filter((o) => o.mode === 'coworker_group').map((o) => o.id),
   );
   const safeEvents = maskOtherUserEventNotes(events, user.id, coworkerOrgIds);
+  const editorNameByUserId: Record<string, string> = {};
+  if (membersResult.ok) {
+    for (const member of membersResult.data) {
+      if (member.full_name) {
+        editorNameByUserId[member.user_id] = member.full_name;
+      }
+    }
+  }
 
   return (
     <CalendarView
@@ -157,6 +184,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       timeZone={timeZone}
       calendars={calendars}
       events={safeEvents}
+      editorNameByUserId={editorNameByUserId}
       organizations={organizations}
       activeOrgId={activeOrgId}
       canManage={canManage}

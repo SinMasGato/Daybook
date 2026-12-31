@@ -86,6 +86,7 @@ interface CalendarViewProps {
   swapTargetEmployees?: EmployeeRow[];
   initialShiftSwaps?: ShiftSwapRequestRow[];
   shiftSwapsSchemaPending?: boolean;
+  editorNameByUserId?: Record<string, string>;
 }
 
 function addDays(dateStr: string, days: number): string {
@@ -123,6 +124,7 @@ export function CalendarView({
   swapTargetEmployees,
   initialShiftSwaps = [],
   shiftSwapsSchemaPending = false,
+  editorNameByUserId,
 }: CalendarViewProps) {
   const router = useRouter();
   const [shiftSwaps, setShiftSwaps] = useState<ShiftSwapRequestRow[]>(initialShiftSwaps);
@@ -1470,6 +1472,7 @@ export function CalendarView({
         initialEmployeeId={eventModal.initialEmployeeId}
         initialTitle={eventModal.initialTitle}
         draftKey={eventModal.draftKey}
+        editorNameByUserId={editorNameByUserId}
       />
 
       <CalendarManageModals

@@ -609,6 +609,8 @@ export interface Database {
           end_time: string;
           break_minutes?: number;
           created_at: string;
+          updated_at?: string | null;
+          updated_by?: string | null;
         };
         Insert: {
           id?: string;
@@ -626,6 +628,8 @@ export interface Database {
           end_time: string;
           break_minutes?: number;
           created_at?: string;
+          updated_at?: string | null;
+          updated_by?: string | null;
         };
         Update: {
           id?: string;
@@ -643,6 +647,8 @@ export interface Database {
           end_time?: string;
           break_minutes?: number;
           created_at?: string;
+          updated_at?: string | null;
+          updated_by?: string | null;
         };
         Relationships: [
           {
