@@ -10,7 +10,12 @@ export type CalendarCategory = 'work' | 'boxing' | 'other';
 export type ShiftType = 'regular' | 'split' | 'night';
 export type OvertimeEntryType = 'earned' | 'used';
 export type OvertimeCompensationMode = 'time_off' | 'paid';
-export type LeaveHolidayEntryType = 'vacation' | 'worked_holiday' | 'compensated_holiday';
+export type LeaveHolidayEntryType =
+  | 'vacation'
+  | 'worked_holiday'
+  | 'compensated_holiday'
+  | 'sick_leave'
+  | 'justified_absence';
 export type OvertimeStatus = 'pending' | 'approved' | 'rejected';
 export type ShiftSwapStatus = 'pending_peer' | 'pending_approval' | 'approved' | 'rejected' | 'cancelled';
 export type TimeClockStatus = 'clocked_in' | 'clocked_out' | 'adjusted' | 'voided';
@@ -92,6 +97,8 @@ export interface Database {
           entry_type: LeaveHolidayEntryType;
           days: number;
           label: string | null;
+          absence_hours: number | null;
+          range_group_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -102,6 +109,8 @@ export interface Database {
           entry_type: LeaveHolidayEntryType;
           days?: number;
           label?: string | null;
+          absence_hours?: number | null;
+          range_group_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -112,6 +121,8 @@ export interface Database {
           entry_type?: LeaveHolidayEntryType;
           days?: number;
           label?: string | null;
+          absence_hours?: number | null;
+          range_group_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };

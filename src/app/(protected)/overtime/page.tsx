@@ -1,11 +1,15 @@
 import { OvertimeWorkspace } from '@/components/overtime/OvertimeWorkspace';
-import { loadAnnualHolidayBalance } from '@/lib/services/holidayBalanceService';
+import {
+  loadAnnualHolidayBalance,
+  loadUserAbsenceEntriesInRange,
+} from '@/lib/services/holidayBalanceService';
 import {
   computeMonthlyOvertimeSummaries,
   computeOvertimeCompensationSummary,
   computeOvertimeSummary,
   computePeriodPlannedVsActualPayroll,
   parseOvertimeQuickParam,
+  resolvePayrollPeriodBounds,
   shouldLoadTimeClockForOvertime,
 } from '@/lib/services/overtimeService';
 import { getLocalDateParts } from '@/lib/time';
@@ -211,6 +215,16 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
   }
 
   const todayDateStr = getLocalDateParts(new Date(), timeZone).dateStr;
+  const periodBounds = resolvePayrollPeriodBounds(todayDateStr, settings?.payroll_cutoff_day ?? 1);
+  const absenceEntries = periodBounds
+    ? await loadUserAbsenceEntriesInRange(
+        supabase,
+        user.id,
+        periodBounds.periodStartDate,
+        periodBounds.periodEndDate,
+      )
+    : [];
+
   const periodPayrollSummary = computePeriodPlannedVsActualPayroll({
     todayDateStr,
     timeZone,
@@ -220,6 +234,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
     workEvents,
     clockEntries,
     overtimeEntries: totalsData,
+    absenceEntries,
   });
 
   return (
@@ -244,6 +259,7 @@ export default async function OvertimePage({ searchParams }: OvertimePageProps) 
       initialYear={currentYear}
       initialHolidayBalance={initialHolidayBalance}
       periodPayrollSummary={periodPayrollSummary}
+      weeklyContractHours={weeklyContractHours}
     />
   );
 }

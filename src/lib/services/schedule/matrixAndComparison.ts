@@ -143,6 +143,7 @@ export function computeWeeklyWorkCardSummary(params: {
   now: Date;
   timeZone?: string;
   weeklyTargetMinutes?: number;
+  absenceDates?: ReadonlySet<string>;
 }): WeeklyWorkCardSummary {
   const timeZone = params.timeZone ?? 'Europe/Madrid';
   const weeklyTargetMinutes = params.weeklyTargetMinutes ?? 2400;
@@ -176,11 +177,13 @@ export function computeWeeklyWorkCardSummary(params: {
     workDaysSet.add(eventDateStr);
 
     if (eventDateStr >= weekStartStr && eventDateStr <= weekEndStr) {
-      plannedMinutesThisWeek += computeNetShiftMinutes(
-        ev.start_time,
-        ev.end_time,
-        ev.break_minutes,
-      );
+      if (!params.absenceDates?.has(eventDateStr)) {
+        plannedMinutesThisWeek += computeNetShiftMinutes(
+          ev.start_time,
+          ev.end_time,
+          ev.break_minutes,
+        );
+      }
     }
   }
 

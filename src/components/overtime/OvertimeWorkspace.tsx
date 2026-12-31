@@ -5,6 +5,8 @@ import { OvertimeLedger } from '@/components/OvertimeLedger';
 import { PlannedVsActualPayrollCard } from '@/components/overtime/PlannedVsActualPayrollCard';
 import type { PeriodPlannedVsActualPayroll } from '@/lib/services/overtimeService';
 import { VacationHolidayCard } from '@/components/overtime/VacationHolidayCard';
+import { AbsencesCard } from '@/components/overtime/AbsencesCard';
+import { getLocalDateParts } from '@/lib/time';
 import type { HolidayBalanceLoadResult } from '@/lib/services/holidayBalanceService';
 import type {
   OvertimeCompensationSummary,
@@ -39,6 +41,7 @@ interface OvertimeWorkspaceProps {
   initialYear: number;
   initialHolidayBalance: HolidayBalanceLoadResult;
   periodPayrollSummary?: PeriodPlannedVsActualPayroll | null;
+  weeklyContractHours?: number | null;
 }
 
 /**
@@ -67,9 +70,11 @@ export function OvertimeWorkspace({
   initialYear,
   initialHolidayBalance,
   periodPayrollSummary = null,
+  weeklyContractHours = null,
 }: OvertimeWorkspaceProps) {
   const [holidayBalance, setHolidayBalance] =
     useState<HolidayBalanceLoadResult>(initialHolidayBalance);
+  const todayStr = getLocalDateParts(new Date(), timeZone).dateStr;
 
   return (
     <div className="space-y-6">
@@ -98,6 +103,13 @@ export function OvertimeWorkspace({
         userId={userId}
         initialYear={initialYear}
         initialData={initialHolidayBalance}
+        onDataChange={setHolidayBalance}
+      />
+      <AbsencesCard
+        userId={userId}
+        todayStr={todayStr}
+        initialBalance={holidayBalance}
+        weeklyContractHours={weeklyContractHours}
         onDataChange={setHolidayBalance}
       />
     </div>

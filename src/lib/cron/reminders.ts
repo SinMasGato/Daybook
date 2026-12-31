@@ -111,6 +111,21 @@ export function formatPersonalNotificationTargetTime(
   return window === '24h' ? `${localTimeStr}#24h` : localTimeStr;
 }
 
+/**
+ * Indica si el usuario tiene una baja médica/laboral o ausencia justificada
+ * registrada en `localDateStr` para silenciar avisos de turno y horas extras.
+ */
+export function isUserOnAbsenceDate(
+  entries: ReadonlyArray<{ entry_date: string; entry_type: string }>,
+  localDateStr: string,
+): boolean {
+  return entries.some(
+    (entry) =>
+      entry.entry_date === localDateStr &&
+      (entry.entry_type === 'sick_leave' || entry.entry_type === 'justified_absence'),
+  );
+}
+
 export {
   type WorkEventCandidate,
   type WorkContextSupabaseClient,
