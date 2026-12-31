@@ -61,7 +61,7 @@ Para no romper sesiones abiertas ni despliegues en curso:
 
 ## 5. Checklist post-despliegue (Vercel y Supabase)
 
-### A. Migraciones SQL acumuladas (`001` a `029`)
+### A. Migraciones SQL acumuladas (`001` a `031`)
 Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Editor**. Migraciones recientes clave:
 1. `014_coworker_group_and_preferences.sql` (`coworker_group` y preferencias).
 2. `017_mfa_medications_hardening.sql` (endurecimiento MFA en medicación).
@@ -77,10 +77,13 @@ Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Edito
 12. `027_shift_swaps.sql` (solicitudes de intercambio/cesión de turnos `shift_swap_requests` y RPCs `respond_shift_swap` y `resolve_shift_swap_approval`).
 13. `028_payroll_cutoff_notifications.sql` (notificación `'payroll_cutoff'` para cierre mensual de nómina).
 14. `029_shift_template_breaks.sql` (pausa no retribuida `break_minutes` en `shift_templates` y `events`).
+15. `030_atomic_rate_limit.sql` (rate limit atómico en PostgreSQL con `check_admin_rate_limit` en modo *fail-closed*).
+16. `031_time_clock_breaks_and_adjustments.sql` (pausas reales `break_started_at`/`break_minutes_accumulated` y ajuste auditable de salidas olvidadas en `time_clock_entries`).
 
 #### Notas operativas de verificación y cliente
-- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`029` antes de desplegar.
-- **Cola offline IndexedDB (medicación, horas extras y apuntes privados):** las mutaciones pendientes en `offlineMutationQueue.ts` (tomas de medicación, registros `overtime_entry` y apuntes privados `personal_note`) se reintentan automáticamente al recuperar conectividad y muestran estado en `OfflineQueueSyncBanner.tsx`.
+- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`031` antes de desplegar.
+- **Cola offline IndexedDB (medicación, horas extras, apuntes privados y fichajes):** las mutaciones pendientes en `offlineMutationQueue.ts` (tomas de medicación, registros `overtime_entry`, apuntes privados `personal_note` y fichajes `time_clock` con `clientTimestamp` / `p_recorded_at`) se reintentan automáticamente al recuperar conectividad y muestran estado en `OfflineQueueSyncBanner.tsx`.
+- **Service Worker (`public/sw.js`) y ruta pública `/offline`:** el caché estático (`daybook-static-v3`) no almacena HTML de rutas autenticadas; ante pérdida de red en navegación devuelve `/offline` (`OfflineFallbackClient.tsx`) y al cerrar sesión se limpia `localStorage`.
 - **Modo discreto Push:** con `push_discrete_mode` activo, los avisos omiten detalles sensibles del contenido en la notificación.
 
 **Resiliencia controlada ante esquema pendiente:** si se despliega código antes de aplicar una migración SQL en Supabase, el helper `isMissingSchemaError` detecta códigos de tabla o columna ausente (`PGRST205` / `42P01`) y evita caídas totales degradando el módulo afectado de forma controlada hasta completar el SQL.
