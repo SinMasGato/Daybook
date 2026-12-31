@@ -17,12 +17,13 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 ## Funcionalidades actuales por área
 
 ### Panel diario (`/`)
-- Vistas diferenciadas: `PersonalDashboardView` y `CompanyDashboardView` (con agenda agrupada/acordeón y KPIs compactos optimizados para móvil).
+- Vistas diferenciadas: `PersonalDashboardView` (con Hero **"Hoy / Turno en curso"**, resumen del ciclo de nómina y tema `Claro / Oscuro / Sistema` anti-FOUC con tokens `@theme inline` y tipografía `next/font` `Plus Jakarta Sans` + `JetBrains Mono` en `src/lib/theme.ts` y `ThemeSync.tsx`) y `CompanyDashboardView` (con agenda agrupada/acordeón y KPIs compactos optimizados para móvil).
+- **Selector de organización activa multi-tenant:** cookie `HttpOnly` `daybook_active_org` con `setActiveOrganizationAction` anti-IDOR en `src/app/actions/organization.ts`.
 - **Próximo turno** con cuenta atrás y detección de turno partido.
-- **Fichaje rápido** (`TimeClockWidget`) para control de entrada y salida en modo empresa.
+- **Fichaje rápido** (`TimeClockWidget`) para control de entrada y salida en modo empresa y `coworker_group` (`forcePersonalMode`), con pausas reales (`break_started_at`, `break_minutes_accumulated`), ajuste auditable de salidas olvidadas (`031_time_clock_breaks_and_adjustments.sql`) y cola offline `time_clock` con `clientTimestamp` (`p_recorded_at`).
 - **Tomas rápidas en 1 clic** (`TodayMedQuickCard`) con confirmación y opción **Deshacer**.
-- **Notas privadas** (`PersonalNotesCard`) con búsqueda, etiquetas rápidas (`025_personal_notes_tags.sql`), soporte offline IndexedDB (`offlineMutationQueue.ts`), filtrado y densidad compacta, y filtro en la exportación PDF privada que incluye adherencia de medicación de los últimos 7 días.
-- **Modo snapshot offline** (`TodayOfflineBanner`) para consultar el resumen del día sin conexión.
+- **Bitácora privada (`/notes`):** ruta dedicada para `PersonalNotesCard` independiente de `show_medications`, con búsqueda, etiquetas rápidas (`025_personal_notes_tags.sql`), soporte offline IndexedDB (`offlineMutationQueue.ts`), filtrado y exportación PDF privada con adherencia de medicación de los últimos 7 días.
+- **Modo snapshot offline y ruta `/offline`:** `TodayOfflineBanner` + Service Worker (`public/sw.js`, `daybook-static-v3`) sin caché de HTML privado, vista pública `/offline` (`OfflineFallbackClient.tsx`) y limpieza de `localStorage` al cerrar sesión.
 
 ### Calendario y Cuadrante (`/calendar`)
 - Ámbitos y filtros: `Todo`, `Solo Trabajo` y `Personal`.
@@ -36,7 +37,7 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 - Suscripción de calendario externo vía feed iCal (`/api/calendar/ics`, `ical.ts`).
 
 ### Horas Extras, Vacaciones y Festivos (`/overtime`)
-- Workspace unificado: `OvertimeWorkspace`, `OvertimeLedger` y `OvertimeEntryModal` (con cola offline IndexedDB en `offlineMutationQueue.ts` y disposición móvil mejorada).
+- Workspace unificado: `OvertimeWorkspace`, `OvertimeLedger` (modularizado en `src/components/overtime/`), `OvertimeEntryModal` y panel unificado del ciclo de nómina (`PlannedVsActualPayrollCard.tsx`, `computePeriodPlannedVsActualPayroll`) con cola offline IndexedDB en `offlineMutationQueue.ts`.
 - Preselección automática del turno de hoy y botones rápidos (`Salí ahora`, `+15m`, `+30m`, `+1h`), junto con solicitudes y anulaciones auditables.
 - **Vacaciones y festivos** (`VacationHolidayCard`): saldo anual privado de vacaciones, soporte de medios días (`0.5`) y registro de festivos trabajados/compensados.
 - **Exportación PDF** (`pdfReport.ts`): incluye las vacaciones y festivos como sección adicional independiente en el informe de horas extras, sin duplicar registros ni convertir festivos en horas extras, además de aviso Web Push en `payroll_cutoff_day` (`028_payroll_cutoff_notifications.sql`) y vista de revisión mensual `/overtime?cutoff=review` para verificar el periodo en lote y exportar PDF.
@@ -190,6 +191,8 @@ flowchart LR
 - `027_shift_swaps.sql` — Solicitudes de intercambio y cesión de turnos entre empleados (`shift_swap_requests`, RPCs `respond_shift_swap` y `resolve_shift_swap_approval`, RLS y MFA).
 - `028_payroll_cutoff_notifications.sql` — Notificación `'payroll_cutoff'` para cierre mensual de nómina.
 - `029_shift_template_breaks.sql` — Pausa no retribuida `break_minutes` en `shift_templates` y `events`.
+- `030_atomic_rate_limit.sql` — Rate limit atómico en PostgreSQL (`check_admin_rate_limit`, modo *fail-closed*).
+- `031_time_clock_breaks_and_adjustments.sql` — Pausas reales (`break_started_at`, `break_minutes_accumulated`) y ajuste auditable de salidas olvidadas en `time_clock_entries`.
 
 ---
 
@@ -202,7 +205,7 @@ flowchart LR
 2. **Configurar variables de entorno:**
    Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`), `CRON_SECRET` y, si corresponde, el bloque opcional de **Square POS**. No subas secretos reales al repositorio.
 3. **Aplicar migraciones SQL:**
-   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `029_shift_template_breaks.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `031_time_clock_breaks_and_adjustments.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 4. **Comandos principales:**
    ```bash
    npm run dev        # Servidor de desarrollo local
