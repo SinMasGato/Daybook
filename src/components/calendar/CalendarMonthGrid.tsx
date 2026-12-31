@@ -33,8 +33,8 @@ export function CalendarMonthGrid({
   onTogglePaintDate,
 }: CalendarMonthGridProps) {
   return (
-    <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
-      <h2 className="mb-3 text-center text-sm font-semibold text-[#0F172A]">
+    <div className="rounded-xl border border-border-subtle bg-surface-card p-3.5 shadow-xs">
+      <h2 className="mb-3 text-center text-sm font-semibold text-ink">
         {monthLabel}
       </h2>
       <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-stone-500">
@@ -84,12 +84,12 @@ export function CalendarMonthGrid({
               }
               className={`relative flex min-h-14 flex-col items-center justify-start rounded-xl px-1 pt-1.5 pb-1 text-sm font-medium tabular-nums transition ${
                 isPainted
-                  ? 'border-2 text-[#0F172A] shadow-xs'
+                  ? 'border-2 text-ink shadow-xs'
                   : paintMode
-                    ? 'border border-dashed border-[#CBD5E1] text-[#0F172A] hover:bg-[#F8FAFC]'
+                    ? 'border border-dashed border-[#CBD5E1] text-ink hover:bg-surface-muted'
                     : isSelected
                       ? 'bg-[#0F172A] text-white shadow-xs'
-                      : 'text-[#0F172A] hover:bg-[#F8FAFC]'
+                      : 'text-ink hover:bg-surface-muted'
               }`}
             >
               {isPainted ? (
@@ -120,7 +120,7 @@ export function CalendarMonthGrid({
                   {extraCount > 0 ? (
                     <span
                       className={`text-[9px] leading-none font-semibold tabular-nums ${
-                        isSelected && !paintMode ? 'text-slate-200' : 'text-[#64748B]'
+                        isSelected && !paintMode ? 'text-slate-200' : 'text-ink-subtle'
                       }`}
                     >
                       +{extraCount}

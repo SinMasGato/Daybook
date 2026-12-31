@@ -454,7 +454,7 @@ function OvertimeEntryForm({
   }
 
   return (
-    <div className="rounded-3xl border border-stone-900/[0.06] bg-white p-5 shadow-md">
+    <div className="rounded-3xl border border-stone-900/[0.06] bg-surface-card p-5 shadow-md">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-base font-bold text-[#1C1917]">
           {editingEntry ? 'Editar registro' : 'Registrar horas extras'}
@@ -481,7 +481,7 @@ function OvertimeEntryForm({
               className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
                 requestKind === 'time_off'
                   ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]'
+                  : 'border-border-subtle bg-surface-muted text-ink-muted'
               }`}
             >
               Día libre
@@ -495,7 +495,7 @@ function OvertimeEntryForm({
               className={`min-h-10 rounded-xl border text-xs font-semibold transition ${
                 requestKind === 'shift_change'
                   ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]'
+                  : 'border-border-subtle bg-surface-muted text-ink-muted'
               }`}
             >
               Cambio de turno
@@ -515,7 +515,7 @@ function OvertimeEntryForm({
               id="overtime-org-scope"
               value={selectedOrgId}
               onChange={(e) => handleSelectOrgScope(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-surface-card"
             >
               <option value="">Personal</option>
               {organizations.map((org) => (
@@ -564,7 +564,7 @@ function OvertimeEntryForm({
               id="ot-compensation-mode"
               value={compensationMode}
               onChange={(e) => setCompensationMode(e.target.value as OvertimeCompensationMode)}
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-surface-card"
             >
               <option value="time_off">Descanso (bolsa)</option>
               <option value="paid">Abonada en nómina</option>
@@ -600,7 +600,7 @@ function OvertimeEntryForm({
               required
               value={entryDate}
               onChange={(e) => setEntryDate(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-surface-card"
             />
           </div>
           <div>
@@ -618,7 +618,7 @@ function OvertimeEntryForm({
                 setManualDurationEdited(true);
                 setExitHelperInfo(null);
               }}
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-surface-card"
             />
           </div>
           <div>
@@ -636,7 +636,7 @@ function OvertimeEntryForm({
                 setManualDurationEdited(true);
                 setExitHelperInfo(null);
               }}
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-2.5 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-surface-card"
             />
           </div>
         </div>
@@ -659,7 +659,7 @@ function OvertimeEntryForm({
                       className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-[0.98] ${
                         isSelected
                           ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                          : 'border-[#E2E8F0] bg-[#FAF8F5] text-[#0F172A] hover:bg-stone-100'
+                          : 'border-border-subtle bg-[#FAF8F5] text-ink hover:bg-stone-100'
                       }`}
                     >
                       <span className="max-w-[180px] truncate">{ev.title}</span>
@@ -673,7 +673,7 @@ function OvertimeEntryForm({
               id="ot-event"
               value={eventId}
               onChange={(e) => handleSelectWorkEvent(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-surface-card"
             >
               <option value="">Sin turno asociado</option>
               {partitionedWorkEvents.sameDayEvents.length > 0 ? (
@@ -696,7 +696,7 @@ function OvertimeEntryForm({
               ) : null}
             </select>
             {partitionedWorkEvents.selectedEvent ? (
-              <p className="mt-1.5 text-xs font-medium tabular-nums text-[#475569]">
+              <p className="mt-1.5 text-xs font-medium tabular-nums text-ink-muted">
                 {partitionedWorkEvents.selectedEvent.shortDateLabel} ·{' '}
                 {partitionedWorkEvents.selectedEvent.title} (
                 {partitionedWorkEvents.selectedEvent.startTimeLabel} -{' '}
@@ -707,9 +707,9 @@ function OvertimeEntryForm({
         ) : null}
 
         {entryType === 'earned' && partitionedWorkEvents.selectedEvent !== null ? (
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#FAF8F5] p-3.5">
-            <p className="text-xs font-semibold text-[#0F172A]">¿A qué hora saliste?</p>
-            <p className="mt-0.5 text-[11px] text-[#64748B]">
+          <div className="rounded-2xl border border-border-subtle bg-[#FAF8F5] p-3.5">
+            <p className="text-xs font-semibold text-ink">¿A qué hora saliste?</p>
+            <p className="mt-0.5 text-[11px] text-ink-subtle">
               Calcula automáticamente el exceso desde el fin previsto del turno (
               {partitionedWorkEvents.selectedEvent.endTimeLabel}).
             </p>
@@ -726,7 +726,7 @@ function OvertimeEntryForm({
                   type="time"
                   value={actualExitTime}
                   onChange={(e) => handleActualExitTimeChange(e.target.value)}
-                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-white px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F]"
+                  className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-surface-card px-3 text-base tabular-nums text-[#1C1917] outline-none focus:border-[#2D6A4F]"
                 />
               </div>
               <button
@@ -739,7 +739,7 @@ function OvertimeEntryForm({
               <button
                 type="button"
                 onClick={handleQuickExitNow}
-                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border-subtle bg-surface-card px-4 text-xs font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98]"
               >
                 Salí ahora
               </button>
@@ -764,7 +764,7 @@ function OvertimeEntryForm({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Motivo o detalle..."
-            className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-white"
+            className="min-h-11 w-full rounded-xl border border-stone-900/10 bg-[#FAF8F5] px-3.5 text-base text-[#1C1917] outline-none focus:border-[#2D6A4F] focus:bg-surface-card"
           />
         </div>
 

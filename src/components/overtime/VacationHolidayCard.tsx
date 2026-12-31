@@ -26,7 +26,7 @@ const ENTRY_TYPE_LABELS: Partial<Record<LeaveHolidayEntryType, string>> = {
 };
 
 const ENTRY_TYPE_STYLES: Partial<Record<LeaveHolidayEntryType, string>> = {
-  vacation: 'bg-blue-50 text-[#1E3A8A] border-blue-200',
+  vacation: 'bg-blue-50 text-brand-primary border-blue-200',
   worked_holiday: 'bg-amber-50 text-amber-800 border-amber-200',
   compensated_holiday: 'bg-emerald-50 text-emerald-800 border-emerald-200',
 };
@@ -201,35 +201,35 @@ export function VacationHolidayCard({
   }
 
   return (
-    <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+    <section className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#1E3A8A]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-brand-primary">
             <CalendarDays className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#0F172A]">Vacaciones y festivos</h2>
-            <p className="text-xs text-[#64748B]">Registro privado por año</p>
+            <h2 className="text-base font-bold text-ink">Vacaciones y festivos</h2>
+            <p className="text-xs text-ink-subtle">Registro privado por año</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+        <div className="flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted p-1">
           <button
             type="button"
             onClick={() => void handleYearChange(-1)}
             disabled={loadingYear}
-            className="min-h-8 rounded-md px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-white disabled:opacity-50"
+            className="min-h-8 rounded-md px-2.5 text-xs font-semibold text-ink hover:bg-surface-card disabled:opacity-50"
           >
             {year - 1}
           </button>
-          <span className="min-w-14 text-center text-sm font-bold tabular-nums text-[#0F172A]">
+          <span className="min-w-14 text-center text-sm font-bold tabular-nums text-ink">
             {loadingYear ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : year}
           </span>
           <button
             type="button"
             onClick={() => void handleYearChange(1)}
             disabled={loadingYear}
-            className="min-h-8 rounded-md px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-white disabled:opacity-50"
+            className="min-h-8 rounded-md px-2.5 text-xs font-semibold text-ink hover:bg-surface-card disabled:opacity-50"
           >
             {year + 1}
           </button>
@@ -247,21 +247,21 @@ export function VacationHolidayCard({
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-              <p className="text-[11px] font-semibold text-[#64748B]">Asignadas</p>
-              <p className="text-lg font-bold tabular-nums text-[#0F172A]">
+            <div className="rounded-lg border border-border-subtle bg-surface-muted p-3">
+              <p className="text-[11px] font-semibold text-ink-subtle">Asignadas</p>
+              <p className="text-lg font-bold tabular-nums text-ink">
                 {formatDays(data.summary.annualAllowanceDays)} d
               </p>
             </div>
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-              <p className="text-[11px] font-semibold text-[#64748B]">Disfrutadas</p>
-              <p className="text-lg font-bold tabular-nums text-[#0F172A]">
+            <div className="rounded-lg border border-border-subtle bg-surface-muted p-3">
+              <p className="text-[11px] font-semibold text-ink-subtle">Disfrutadas</p>
+              <p className="text-lg font-bold tabular-nums text-ink">
                 {formatDays(data.summary.vacationUsedDays)} d
               </p>
             </div>
             <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3">
-              <p className="text-[11px] font-semibold text-[#1E3A8A]">Restantes</p>
-              <p className="text-lg font-bold tabular-nums text-[#1E3A8A]">
+              <p className="text-[11px] font-semibold text-brand-primary">Restantes</p>
+              <p className="text-lg font-bold tabular-nums text-brand-primary">
                 {formatDays(data.summary.vacationRemainingDays)} d
               </p>
             </div>
@@ -275,12 +275,12 @@ export function VacationHolidayCard({
 
           <form
             onSubmit={handleSaveAllowance}
-            className="flex flex-wrap items-end gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+            className="flex flex-wrap items-end gap-2 rounded-lg border border-border-subtle bg-surface-muted p-3"
           >
             <div className="min-w-36 flex-1">
               <label
                 htmlFor="vh-allowance"
-                className="mb-1 block text-xs font-semibold text-[#0F172A]"
+                className="mb-1 block text-xs font-semibold text-ink"
               >
                 Días de vacaciones ({year})
               </label>
@@ -292,7 +292,7 @@ export function VacationHolidayCard({
                 max="365"
                 value={allowanceInput}
                 onChange={(e) => setAllowanceInput(e.target.value)}
-                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-3 text-sm tabular-nums text-ink outline-none focus:border-[#1E3A8A]"
               />
             </div>
             <button
@@ -307,10 +307,10 @@ export function VacationHolidayCard({
 
           <form
             onSubmit={handleAddEntry}
-            className="grid grid-cols-1 gap-2.5 rounded-lg border border-[#E2E8F0] p-3 sm:grid-cols-12 sm:items-end"
+            className="grid grid-cols-1 gap-2.5 rounded-lg border border-border-subtle p-3 sm:grid-cols-12 sm:items-end"
           >
             <div className="sm:col-span-3">
-              <label htmlFor="vh-date" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+              <label htmlFor="vh-date" className="mb-1 block text-xs font-semibold text-ink">
                 Fecha
               </label>
               <input
@@ -319,18 +319,18 @@ export function VacationHolidayCard({
                 required
                 value={entryDate}
                 onChange={(e) => setEntryDate(e.target.value)}
-                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-sm tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
               />
             </div>
             <div className="sm:col-span-3">
-              <label htmlFor="vh-type" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+              <label htmlFor="vh-type" className="mb-1 block text-xs font-semibold text-ink">
                 Tipo
               </label>
               <select
                 id="vh-type"
                 value={entryType}
                 onChange={(e) => setEntryType(e.target.value as LeaveHolidayEntryType)}
-                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-sm text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
               >
                 <option value="vacation">Vacaciones</option>
                 <option value="worked_holiday">Festivo trabajado</option>
@@ -338,21 +338,21 @@ export function VacationHolidayCard({
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="vh-days" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+              <label htmlFor="vh-days" className="mb-1 block text-xs font-semibold text-ink">
                 Días
               </label>
               <select
                 id="vh-days"
                 value={entryDays}
                 onChange={(e) => setEntryDays(Number(e.target.value) === 0.5 ? 0.5 : 1)}
-                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-sm tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
               >
                 <option value={1}>1 día</option>
                 <option value={0.5}>0.5 día</option>
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="vh-label" className="mb-1 block text-xs font-semibold text-[#0F172A]">
+              <label htmlFor="vh-label" className="mb-1 block text-xs font-semibold text-ink">
                 Nota (opc.)
               </label>
               <input
@@ -362,7 +362,7 @@ export function VacationHolidayCard({
                 placeholder="Ej. Navidad"
                 value={entryLabel}
                 onChange={(e) => setEntryLabel(e.target.value)}
-                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-sm text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card"
               />
             </div>
             <div className="sm:col-span-2">
@@ -417,10 +417,10 @@ export function VacationHolidayCard({
                 .map((entry) => (
                 <li
                   key={entry.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-muted px-3 py-2 text-xs"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="font-semibold tabular-nums text-[#0F172A]">
+                    <span className="font-semibold tabular-nums text-ink">
                       {entry.entry_date}
                     </span>
                     <span
@@ -428,11 +428,11 @@ export function VacationHolidayCard({
                     >
                       {ENTRY_TYPE_LABELS[entry.entry_type]}
                     </span>
-                    <span className="font-semibold tabular-nums text-[#0F172A]">
+                    <span className="font-semibold tabular-nums text-ink">
                       {formatDays(entry.days)} d
                     </span>
                     {entry.label ? (
-                      <span className="truncate text-[#64748B]">{entry.label}</span>
+                      <span className="truncate text-ink-subtle">{entry.label}</span>
                     ) : null}
                   </div>
                   <button
@@ -440,7 +440,7 @@ export function VacationHolidayCard({
                     onClick={() => void handleDeleteEntry(entry)}
                     disabled={deletingId === entry.id}
                     aria-label={`Borrar registro del ${entry.entry_date}`}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#64748B] hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
                   >
                     {deletingId === entry.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -452,7 +452,7 @@ export function VacationHolidayCard({
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-[#64748B]">No hay registros guardados en {year}.</p>
+            <p className="text-xs text-ink-subtle">No hay registros guardados en {year}.</p>
           )}
         </div>
       )}

@@ -31,7 +31,7 @@ export function ShiftSwapRestConfirmModal({
       aria-modal="true"
       aria-labelledby="swap-rest-confirm-title"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+      <div className="w-full max-w-md rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xl">
         <div className="flex items-start gap-3">
           <div
             className={`mt-0.5 rounded-full p-2 ${
@@ -56,7 +56,7 @@ export function ShiftSwapRestConfirmModal({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-surface-muted disabled:opacity-50"
           >
             Cancelar
           </button>

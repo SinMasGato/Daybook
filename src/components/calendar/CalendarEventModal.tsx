@@ -299,17 +299,17 @@ function CalendarEventModalForm({
       aria-labelledby="event-modal-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-xs sm:items-center sm:p-4"
     >
-      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-surface-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-5">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="event-modal-title" className="text-base font-bold text-[#0F172A]">
+          <h2 id="event-modal-title" className="text-base font-bold text-ink">
             {editingEvent ? 'Editar turno' : 'Nuevo turno'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-subtle hover:bg-slate-100 hover:text-ink"
           >
             <X className="h-5 w-5" />
           </button>
@@ -328,7 +328,7 @@ function CalendarEventModalForm({
                 setModalEmployeeId(null);
               }}
               required={!(activeOrgId && modalEmployeeId && orgCalendars.length === 0)}
-              className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+              className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
             >
               {activeOrgId && modalEmployeeId && orgCalendars.length === 0 ? (
                 <option value="">
@@ -356,7 +356,7 @@ function CalendarEventModalForm({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ej. Turno mañana - Cocina"
-              className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+              className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
             />
           </div>
 
@@ -371,7 +371,7 @@ function CalendarEventModalForm({
                 required
                 value={startInput}
                 onChange={(e) => setStartInput(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+                className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
               />
             </div>
             <div>
@@ -384,17 +384,17 @@ function CalendarEventModalForm({
                 required
                 value={endInput}
                 onChange={(e) => setEndInput(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+                className="min-h-11 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base tabular-nums text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
               />
             </div>
           </div>
 
           {canRepeatWeekly ? (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+            <div className="rounded-xl border border-border-subtle bg-surface-muted p-3">
               <div className="flex items-center justify-between gap-3">
                 <label
                   htmlFor="ev-repeat-weekly"
-                  className="text-xs font-semibold text-[#0F172A]"
+                  className="text-xs font-semibold text-ink"
                 >
                   Repetir cada semana
                 </label>
@@ -403,12 +403,12 @@ function CalendarEventModalForm({
                   type="checkbox"
                   checked={repeatWeekly}
                   onChange={(e) => setRepeatWeekly(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                  className="h-4 w-4 rounded border-slate-300 text-brand-primary focus:ring-[#1E3A8A]"
                 />
               </div>
               {repeatWeekly ? (
                 <div className="mt-2.5 flex items-center gap-2">
-                  <label htmlFor="ev-repeat-weeks" className="text-xs text-[#64748B]">
+                  <label htmlFor="ev-repeat-weeks" className="text-xs text-ink-subtle">
                     Número de semanas:
                   </label>
                   <input
@@ -423,9 +423,9 @@ function CalendarEventModalForm({
                         setRepeatWeeks(Math.min(MAX_WEEKLY_RECURRENCE_WEEKS, Math.max(2, Math.trunc(next))));
                       }
                     }}
-                    className="h-9 w-20 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                    className="h-9 w-20 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-sm tabular-nums text-ink outline-none focus:border-[#1E3A8A]"
                   />
-                  <span className="text-xs text-[#64748B]">(máx. {MAX_WEEKLY_RECURRENCE_WEEKS})</span>
+                  <span className="text-xs text-ink-subtle">(máx. {MAX_WEEKLY_RECURRENCE_WEEKS})</span>
                 </div>
               ) : null}
             </div>
@@ -444,7 +444,7 @@ function CalendarEventModalForm({
               value={breakMinutesInput}
               onChange={(e) => setBreakMinutesInput(e.target.value)}
               placeholder="0"
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+              className="w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
             />
           </div>
 
@@ -459,7 +459,7 @@ function CalendarEventModalForm({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Detalles adicionales..."
-              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white focus:ring-2 focus:ring-[#1E3A8A]/15"
+              className="w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card focus:ring-2 focus:ring-[#1E3A8A]/15"
             />
           </div>
 

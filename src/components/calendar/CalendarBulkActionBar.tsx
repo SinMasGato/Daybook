@@ -43,13 +43,13 @@ export function CalendarBulkActionBar({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1E3A8A]/25 bg-blue-50/80 px-3.5 py-2.5 text-xs shadow-xs">
       <div className="flex items-center gap-2">
-        <span className="font-bold text-[#1E3A8A] tabular-nums">
+        <span className="font-bold text-brand-primary tabular-nums">
           {selectedCount} {selectedCount === 1 ? 'seleccionado' : 'seleccionados'}
         </span>
         <button
           type="button"
           onClick={onClearSelection}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#475569] hover:bg-white"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-card"
           aria-label="Limpiar selección"
         >
           <X className="h-3.5 w-3.5" />
@@ -63,7 +63,7 @@ export function CalendarBulkActionBar({
               aria-label="Calendario destino"
               value={targetCalendarId}
               onChange={(e) => onTargetCalendarChange(e.target.value)}
-              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+              className="min-h-9 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs font-medium text-ink outline-none focus:border-[#1E3A8A]"
             >
               <option value="">Mover a...</option>
               {targetCalendars.map((cal) => (

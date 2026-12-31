@@ -99,12 +99,12 @@ export function CalendarShiftTemplatesBar({
         <div className="space-y-3 rounded-xl border border-[#1E3A8A]/25 bg-blue-50/40 p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-bold text-[#0F172A]">Modo pintar mes</p>
-              <p className="text-[11px] text-[#64748B]">
+              <p className="text-xs font-bold text-ink">Modo pintar mes</p>
+              <p className="text-[11px] text-ink-subtle">
                 Elige plantilla y calendario, pulsa los días y guarda todo en un solo lote.
               </p>
             </div>
-            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold tabular-nums text-[#1E3A8A] ring-1 ring-[#1E3A8A]/20">
+            <span className="rounded-full bg-surface-card px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-primary ring-1 ring-[#1E3A8A]/20">
               {paintedDatesCount} / {MAX_PAINT_MONTH_DAYS} días
             </span>
           </div>
@@ -113,7 +113,7 @@ export function CalendarShiftTemplatesBar({
             <div>
               <label
                 htmlFor="paint-calendar-select"
-                className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase"
+                className="mb-1 block text-[11px] font-semibold text-ink-subtle uppercase"
               >
                 Calendario destino
               </label>
@@ -121,7 +121,7 @@ export function CalendarShiftTemplatesBar({
                 id="paint-calendar-select"
                 value={resolvedPaintCalendarId}
                 onChange={(e) => onChangePaintCalendarId(e.target.value)}
-                className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-3 text-sm text-ink outline-none focus:border-[#1E3A8A]"
               >
                 {editablePaintCalendars.map((cal) => (
                   <option key={cal.id} value={cal.id}>
@@ -135,9 +135,9 @@ export function CalendarShiftTemplatesBar({
                 <button
                   type="button"
                   onClick={onToggleNewTplOpen}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 text-xs font-semibold text-ink transition hover:bg-surface-muted"
                 >
-                  <Plus className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                  <Plus className="h-3.5 w-3.5 text-brand-primary" />
                   Nueva plantilla
                 </button>
               ) : null}
@@ -162,7 +162,7 @@ export function CalendarShiftTemplatesBar({
                     className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition ${
                       selected
                         ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                        : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
+                        : 'border-border-subtle bg-surface-card text-ink hover:bg-surface-muted'
                     }`}
                   >
                     <span
@@ -170,7 +170,7 @@ export function CalendarShiftTemplatesBar({
                       style={{ backgroundColor: tpl.color }}
                     />
                     <span>{tpl.name}</span>
-                    <span className={`tabular-nums ${selected ? 'text-slate-200' : 'text-[#64748B]'}`}>
+                    <span className={`tabular-nums ${selected ? 'text-slate-200' : 'text-ink-subtle'}`}>
                       {tpl.startTime}–{tpl.endTime}
                       {tpl.breakMinutes > 0 ? ` · ${tpl.breakMinutes}m pausa` : ''}
                     </span>
@@ -181,7 +181,7 @@ export function CalendarShiftTemplatesBar({
                       aria-label={`Borrar plantilla ${tpl.name}`}
                       disabled={tplBusy}
                       onClick={() => onDeleteTemplate(tpl.id)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-subtle bg-surface-card text-ink-subtle hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -192,25 +192,25 @@ export function CalendarShiftTemplatesBar({
           </div>
 
           {newTplOpen && !templatesSchemaPending ? (
-            <div className="grid grid-cols-1 gap-2 rounded-lg border border-[#E2E8F0] bg-white p-3 sm:grid-cols-6">
+            <div className="grid grid-cols-1 gap-2 rounded-lg border border-border-subtle bg-surface-card p-3 sm:grid-cols-6">
               <input
                 type="text"
                 placeholder="Nombre (ej. Guardia)"
                 value={newTplName}
                 onChange={(e) => onChangeNewTplName(e.target.value)}
-                className="min-h-9 rounded-lg border border-[#E2E8F0] px-2.5 text-sm sm:col-span-2"
+                className="min-h-9 rounded-lg border border-border-subtle px-2.5 text-sm sm:col-span-2"
               />
               <input
                 type="time"
                 value={newTplStart}
                 onChange={(e) => onChangeNewTplStart(e.target.value)}
-                className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm tabular-nums"
+                className="min-h-9 rounded-lg border border-border-subtle px-2 text-sm tabular-nums"
               />
               <input
                 type="time"
                 value={newTplEnd}
                 onChange={(e) => onChangeNewTplEnd(e.target.value)}
-                className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm tabular-nums"
+                className="min-h-9 rounded-lg border border-border-subtle px-2 text-sm tabular-nums"
               />
               <input
                 type="number"
@@ -220,7 +220,7 @@ export function CalendarShiftTemplatesBar({
                 placeholder="Pausa (min)"
                 value={newTplBreakMinutes}
                 onChange={(e) => onChangeNewTplBreakMinutes(e.target.value)}
-                className="min-h-9 rounded-lg border border-[#E2E8F0] px-2 text-sm tabular-nums"
+                className="min-h-9 rounded-lg border border-border-subtle px-2 text-sm tabular-nums"
               />
               <div className="flex items-center gap-1.5">
                 <input
@@ -228,7 +228,7 @@ export function CalendarShiftTemplatesBar({
                   aria-label="Color de la plantilla"
                   value={newTplColor}
                   onChange={(e) => onChangeNewTplColor(e.target.value)}
-                  className="h-9 w-10 cursor-pointer rounded border border-[#E2E8F0] p-0.5"
+                  className="h-9 w-10 cursor-pointer rounded border border-border-subtle p-0.5"
                 />
                 <button
                   type="button"
@@ -247,7 +247,7 @@ export function CalendarShiftTemplatesBar({
               type="button"
               disabled={paintBusy}
               onClick={onCancelPaint}
-              className="inline-flex min-h-10 items-center rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center rounded-lg border border-border-subtle bg-surface-card px-3.5 text-xs font-semibold text-ink hover:bg-surface-muted disabled:opacity-50"
             >
               Cancelar
             </button>

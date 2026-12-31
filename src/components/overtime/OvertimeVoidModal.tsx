@@ -43,7 +43,7 @@ export function OvertimeVoidModal({
         value={voidReason}
         onChange={(e) => onReasonChange(e.target.value)}
         placeholder="Ej: Registro duplicado tras ajuste de cuadrante"
-        className="min-h-11 w-full rounded-lg border border-rose-200 bg-white px-3 text-base text-[#0F172A] outline-none focus:border-rose-500 sm:text-sm"
+        className="min-h-11 w-full rounded-lg border border-rose-200 bg-surface-card px-3 text-base text-ink outline-none focus:border-rose-500 sm:text-sm"
       />
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <button
@@ -59,7 +59,7 @@ export function OvertimeVoidModal({
           type="button"
           disabled={busy}
           onClick={onCancel}
-          className="inline-flex min-h-10 items-center rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+          className="inline-flex min-h-10 items-center rounded-lg border border-border-subtle bg-surface-card px-3 text-xs font-semibold text-ink-muted hover:bg-surface-muted"
         >
           Cancelar
         </button>
