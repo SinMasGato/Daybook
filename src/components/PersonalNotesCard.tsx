@@ -47,6 +47,8 @@ interface PersonalNotesCardProps {
   tagSchemaPending?: boolean;
   loadError: string | null;
   adherenceSummary?: MedicationAdherenceSummary;
+  /** Permite omitir router.refresh() en vistas dedicadas donde el estado local ya refleja los cambios. */
+  refreshOnMutate?: boolean;
 }
 
 const CATEGORY_ORDER: PersonalNoteCategory[] = ['appointment', 'symptom', 'reminder', 'note'];
@@ -81,6 +83,7 @@ export function PersonalNotesCard({
   tagSchemaPending = false,
   loadError,
   adherenceSummary,
+  refreshOnMutate = true,
 }: PersonalNotesCardProps) {
   const router = useRouter();
 
@@ -334,7 +337,7 @@ export function PersonalNotesCard({
 
       setFormOpen(false);
       setEditingNote(null);
-      router.refresh();
+      if (refreshOnMutate) router.refresh();
     } catch (caught) {
       if (!editingNote && isOfflineNetworkError(caught)) {
         const queued = await queueOfflineNoteDraft();
@@ -377,7 +380,7 @@ export function PersonalNotesCard({
         setFormOpen(false);
         setEditingNote(null);
       }
-      router.refresh();
+      if (refreshOnMutate) router.refresh();
     } catch {
       setActionError('Error de conexión al eliminar el apunte.');
     } finally {
