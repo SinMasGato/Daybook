@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Clock,
   LayoutDashboard,
+  Lock,
   NotebookPen,
   Pill,
   Settings,
@@ -105,7 +106,12 @@ export function ProtectedShell({
             <span className="hidden h-5 w-px bg-border-subtle sm:inline-block" aria-hidden="true" />
 
             <div className="flex min-w-0 items-center gap-2">
-              {organizations.length > 1 ? (
+              {pathname.startsWith('/meds') || pathname.startsWith('/notes') ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-200">
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <span>Espacio privado · Solo tú</span>
+                </span>
+              ) : organizations.length > 1 ? (
                 <div className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink">
                   <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
                   <select
@@ -114,6 +120,10 @@ export function ProtectedShell({
                     value={activeOrg?.id ?? ''}
                     onChange={async (event) => {
                       const nextId = event.target.value;
+                      if (nextId === '__personal__') {
+                        router.push('/calendar?scope=personal');
+                        return;
+                      }
                       if (!nextId || nextId === activeOrg?.id) return;
                       setSwitchingOrg(true);
                       try {
@@ -132,6 +142,9 @@ export function ProtectedShell({
                         {org.name}
                       </option>
                     ))}
+                    <option value="__personal__" className="bg-surface-card text-ink">
+                      Solo mi espacio personal
+                    </option>
                   </select>
                 </div>
               ) : (

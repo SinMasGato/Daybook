@@ -34,6 +34,7 @@ export interface CalendarEventModalProps {
   initialTitle: string;
   draftKey: string;
   editorNameByUserId?: Record<string, string>;
+  onEventDeleted?: (deletedEvent: EventRow) => void;
 }
 
 function toLocalDateTimeInput(isoString: string, timeZone: string): string {
@@ -64,6 +65,7 @@ function CalendarEventModalForm({
   initialEmployeeId,
   initialTitle,
   editorNameByUserId,
+  onEventDeleted,
 }: CalendarEventModalFormProps) {
   const router = useRouter();
 
@@ -286,6 +288,7 @@ function CalendarEventModalForm({
         return;
       }
 
+      onEventDeleted?.(editingEvent);
       onClose();
       router.refresh();
     } catch {

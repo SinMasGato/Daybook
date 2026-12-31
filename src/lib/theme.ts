@@ -3,11 +3,18 @@ import { z } from 'zod';
 /**
  * Preferencia de tema seleccionable por el usuario.
  */
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'system' | 'light' | 'dark' | 'night';
 
 export const THEME_STORAGE_KEY = 'daybook:theme';
 export const THEME_CHANGE_EVENT = 'daybook:theme-change';
-export const THEME_PREFERENCE_SCHEMA = z.enum(['system', 'light', 'dark']);
+export const THEME_PREFERENCE_SCHEMA = z.enum(['system', 'light', 'dark', 'night']);
+
+/**
+ * Devuelve true si la hora local (0-23) pertenece a la franja nocturna (22:00-07:00).
+ */
+export function isNightThemeHour(hour: number): boolean {
+  return hour >= 22 || hour < 7;
+}
 
 /**
  * Resuelve el tema visual efectivo ('light' o 'dark') a partir de la preferencia
@@ -15,10 +22,15 @@ export const THEME_PREFERENCE_SCHEMA = z.enum(['system', 'light', 'dark']);
  */
 export function resolveEffectiveTheme(
   pref: ThemePreference,
-  systemPrefersDark: boolean
+  systemPrefersDark: boolean,
+  currentHour?: number
 ): 'light' | 'dark' {
   if (pref === 'dark') return 'dark';
   if (pref === 'light') return 'light';
+  if (pref === 'night') {
+    const hour = currentHour !== undefined ? currentHour : new Date().getHours();
+    return isNightThemeHour(hour) ? 'dark' : 'light';
+  }
   return systemPrefersDark ? 'dark' : 'light';
 }
 
@@ -81,4 +93,4 @@ export function writeStoredThemePreference(pref: ThemePreference): void {
  * y no contiene interpolaciones dinámicas de usuario ni variables de entorno.
  */
 export const ANTI_FOUC_THEME_SCRIPT =
-  "(function(){try{var k='daybook:theme';var p=localStorage.getItem(k);var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var isDark=p==='dark'||(p!=='light'&&d);document.documentElement.classList.toggle('dark',isDark);document.documentElement.style.colorScheme=isDark?'dark':'light';}catch(e){}})();";
+  "(function(){try{var k='daybook:theme';var p=localStorage.getItem(k);var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var h=new Date().getHours();var isDark=p==='dark'||(p==='night'&&(h>=22||h<7))||(p!=='light'&&p!=='night'&&d);document.documentElement.classList.toggle('dark',isDark);document.documentElement.style.colorScheme=isDark?'dark':'light';}catch(e){}})();";

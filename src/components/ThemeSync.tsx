@@ -14,13 +14,15 @@ import {
 const NEXT_THEME: Record<ThemePreference, ThemePreference> = {
   system: 'light',
   light: 'dark',
-  dark: 'system',
+  dark: 'night',
+  night: 'system',
 };
 
 const THEME_LABELS: Record<ThemePreference, string> = {
   system: 'Sistema',
   light: 'Claro',
   dark: 'Oscuro',
+  night: 'Nocturno',
 };
 
 /**
@@ -49,11 +51,16 @@ export function ThemeSync() {
     media?.addEventListener('change', sync);
     window.addEventListener('storage', handleStorage);
     window.addEventListener(THEME_CHANGE_EVENT, sync);
+    const nightInterval =
+      readStoredThemePreference() === 'night' ? window.setInterval(sync, 60_000) : null;
 
     return () => {
       media?.removeEventListener('change', sync);
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener(THEME_CHANGE_EVENT, sync);
+      if (nightInterval !== null) {
+        window.clearInterval(nightInterval);
+      }
     };
   }, []);
 
