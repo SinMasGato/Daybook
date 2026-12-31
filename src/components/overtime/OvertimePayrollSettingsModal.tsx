@@ -32,12 +32,12 @@ export function OvertimePayrollSettingsModal({
   onSave,
 }: OvertimePayrollSettingsModalProps) {
   return (
-    <div className="mt-3 rounded-lg border border-[#E2E8F0] bg-[#FAF8F5] p-3">
+    <div className="mt-3 rounded-lg border border-border-subtle bg-[#FAF8F5] p-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
         <div>
           <label
             htmlFor="ot-payroll-cutoff-day"
-            className="mb-1 block text-xs font-semibold text-[#334155]"
+            className="mb-1 block text-xs font-semibold text-ink-muted"
           >
             Día de corte de nómina (1-28)
           </label>
@@ -48,13 +48,13 @@ export function OvertimePayrollSettingsModal({
             max={28}
             value={cutoffInput}
             onChange={(e) => onCutoffChange(e.target.value)}
-            className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+            className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-3 text-sm tabular-nums text-ink outline-none focus:border-[#1E3A8A]"
           />
         </div>
         <div>
           <label
             htmlFor="ot-hourly-rate"
-            className="mb-1 block text-xs font-semibold text-[#334155]"
+            className="mb-1 block text-xs font-semibold text-ink-muted"
           >
             Tarifa bruta orientativa (€/h)
           </label>
@@ -67,7 +67,7 @@ export function OvertimePayrollSettingsModal({
             value={rateInput}
             onChange={(e) => onRateChange(e.target.value)}
             placeholder="Opcional"
-            className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+            className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-card px-3 text-sm tabular-nums text-ink outline-none focus:border-[#1E3A8A]"
           />
         </div>
         <button
@@ -80,7 +80,7 @@ export function OvertimePayrollSettingsModal({
           Guardar ajustes
         </button>
       </div>
-      {notice ? <p className="mt-2 text-xs font-medium text-[#1E3A8A]">{notice}</p> : null}
+      {notice ? <p className="mt-2 text-xs font-medium text-brand-primary">{notice}</p> : null}
     </div>
   );
 }

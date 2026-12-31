@@ -119,14 +119,14 @@ export function CalendarToolbarAndFilters({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xs">
-        <div className="flex flex-wrap rounded-lg bg-[#F8FAFC] p-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-card p-2 shadow-xs">
+        <div className="flex flex-wrap rounded-lg bg-surface-muted p-1">
           {scope !== 'personal' && hasOrg && !employeeOnly ? (
             <button
               type="button"
               onClick={() => onViewModeChange('matrix')}
               className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
-                viewMode === 'matrix' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+                viewMode === 'matrix' ? 'bg-surface-card text-ink shadow-xs' : 'text-ink-subtle'
               }`}
             >
               Cuadrante
@@ -136,7 +136,7 @@ export function CalendarToolbarAndFilters({
             type="button"
             onClick={() => onViewModeChange('day')}
             className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
-              viewMode === 'day' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+              viewMode === 'day' ? 'bg-surface-card text-ink shadow-xs' : 'text-ink-subtle'
             }`}
           >
             Día
@@ -145,7 +145,7 @@ export function CalendarToolbarAndFilters({
             type="button"
             onClick={() => onViewModeChange('week')}
             className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
-              viewMode === 'week' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+              viewMode === 'week' ? 'bg-surface-card text-ink shadow-xs' : 'text-ink-subtle'
             }`}
           >
             Semana
@@ -154,7 +154,7 @@ export function CalendarToolbarAndFilters({
             type="button"
             onClick={() => onViewModeChange('month')}
             className={`min-h-10 rounded-md px-3.5 text-sm font-semibold transition active:scale-[0.98] ${
-              viewMode === 'month' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+              viewMode === 'month' ? 'bg-surface-card text-ink shadow-xs' : 'text-ink-subtle'
             }`}
           >
             Mes
@@ -170,12 +170,12 @@ export function CalendarToolbarAndFilters({
                 aria-label="Más acciones"
                 aria-expanded={moreActionsOpen}
                 onClick={onToggleMoreActions}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.96]"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-surface-card text-ink shadow-xs transition hover:bg-surface-muted active:scale-[0.96]"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
               {moreActionsOpen ? (
-                <div className="absolute right-0 z-50 mt-1.5 w-56 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-lg">
+                <div className="absolute right-0 z-50 mt-1.5 w-56 rounded-xl border border-border-subtle bg-surface-card p-1.5 shadow-lg">
                   {(viewMode === 'week' || viewMode === 'matrix') && canDuplicatePreviousWeek ? (
                     <button
                       type="button"
@@ -183,9 +183,9 @@ export function CalendarToolbarAndFilters({
                         onCloseMoreActions();
                         onOpenDuplicateModal();
                       }}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-ink hover:bg-surface-muted"
                     >
-                      <CopyPlus className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                      <CopyPlus className="h-3.5 w-3.5 text-brand-primary" />
                       <span>Duplicar semana anterior</span>
                     </button>
                   ) : null}
@@ -196,9 +196,9 @@ export function CalendarToolbarAndFilters({
                         onCloseMoreActions();
                         onCopyWeekSchedule();
                       }}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-ink hover:bg-surface-muted"
                     >
-                      <Copy className="h-3.5 w-3.5 text-[#1E3A8A]" />
+                      <Copy className="h-3.5 w-3.5 text-brand-primary" />
                       <span>
                         {shareFeedback?.type === 'success'
                           ? shareFeedback.text
@@ -214,9 +214,9 @@ export function CalendarToolbarAndFilters({
           <button
             type="button"
             onClick={onOpenFiltersSheet}
-            className="mr-1 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+            className="mr-1 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-card px-3 text-xs font-semibold text-ink shadow-xs transition hover:bg-surface-muted active:scale-[0.98]"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[#1E3A8A]" />
+            <SlidersHorizontal className="h-3.5 w-3.5 text-brand-primary" />
             <span>Filtros</span>
             {activeFiltersCount > 0 ? (
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1E3A8A] px-1.5 text-[10px] font-bold tabular-nums text-white">
@@ -233,10 +233,10 @@ export function CalendarToolbarAndFilters({
               className={`mr-1 inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold shadow-xs transition active:scale-[0.98] ${
                 paintMode
                   ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
-                  : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
+                  : 'border-border-subtle bg-surface-card text-ink hover:bg-surface-muted'
               }`}
             >
-              <Paintbrush className={`h-3.5 w-3.5 ${paintMode ? 'text-white' : 'text-[#1E3A8A]'}`} />
+              <Paintbrush className={`h-3.5 w-3.5 ${paintMode ? 'text-white' : 'text-brand-primary'}`} />
               <span>{paintMode ? 'Salir de pintar' : 'Pintar mes'}</span>
             </button>
           ) : null}
@@ -280,14 +280,14 @@ export function CalendarToolbarAndFilters({
           aria-modal="true"
           aria-label="Filtros de calendario"
         >
-          <div className="max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 shadow-xl sm:rounded-2xl">
+          <div className="max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-border-subtle bg-surface-muted p-4 shadow-xl sm:rounded-2xl">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#0F172A]">Filtros y calendarios</h2>
+              <h2 className="text-sm font-bold text-ink">Filtros y calendarios</h2>
               <button
                 type="button"
                 onClick={onCloseFiltersSheet}
                 aria-label="Cerrar filtros"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#64748B] hover:bg-slate-50"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface-card text-ink-subtle hover:bg-surface-muted"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -296,18 +296,18 @@ export function CalendarToolbarAndFilters({
             {scope !== 'personal' ? (
               <div className="space-y-2.5">
                 {!hasOrg ? (
-                  <p className="text-xs font-medium text-[#64748B]">
+                  <p className="text-xs font-medium text-ink-subtle">
                     {scope === 'org'
                       ? 'Mostrando únicamente tus calendarios y turnos de trabajo.'
                       : 'Vista unificada de tus eventos de trabajo y personales.'}
                   </p>
                 ) : employeeOnly ? (
-                  <p className="text-xs font-medium text-[#64748B]">
+                  <p className="text-xs font-medium text-ink-subtle">
                     Mostrando únicamente tus turnos asignados y calendarios propios.
                   </p>
                 ) : (
                   <div
-                    className={`grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs ${
+                    className={`grid grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-surface-card p-3 shadow-xs ${
                       departments.length > 1 ? 'sm:grid-cols-2' : ''
                     }`}
                   >
@@ -315,7 +315,7 @@ export function CalendarToolbarAndFilters({
                       <div>
                         <label
                           htmlFor="filter-dept"
-                          className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase"
+                          className="mb-1 block text-[11px] font-semibold text-ink-subtle uppercase"
                         >
                           Departamento
                         </label>
@@ -326,7 +326,7 @@ export function CalendarToolbarAndFilters({
                             onSelectedDeptIdChange(e.target.value);
                             onSelectedEmployeeIdChange('all');
                           }}
-                          className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+                          className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:text-sm"
                         >
                           <option value="all">Todos</option>
                           {departments.map((d) => (
@@ -342,7 +342,7 @@ export function CalendarToolbarAndFilters({
                       <div className="min-w-44 flex-1">
                         <label
                           htmlFor="filter-emp"
-                          className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase"
+                          className="mb-1 block text-[11px] font-semibold text-ink-subtle uppercase"
                         >
                           Empleado
                         </label>
@@ -350,7 +350,7 @@ export function CalendarToolbarAndFilters({
                           id="filter-emp"
                           value={selectedEmployeeId}
                           onChange={(e) => onSelectedEmployeeIdChange(e.target.value)}
-                          className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+                          className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:text-sm"
                         >
                           <option value="all">Todos ({filteredOrgEmployees.length})</option>
                           {filteredOrgEmployees.map((emp) => (
@@ -364,7 +364,7 @@ export function CalendarToolbarAndFilters({
                         <div className="min-w-40 flex-1">
                           <label
                             htmlFor="filter-search"
-                            className="mb-1 block text-[11px] font-semibold text-[#64748B] uppercase"
+                            className="mb-1 block text-[11px] font-semibold text-ink-subtle uppercase"
                           >
                             Buscar
                           </label>
@@ -374,7 +374,7 @@ export function CalendarToolbarAndFilters({
                             value={employeeSearch}
                             onChange={(e) => onEmployeeSearchChange(e.target.value)}
                             placeholder="Nombre..."
-                            className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-base text-[#0F172A] outline-none focus:border-[#1E3A8A] focus:bg-white sm:text-sm"
+                            className="min-h-10 w-full rounded-lg border border-border-subtle bg-surface-muted px-3 text-base text-ink outline-none focus:border-[#1E3A8A] focus:bg-surface-card sm:text-sm"
                           />
                         </div>
                       ) : null}
@@ -392,8 +392,8 @@ export function CalendarToolbarAndFilters({
                           onClick={() => onToggleCalendarVisibility(cal.id)}
                           className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
                             active
-                              ? 'border-[#1E3A8A]/30 bg-white text-[#0F172A] shadow-xs'
-                              : 'border-dashed border-slate-300 bg-transparent text-[#64748B] opacity-70'
+                              ? 'border-[#1E3A8A]/30 bg-surface-card text-ink shadow-xs'
+                              : 'border-dashed border-slate-300 bg-transparent text-ink-subtle opacity-70'
                           }`}
                         >
                           <span
@@ -407,7 +407,7 @@ export function CalendarToolbarAndFilters({
                             type="button"
                             onClick={() => onOpenEditCalendarModal(cal)}
                             aria-label={`Editar calendario ${cal.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#0F172A]"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-subtle bg-surface-card text-ink-subtle hover:text-ink"
                           >
                             <Pencil className="h-3 w-3" />
                           </button>
@@ -425,8 +425,8 @@ export function CalendarToolbarAndFilters({
                             onClick={() => onToggleCalendarVisibility(cal.id)}
                             className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
                               active
-                                ? 'border-[#1E3A8A]/30 bg-white text-[#0F172A] shadow-xs'
-                                : 'border-dashed border-slate-300 bg-transparent text-[#64748B] opacity-70'
+                                ? 'border-[#1E3A8A]/30 bg-surface-card text-ink shadow-xs'
+                                : 'border-dashed border-slate-300 bg-transparent text-ink-subtle opacity-70'
                             }`}
                           >
                             <span
@@ -442,7 +442,7 @@ export function CalendarToolbarAndFilters({
                     <button
                       type="button"
                       onClick={() => onOpenCreateCalendarModal('work')}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed border-[#1E3A8A]/40 bg-white px-3 text-xs font-semibold text-[#1E3A8A] hover:bg-blue-50"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-dashed border-[#1E3A8A]/40 bg-surface-card px-3 text-xs font-semibold text-brand-primary hover:bg-blue-50"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Crear calendario de trabajo
@@ -463,8 +463,8 @@ export function CalendarToolbarAndFilters({
                             onClick={() => onToggleCalendarVisibility(cal.id)}
                             className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition active:scale-[0.98] ${
                               active
-                                ? 'border-[#1E3A8A]/30 bg-white text-[#0F172A] shadow-xs'
-                                : 'border-dashed border-slate-300 bg-transparent text-[#64748B] opacity-70'
+                                ? 'border-[#1E3A8A]/30 bg-surface-card text-ink shadow-xs'
+                                : 'border-dashed border-slate-300 bg-transparent text-ink-subtle opacity-70'
                             }`}
                           >
                             <span
@@ -477,7 +477,7 @@ export function CalendarToolbarAndFilters({
                             type="button"
                             onClick={() => onOpenEditCalendarModal(cal)}
                             aria-label={`Editar calendario ${cal.name}`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-surface-card text-ink-subtle transition hover:bg-surface-muted hover:text-ink"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>

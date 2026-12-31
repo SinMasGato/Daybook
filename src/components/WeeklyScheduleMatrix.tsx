@@ -269,7 +269,7 @@ export function WeeklyScheduleMatrix({
 
   if (employees.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-[#E2E8F0] bg-white px-4 py-8 text-center text-sm text-slate-500">
+      <div className="rounded-2xl border border-dashed border-border-subtle bg-surface-card px-4 py-8 text-center text-sm text-slate-500">
         No hay empleados activos para mostrar en el cuadrante semanal.
       </div>
     );
@@ -277,13 +277,13 @@ export function WeeklyScheduleMatrix({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-card px-3.5 py-2.5 shadow-xs">
         <div className="flex flex-wrap items-center gap-3">
           {ownRow && comparableRows.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <label
                 htmlFor="matrix-compare-select"
-                className="text-xs font-semibold text-[#334155]"
+                className="text-xs font-semibold text-ink-muted"
               >
                 Comparar con…
               </label>
@@ -295,7 +295,7 @@ export function WeeklyScheduleMatrix({
                   setCompareEmployeeId(e.target.value);
                   if (!e.target.value) setOnlyBothOff(false);
                 }}
-                className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                className="min-h-9 rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-xs font-medium text-ink outline-none focus:border-[#1E3A8A]"
               >
                 <option value="">Sin comparación</option>
                 {comparableRows.map((row) => (
@@ -310,7 +310,7 @@ export function WeeklyScheduleMatrix({
           <div className="flex items-center gap-2">
             <label
               htmlFor="matrix-min-rest-select"
-              className="text-xs font-semibold text-[#334155]"
+              className="text-xs font-semibold text-ink-muted"
             >
               Descanso mín.
             </label>
@@ -319,7 +319,7 @@ export function WeeklyScheduleMatrix({
               aria-label="Descanso mínimo entre turnos"
               value={minRestHours}
               onChange={(e) => setMinRestHours(Number(e.target.value) as MinRestHours)}
-              className="min-h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-medium tabular-nums text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+              className="min-h-9 rounded-lg border border-border-subtle bg-surface-muted px-2.5 text-xs font-medium tabular-nums text-ink outline-none focus:border-[#1E3A8A]"
             >
               {ALLOWED_MIN_REST_HOURS.map((hours) => (
                 <option key={hours} value={hours}>
@@ -332,7 +332,7 @@ export function WeeklyScheduleMatrix({
 
         {comparison ? (
           <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs font-medium tabular-nums text-[#475569]">
+            <p className="text-xs font-medium tabular-nums text-ink-muted">
               {comparison.bothOffDates.length > 0
                 ? `Coincidís libres: ${comparison.bothOffDates.map(formatCompactDayEs).join(', ')}`
                 : 'Sin días libres en común'}
@@ -340,7 +340,7 @@ export function WeeklyScheduleMatrix({
                 ? ` · ${comparison.overlapDates.length} ${comparison.overlapDates.length === 1 ? 'día con coincidencia' : 'días con coincidencia'}`
                 : ''}
             </p>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#334155]">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-ink-muted">
               <input
                 type="checkbox"
                 checked={onlyBothOff}
@@ -353,11 +353,11 @@ export function WeeklyScheduleMatrix({
         ) : null}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-surface-card shadow-sm">
         <table className="w-full min-w-[720px] border-separate border-spacing-0 text-left text-xs">
           <thead>
-            <tr className="bg-[#F8FAFC] text-slate-600">
-              <th className="sticky left-0 z-20 w-24 min-w-[96px] max-w-[96px] border-b border-r border-[#E2E8F0] bg-[#F8FAFC] bg-clip-padding px-2 py-2 font-semibold text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-36 sm:min-w-[144px] sm:max-w-[144px] sm:px-3">
+            <tr className="bg-surface-muted text-slate-600">
+              <th className="sticky left-0 z-20 w-24 min-w-[96px] max-w-[96px] border-b border-r border-border-subtle bg-surface-muted bg-clip-padding px-2 py-2 font-semibold text-ink shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-36 sm:min-w-[144px] sm:max-w-[144px] sm:px-3">
                 Empleado
               </th>
               {weekDates.map((dateStr, idx) => {
@@ -368,18 +368,18 @@ export function WeeklyScheduleMatrix({
                 return (
                   <th
                     key={dateStr}
-                    className={`border-b border-[#E2E8F0] px-1.5 py-2.5 text-center font-semibold transition-opacity ${
+                    className={`border-b border-border-subtle px-1.5 py-2.5 text-center font-semibold transition-opacity ${
                       isBothOffCol && onlyBothOff
                         ? 'bg-emerald-50/60'
-                        : 'bg-[#F8FAFC]'
+                        : 'bg-surface-muted'
                     } ${dimCol ? 'opacity-35' : ''}`}
                   >
                     <span className="block text-[11px] text-slate-500">{WEEKDAY_LETTERS[idx]}</span>
-                    <span className="block tabular-nums text-xs text-[#0F172A]">{dayNum}</span>
+                    <span className="block tabular-nums text-xs text-ink">{dayNum}</span>
                   </th>
                 );
               })}
-              <th className="w-24 border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-right font-semibold text-[#0F172A]">
+              <th className="w-24 border-b border-border-subtle bg-surface-muted px-3 py-2.5 text-right font-semibold text-ink">
                 Total
               </th>
             </tr>
@@ -438,7 +438,7 @@ export function WeeklyScheduleMatrix({
                               return (
                                 <li
                                   key={ev.id}
-                                  className="rounded-md border border-emerald-200 bg-white/90 px-1.5 py-1 text-left text-[10px] text-emerald-900"
+                                  className="rounded-md border border-emerald-200 bg-surface-card/90 px-1.5 py-1 text-left text-[10px] text-emerald-900"
                                 >
                                   <div className="flex items-center gap-1">
                                     <span
@@ -493,7 +493,7 @@ export function WeeklyScheduleMatrix({
                   setLinkFeedback(null);
                 }}
                 disabled={linkingUnmatched}
-                className="min-h-9 rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A]"
+                className="min-h-9 rounded-lg border border-amber-300 bg-surface-card px-2.5 text-xs font-medium text-ink outline-none focus:border-[#1E3A8A]"
               >
                 {activeEmployees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
@@ -592,8 +592,8 @@ function SectionRows({
 }) {
   return (
     <>
-      <tr className="bg-[#F8FAFC]">
-        <td colSpan={9} className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5">
+      <tr className="bg-surface-muted">
+        <td colSpan={9} className="border-b border-border-subtle bg-surface-muted px-3 py-1.5">
           <span className="sticky left-3 inline-flex items-center gap-2 text-[11px] font-bold tracking-wider text-slate-600 uppercase">
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
             {label} ({rows.length})
@@ -604,10 +604,10 @@ function SectionRows({
         const hasCriticalRest = row.restAlerts.some((a) => a.severity === 'critical');
         const isOwnRow = isOwnMatrixEmployee({ employee: row.employee, userId, rosterName });
         return (
-          <tr key={row.employee.id} className={isOwnRow ? 'bg-blue-50/50' : 'bg-white'}>
+          <tr key={row.employee.id} className={isOwnRow ? 'bg-blue-50/50' : 'bg-surface-card'}>
             <td
-              className={`sticky left-0 z-10 w-24 min-w-[96px] max-w-[96px] border-b border-r border-[#E2E8F0] bg-clip-padding px-2 py-2 font-medium text-[#0F172A] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-36 sm:min-w-[144px] sm:max-w-[144px] sm:px-3 ${
-                isOwnRow ? 'bg-blue-50/50' : 'bg-white'
+              className={`sticky left-0 z-10 w-24 min-w-[96px] max-w-[96px] border-b border-r border-border-subtle bg-clip-padding px-2 py-2 font-medium text-ink shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)] sm:w-36 sm:min-w-[144px] sm:max-w-[144px] sm:px-3 ${
+                isOwnRow ? 'bg-blue-50/50' : 'bg-surface-card'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -617,7 +617,7 @@ function SectionRows({
                 />
                 <span className="truncate">{row.employee.full_name}</span>
                 {isOwnRow ? (
-                  <span className="shrink-0 rounded-md bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-[#1E3A8A]">
+                  <span className="shrink-0 rounded-md bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-primary">
                     Tú
                   </span>
                 ) : null}
@@ -650,14 +650,14 @@ function SectionRows({
                     ? 'ring-2 ring-indigo-400/70'
                     : '';
               const cellStyle = !period
-                ? 'border-transparent bg-transparent text-slate-400 hover:bg-[#F8FAFC]'
+                ? 'border-transparent bg-transparent text-slate-400 hover:bg-surface-muted'
                 : period.label === 'Mañana'
                   ? 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
                   : period.label === 'Tarde'
                     ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
                     : period.label === 'Noche'
                       ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
-                      : 'border-blue-200 bg-blue-50 text-[#1E3A8A] hover:bg-blue-100';
+                      : 'border-blue-200 bg-blue-50 text-brand-primary hover:bg-blue-100';
 
               const isBothOffCol =
                 comparison !== null && comparison.days[dateStr]?.kind === 'bothOff';
@@ -665,8 +665,8 @@ function SectionRows({
               return (
                 <td
                   key={dateStr}
-                  className={`border-b border-[#E2E8F0]/70 px-1 py-1.5 text-center align-middle transition-opacity ${
-                    isBothOffCol && onlyBothOff ? 'bg-emerald-50/40' : 'bg-white'
+                  className={`border-b border-border-subtle/70 px-1 py-1.5 text-center align-middle transition-opacity ${
+                    isBothOffCol && onlyBothOff ? 'bg-emerald-50/40' : 'bg-surface-card'
                   } ${dimCol ? 'opacity-35' : ''}`}
                 >
                   <button
@@ -719,9 +719,9 @@ function SectionRows({
                 </td>
               );
             })}
-            <td className="border-b border-[#E2E8F0]/70 bg-white px-3 py-2 text-right align-middle">
+            <td className="border-b border-border-subtle/70 bg-surface-card px-3 py-2 text-right align-middle">
               <div className="inline-flex flex-col items-end gap-0.5">
-                <span className="font-bold tabular-nums text-[#0F172A]">
+                <span className="font-bold tabular-nums text-ink">
                   {formatDurationMinutesCompact(row.totalMinutes)}
                 </span>
                 <div className="flex items-center gap-1">

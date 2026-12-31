@@ -62,7 +62,7 @@ export function OvertimeCutoffReviewBanner({
             <button
               type="button"
               onClick={onExportPdf}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-surface-card px-3 py-1.5 text-xs font-semibold text-amber-950 transition hover:bg-amber-100"
             >
               <FileText className="h-3.5 w-3.5" />
               Exportar PDF del periodo

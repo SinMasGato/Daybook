@@ -797,16 +797,16 @@ export function CalendarView({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
         <div>
-          <p className="text-[11px] font-bold tracking-wider text-[#1E3A8A] uppercase">
+          <p className="text-[11px] font-bold tracking-wider text-brand-primary uppercase">
             Planificación
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Calendario</h1>
-          <p className="text-xs text-[#64748B]">Zona horaria: {timeZone}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Calendario</h1>
+          <p className="text-xs text-ink-subtle">Zona horaria: {timeZone}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5">
+          <div className="flex rounded-lg border border-border-subtle bg-surface-muted p-0.5">
             <button
               type="button"
               onClick={() => {
@@ -817,7 +817,7 @@ export function CalendarView({
                 setViewMode(hasOrg && !employeeOnly ? 'matrix' : 'month');
               }}
               className={`min-h-9 rounded-md px-3 text-xs font-semibold transition ${
-                scope === 'all' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
+                scope === 'all' ? 'bg-surface-card text-ink shadow-xs' : 'text-ink-subtle'
               }`}
             >
               Todo
@@ -832,7 +832,7 @@ export function CalendarView({
                 setViewMode(hasOrg && !employeeOnly ? 'matrix' : 'month');
               }}
               className={`min-h-9 rounded-md px-3 text-xs font-semibold transition ${
-                scope === 'org' ? 'bg-blue-50 text-[#1E3A8A] shadow-xs' : 'text-[#64748B]'
+                scope === 'org' ? 'bg-blue-50 text-brand-primary shadow-xs' : 'text-ink-subtle'
               }`}
             >
               Solo Trabajo
@@ -847,7 +847,7 @@ export function CalendarView({
                 if (viewMode === 'matrix') setViewMode('month');
               }}
               className={`min-h-9 rounded-md px-3 text-xs font-semibold transition ${
-                scope === 'personal' ? 'bg-emerald-50 text-emerald-700 shadow-xs' : 'text-[#64748B]'
+                scope === 'personal' ? 'bg-emerald-50 text-emerald-700 shadow-xs' : 'text-ink-subtle'
               }`}
             >
               Personal
@@ -862,17 +862,17 @@ export function CalendarView({
                   setImportScope('org');
                   setImportOpen(true);
                 }}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-3.5 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98]"
               >
-                <Upload className="h-4 w-4 text-[#1E3A8A]" />
+                <Upload className="h-4 w-4 text-brand-primary" />
                 Importar
               </button>
               <button
                 type="button"
                 onClick={() => openCreateCalendarModal('work')}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-3.5 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98]"
               >
-                <Plus className="h-4 w-4 text-[#1E3A8A]" />
+                <Plus className="h-4 w-4 text-brand-primary" />
                 Nuevo calendario
               </button>
               <button
@@ -893,7 +893,7 @@ export function CalendarView({
                   setImportScope('personal');
                   setImportOpen(true);
                 }}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-3.5 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98]"
               >
                 <Upload className="h-4 w-4 text-emerald-700" />
                 Importar
@@ -901,7 +901,7 @@ export function CalendarView({
               <button
                 type="button"
                 onClick={() => openCreateCalendarModal('other')}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-3.5 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98]"
               >
                 <Plus className="h-4 w-4 text-emerald-700" />
                 Calendario personal
@@ -924,9 +924,9 @@ export function CalendarView({
                   setImportScope('all');
                   setImportOpen(true);
                 }}
-                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] active:scale-[0.98]"
+                className="inline-flex min-h-11 select-none items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-3.5 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-muted active:scale-[0.98]"
               >
-                <Upload className="h-4 w-4 text-[#64748B]" />
+                <Upload className="h-4 w-4 text-ink-subtle" />
                 Importar
               </button>
               <button
@@ -1118,7 +1118,7 @@ export function CalendarView({
       ) : null}
 
       {activeOrgId && (shiftSwapsSchemaPending || shiftSwaps.length > 0 || swapFeedback) ? (
-        <section className="mt-4 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm">
+        <section className="mt-4 rounded-xl border border-border-subtle bg-surface-card p-3.5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-900">Cambios de turno</h3>
             {swapFeedback ? (
@@ -1143,7 +1143,7 @@ export function CalendarView({
                   return (
                     <li
                       key={swap.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle px-3 py-2 text-xs"
                     >
                       <div>
                         <span className="font-semibold text-slate-800">
@@ -1213,7 +1213,7 @@ export function CalendarView({
                                   setSwapFeedback(res.error);
                                 }
                               }}
-                              className="rounded-md border border-slate-300 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                              className="rounded-md border border-slate-300 px-2.5 py-1 font-medium text-slate-700 hover:bg-surface-muted disabled:opacity-50"
                             >
                               Rechazar
                             </button>
@@ -1254,7 +1254,7 @@ export function CalendarView({
 
       {swapModal && activeOrgId ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+          <div className="w-full max-w-md rounded-2xl bg-surface-card p-5 shadow-xl">
             <h3 className="text-base font-semibold text-slate-900">Proponer cambio de turno</h3>
             <p className="mt-1 text-xs text-slate-600">
               Turno seleccionado: {swapModal.dateStr} · {swapModal.label}
@@ -1323,7 +1323,7 @@ export function CalendarView({
                 type="button"
                 disabled={swapBusy}
                 onClick={() => setSwapModal(null)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-surface-muted"
               >
                 Cerrar
               </button>

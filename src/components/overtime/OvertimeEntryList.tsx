@@ -158,7 +158,7 @@ export function OvertimeEntryList({
               aria-label="Filtrar por estado"
               value={statusFilter}
               onChange={(e) => onStatusFilterChange(e.target.value as OvertimeStatusFilter)}
-              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A] sm:text-xs"
+              className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-base font-medium text-ink outline-none focus:border-[#1E3A8A] sm:text-xs"
             >
               <option value="all">Todos</option>
               <option value="pending">Pendientes</option>
@@ -171,7 +171,7 @@ export function OvertimeEntryList({
               aria-label="Filtrar por mes"
               value={monthFilter}
               onChange={(e) => onMonthFilterChange(e.target.value)}
-              className="min-h-10 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-base font-medium text-[#0F172A] outline-none focus:border-[#1E3A8A] sm:text-xs"
+              className="min-h-10 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-base font-medium text-ink outline-none focus:border-[#1E3A8A] sm:text-xs"
             >
               <option value="">Todos los meses</option>
               {availableMonths.map((month) => (
@@ -200,7 +200,7 @@ export function OvertimeEntryList({
         </div>
 
         {displayedEntries.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-surface-card px-4 py-10 text-center">
             <Clock className="mb-2 h-8 w-8 text-stone-300" />
             <p className="text-sm font-medium text-[#1C1917]">Sin movimientos todavía</p>
             <p className="mt-1 text-xs text-[#6B7280]">
@@ -229,10 +229,10 @@ export function OvertimeEntryList({
                     key={entry.id}
                     className={`rounded-xl border px-3 py-3 shadow-xs transition ${
                       isVoided
-                        ? 'border-slate-200 bg-slate-50 opacity-80'
+                        ? 'border-border-subtle bg-surface-muted opacity-80'
                         : isSelected
-                          ? 'border-[#1E3A8A]/40 bg-slate-50'
-                          : 'border-[#E2E8F0] bg-white'
+                          ? 'border-[#1E3A8A]/40 bg-surface-muted'
+                          : 'border-border-subtle bg-surface-card'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -244,7 +244,7 @@ export function OvertimeEntryList({
                               checked={isSelected}
                               onChange={() => onToggleSelectOne(entry.id)}
                               aria-label={`Seleccionar registro ${formattedDate}`}
-                              className="h-4 w-4 rounded border-slate-300 text-[#0F172A]"
+                              className="h-4 w-4 rounded border-slate-300 text-ink"
                             />
                           </label>
                         ) : null}
@@ -267,7 +267,7 @@ export function OvertimeEntryList({
                               {isEarned ? '+' : '-'}
                               {formatMinutesToHoursMinutes(entry.minutes)}
                             </span>
-                            <span className="text-xs font-medium tabular-nums text-[#475569]">
+                            <span className="text-xs font-medium tabular-nums text-ink-muted">
                               {formattedDate}
                             </span>
                             {isVoided ? (
@@ -292,7 +292,7 @@ export function OvertimeEntryList({
                               </span>
                             )}
                             {isEarned && entry.compensation_mode === 'paid' ? (
-                              <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A] ring-1 ring-blue-200">
+                              <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-brand-primary ring-1 ring-blue-200">
                                 Abonada
                               </span>
                             ) : null}
@@ -325,7 +325,7 @@ export function OvertimeEntryList({
                             ) : null}
                           </div>
                           {linkedEvent ? (
-                            <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
+                            <p className="mt-0.5 text-xs tabular-nums text-ink-subtle">
                               {linkedEvent.title} ·{' '}
                               {formatTimeInZone(linkedEvent.start_time, timeZone)} -{' '}
                               {formatTimeInZone(linkedEvent.end_time, timeZone)}
@@ -338,7 +338,7 @@ export function OvertimeEntryList({
                           ) : null}
                           {entry.notes ? (
                             <p
-                              className={`mt-1 text-xs text-[#475569] ${
+                              className={`mt-1 text-xs text-ink-muted ${
                                 isExpanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-1'
                               }`}
                             >
@@ -404,7 +404,7 @@ export function OvertimeEntryList({
                 type="button"
                 disabled={loadingMore}
                 onClick={onLoadMore}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] shadow-xs transition hover:bg-[#F8FAFC] disabled:opacity-60"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface-card px-4 text-xs font-semibold text-ink shadow-xs transition hover:bg-surface-muted disabled:opacity-60"
               >
                 {loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 Cargar {Math.min(pageSize, remainingCount)} más (quedan {remainingCount})
