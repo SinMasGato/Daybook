@@ -78,7 +78,10 @@ export function OvertimeWorkspace({
 
   return (
     <div className="space-y-6">
-      <PlannedVsActualPayrollCard summary={periodPayrollSummary} />
+      <PlannedVsActualPayrollCard
+        summary={periodPayrollSummary}
+        weeklyContractHours={weeklyContractHours}
+      />
       <OvertimeLedger
         userId={userId}
         timeZone={timeZone}
@@ -98,11 +101,13 @@ export function OvertimeWorkspace({
         activeOrgId={activeOrgId}
         clockEntries={clockEntries}
         holidayBalance={holidayBalance}
+        weeklyContractHours={weeklyContractHours}
       />
       <VacationHolidayCard
         userId={userId}
         initialYear={initialYear}
         initialData={initialHolidayBalance}
+        todayDateStr={todayStr}
         onDataChange={setHolidayBalance}
       />
       <AbsencesCard

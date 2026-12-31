@@ -31,6 +31,7 @@ import {
   computeOvertimeCompensationSummary,
   computeOvertimeSummary,
   estimateGrossPayCents,
+  formatMinutesAsWorkdaysLabel,
   resolvePayrollPeriodKey,
   selectDefaultTodayWorkEvent,
   type OvertimeCompensationSummary,
@@ -69,6 +70,7 @@ interface OvertimeLedgerProps {
   activeOrgId?: string | null;
   clockEntries?: TimeClockEntryRow[];
   holidayBalance?: HolidayBalanceLoadResult | null;
+  weeklyContractHours?: number | null;
 }
 
 const UNDO_TIMEOUT_MS = 6000;
@@ -93,6 +95,7 @@ export function OvertimeLedger({
   activeOrgId = null,
   clockEntries = [],
   holidayBalance = null,
+  weeklyContractHours = null,
 }: OvertimeLedgerProps) {
   const router = useRouter();
   const todayStr = useMemo(() => getLocalDateParts(new Date(), timeZone).dateStr, [timeZone]);
@@ -895,6 +898,11 @@ export function OvertimeLedger({
                 {totals.net > 0 ? '+' : ''}
                 {formatMinutesToHoursMinutes(totals.net)}
               </p>
+              {formatMinutesAsWorkdaysLabel(totals.net, weeklyContractHours) ? (
+                <p className="mt-0.5 text-[11px] tabular-nums text-ink-subtle">
+                  {formatMinutesAsWorkdaysLabel(totals.net, weeklyContractHours)}
+                </p>
+              ) : null}
             </div>
             <div className="border-r border-border-subtle px-3 py-2.5 sm:border-r-0 sm:px-5 sm:py-0">
               <p className="text-[10px] font-bold tracking-wider text-ink-subtle uppercase">

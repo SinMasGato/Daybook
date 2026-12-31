@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { CalendarDays, Loader2, Plus, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { LeaveHolidayEntryType } from '@/types/database';
+import { computeLeaveExpiryAlerts } from '@/lib/services/overtimeService';
 import {
   annualAllowanceInputSchema,
   leaveHolidayEntryInputSchema,
@@ -16,6 +17,7 @@ interface VacationHolidayCardProps {
   userId: string;
   initialYear: number;
   initialData: HolidayBalanceLoadResult;
+  todayDateStr?: string;
   onDataChange?: (next: HolidayBalanceLoadResult) => void;
 }
 
@@ -43,8 +45,10 @@ export function VacationHolidayCard({
   userId,
   initialYear,
   initialData,
+  todayDateStr,
   onDataChange,
 }: VacationHolidayCardProps) {
+  const effectiveTodayStr = todayDateStr ?? new Date().toISOString().slice(0, 10);
   const [year, setYear] = useState(initialYear);
   const [data, setData] = useState<HolidayBalanceLoadResult>(initialData);
   const [allowanceInput, setAllowanceInput] = useState(
@@ -272,6 +276,32 @@ export function VacationHolidayCard({
               </p>
             </div>
           </div>
+
+          {(() => {
+            const expiryAlerts = computeLeaveExpiryAlerts({
+              todayDateStr: effectiveTodayStr,
+              vacationRemainingDays: data.summary.vacationRemainingDays,
+              pendingHolidayCompensationDays: data.summary.pendingHolidayCompensationDays,
+              year,
+            });
+            if (expiryAlerts.length === 0) return null;
+            return (
+              <div className="space-y-1.5">
+                {expiryAlerts.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className={`rounded-lg border px-3 py-2 text-xs ${
+                      alert.severity === 'warning'
+                        ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-200'
+                        : 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/50 dark:text-blue-200'
+                    }`}
+                  >
+                    {alert.message}
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
 
           <form
             onSubmit={handleSaveAllowance}

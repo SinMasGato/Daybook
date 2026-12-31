@@ -7,6 +7,7 @@ import {
   extractEmployeeDisplayName,
   getDepartmentLabel,
   getInitials,
+  groupCompanyTodayEvents,
   isOwnDashboardEvent,
   resolvePersonalDashboardEvents,
   shouldShowTimeClockWidget,
@@ -595,5 +596,72 @@ describe('parseValidTodaySnapshot', () => {
     expect(parseValidTodaySnapshot(stale, '2026-12-27')).toBeNull();
     expect(parseValidTodaySnapshot('{no-json', '2026-12-27')).toBeNull();
     expect(parseValidTodaySnapshot(null, '2026-12-27')).toBeNull();
+  });
+});
+
+describe('groupCompanyTodayEvents liveStatus y orden', () => {
+  it('calcula live, upcoming, finished, progressPercent y ordena primero en vivo', () => {
+    const calendarMap = new Map([
+      ['cal-1', { name: 'Turno', color: '#1E3A8A', category: 'work' }],
+    ]);
+    const nowMs = Date.parse('2026-12-31T10:00:00.000Z');
+    const grouped = groupCompanyTodayEvents({
+      todayEvents: [
+        {
+          id: 'ev-finished',
+          title: 'Turno Ana',
+          start_time: '2026-12-31T06:00:00.000Z',
+          end_time: '2026-12-31T08:00:00.000Z',
+          calendar_id: 'cal-1',
+          organization_id: 'org-1',
+          employee_id: null,
+          department_id: null,
+          shift_type: 'regular',
+          notes: null,
+          user_id: 'u1',
+        },
+        {
+          id: 'ev-upcoming',
+          title: 'Turno Luis',
+          start_time: '2026-12-31T12:00:00.000Z',
+          end_time: '2026-12-31T16:00:00.000Z',
+          calendar_id: 'cal-1',
+          organization_id: 'org-1',
+          employee_id: null,
+          department_id: null,
+          shift_type: 'regular',
+          notes: null,
+          user_id: 'u2',
+        },
+        {
+          id: 'ev-live',
+          title: 'Turno Marta',
+          start_time: '2026-12-31T08:00:00.000Z',
+          end_time: '2026-12-31T12:00:00.000Z',
+          calendar_id: 'cal-1',
+          organization_id: 'org-1',
+          employee_id: null,
+          department_id: null,
+          shift_type: 'regular',
+          notes: null,
+          user_id: 'u3',
+        },
+      ],
+      calendarMap,
+      departmentNameById: new Map(),
+      employeeById: new Map(),
+      employeeByLegacyCalId: new Map(),
+      activeEventIds: [],
+      timeZone: 'Europe/Madrid',
+      nowMs,
+    });
+
+    expect(grouped.map((g) => g.employeeName)).toEqual(['Marta', 'Luis', 'Ana']);
+    expect(grouped[0].liveStatus).toBe('live');
+    expect(grouped[0].progressPercent).toBe(50);
+    expect(grouped[1].liveStatus).toBe('upcoming');
+    expect(grouped[1].nextStartTimeLabel).toBe('13:00');
+    expect(grouped[2].liveStatus).toBe('finished');
+    expect(grouped[2].progressPercent).toBeNull();
   });
 });

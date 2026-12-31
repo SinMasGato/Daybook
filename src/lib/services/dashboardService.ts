@@ -831,6 +831,9 @@ export interface GroupedCompanyTodayEvent {
   totalMinutes: number;
   durationLabel: string;
   isLive: boolean;
+  liveStatus: 'live' | 'upcoming' | 'finished';
+  progressPercent: number | null;
+  nextStartTimeLabel: string | null;
   shiftBadge: 'Partido' | 'Nocturno' | null;
   events: DashboardWindowEventItem[];
 }
@@ -847,6 +850,7 @@ export function groupCompanyTodayEvents(params: {
   employeeByLegacyCalId: Map<string, EmployeeRow>;
   activeEventIds: string[];
   timeZone: string;
+  nowMs?: number;
 }): GroupedCompanyTodayEvent[] {
   const {
     todayEvents,
@@ -856,6 +860,7 @@ export function groupCompanyTodayEvents(params: {
     employeeByLegacyCalId,
     activeEventIds,
     timeZone,
+    nowMs = Date.now(),
   } = params;
 
   const activeEventIdSet = new Set(activeEventIds);
@@ -981,7 +986,32 @@ export function groupCompanyTodayEvents(params: {
       0,
     );
     const durationLabel = formatDurationMinutesCompact(totalMinutes);
-    const isLive = blocks.some((b) => activeEventIdSet.has(b.id));
+    const minStartMs = first.startMs;
+    const maxEndMs = Math.max(...entries.map((e) => e.endMs));
+    const hasActiveSegment = entries.some((e) => e.startMs <= nowMs && nowMs < e.endMs);
+    const isLive = hasActiveSegment || blocks.some((b) => activeEventIdSet.has(b.id));
+
+    let liveStatus: 'live' | 'upcoming' | 'finished';
+    if (isLive) {
+      liveStatus = 'live';
+    } else if (nowMs < maxEndMs) {
+      liveStatus = 'upcoming';
+    } else {
+      liveStatus = 'finished';
+    }
+
+    let progressPercent: number | null = null;
+    if (liveStatus === 'live') {
+      const spanMs = Math.max(1, maxEndMs - minStartMs);
+      const rawPct = Math.round(((nowMs - minStartMs) / spanMs) * 100);
+      progressPercent = Math.max(0, Math.min(100, rawPct));
+    }
+
+    let nextStartTimeLabel: string | null = null;
+    if (liveStatus === 'upcoming') {
+      const nextEntry = entries.find((e) => e.startMs > nowMs) ?? first;
+      nextStartTimeLabel = formatTimeInZone(nextEntry.ev.start_time, timeZone);
+    }
 
     const shiftBadge: 'Partido' | 'Nocturno' | null =
       blocks.length >= 2 || blocks.some((b) => b.shift_type === 'split')
@@ -1009,13 +1039,24 @@ export function groupCompanyTodayEvents(params: {
         totalMinutes,
         durationLabel,
         isLive,
+        liveStatus,
+        progressPercent,
+        nextStartTimeLabel,
         shiftBadge,
         events: blocks,
       },
     });
   }
 
+  const statusOrder: Record<'live' | 'upcoming' | 'finished', number> = {
+    live: 0,
+    upcoming: 1,
+    finished: 2,
+  };
+
   grouped.sort((a, b) => {
+    const orderDiff = statusOrder[a.item.liveStatus] - statusOrder[b.item.liveStatus];
+    if (orderDiff !== 0) return orderDiff;
     if (a.firstStartMs !== b.firstStartMs) return a.firstStartMs - b.firstStartMs;
     return a.item.employeeName.localeCompare(b.item.employeeName, 'es');
   });

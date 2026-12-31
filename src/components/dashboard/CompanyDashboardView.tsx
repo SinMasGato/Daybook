@@ -315,7 +315,9 @@ export function CompanyDashboardView({
               {groupedEvents.map((group) => (
                 <li
                   key={group.groupKey}
-                  className="flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-surface-muted"
+                  className={`flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-surface-muted ${
+                    group.liveStatus === 'finished' ? 'opacity-60' : ''
+                  }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
@@ -351,15 +353,38 @@ export function CompanyDashboardView({
                       <p className="mt-0.5 text-xs tabular-nums text-ink-subtle">
                         {group.timeRangesLabel} · {group.durationLabel}
                       </p>
+                      {group.liveStatus === 'live' && group.progressPercent !== null ? (
+                        <div
+                          role="progressbar"
+                          aria-valuenow={group.progressPercent}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={`Progreso del turno de ${group.employeeName}`}
+                          className="mt-1.5 h-1.5 w-36 overflow-hidden rounded-full bg-surface-muted"
+                        >
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            style={{ width: `${group.progressPercent}%` }}
+                          />
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
-                  {group.isLive ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      En servicio
+                  {group.liveStatus === 'live' ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:ring-emerald-800/60">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                      En vivo
                     </span>
-                  ) : null}
+                  ) : group.liveStatus === 'upcoming' ? (
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-medium text-ink-muted ring-1 ring-border-subtle">
+                      Próximo{group.nextStartTimeLabel ? ` · ${group.nextStartTimeLabel}` : ''}
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-medium text-ink-subtle ring-1 ring-border-subtle">
+                      Finalizado
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
