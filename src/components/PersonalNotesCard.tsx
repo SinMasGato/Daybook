@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { UndoToast } from '@/components/ui/UndoToast';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -110,6 +111,23 @@ export function PersonalNotesCard({
   const [actionError, setActionError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [undoDeletedNote, setUndoDeletedNote] = useState<PersonalNoteRow | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearUndoNote = () => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoDeletedNote(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
   const [exportingPdf, setExportingPdf] = useState(false);
 
   const filteredNotes = useMemo(
@@ -380,11 +398,65 @@ export function PersonalNotesCard({
         setFormOpen(false);
         setEditingNote(null);
       }
+      clearUndoNote();
+      setUndoDeletedNote(note);
+      undoTimerRef.current = setTimeout(() => {
+        setUndoDeletedNote(null);
+        undoTimerRef.current = null;
+      }, 5000);
       if (refreshOnMutate) router.refresh();
     } catch {
       setActionError('Error de conexión al eliminar el apunte.');
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleUndoDeleteNote() {
+    if (!undoDeletedNote || undoBusy) return;
+    setUndoBusy(true);
+    setActionError(null);
+    try {
+      const supabase = createClient();
+      const basePayload = {
+        user_id: userId,
+        note_date: undoDeletedNote.note_date,
+        category: undoDeletedNote.category,
+        title: undoDeletedNote.title,
+        content: undoDeletedNote.content,
+      };
+      const withTag = await supabase
+        .from('personal_notes')
+        .insert({ ...basePayload, note_tag: undoDeletedNote.note_tag ?? null })
+        .select('*')
+        .single();
+
+      let restored = withTag.data as PersonalNoteRow | null;
+      if (withTag.error && isMissingSchemaError(withTag.error)) {
+        const fallback = await supabase
+          .from('personal_notes')
+          .insert(basePayload)
+          .select('*')
+          .single();
+        if (fallback.error) {
+          setActionError('No se pudo restaurar el apunte.');
+          return;
+        }
+        restored = fallback.data as PersonalNoteRow | null;
+      } else if (withTag.error) {
+        setActionError('No se pudo restaurar el apunte.');
+        return;
+      }
+
+      if (restored) {
+        setNotes((prev) => [restored, ...prev]);
+      }
+      clearUndoNote();
+      if (refreshOnMutate) router.refresh();
+    } catch {
+      setActionError('Error de conexión al restaurar el apunte.');
+    } finally {
+      setUndoBusy(false);
     }
   }
 
@@ -770,6 +842,22 @@ export function PersonalNotesCard({
                 Usa &ldquo;Nuevo apunte&rdquo; para guardar citas médicas, síntomas o notas del
                 día.
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (notes.length === 0) {
+                    openNewForm();
+                  } else {
+                    setCategoryFilter('all');
+                    setTagFilter('all');
+                    setUpcomingOnly(false);
+                    setSearchQuery('');
+                  }
+                }}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-muted"
+              >
+                {notes.length === 0 ? '+ Nuevo apunte' : 'Limpiar filtros'}
+              </button>
             </div>
           ) : (
             <ul className="mt-4 space-y-2.5">
@@ -863,6 +951,14 @@ export function PersonalNotesCard({
           )}
         </>
       )}
+      {undoDeletedNote ? (
+        <UndoToast
+          message="Apunte eliminado"
+          onUndo={handleUndoDeleteNote}
+          onDismiss={clearUndoNote}
+          busy={undoBusy}
+        />
+      ) : null}
     </section>
   );
 }

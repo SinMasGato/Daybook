@@ -616,11 +616,12 @@ export function SettingsView({
         <div className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface-card shadow-sm">
           <div className="p-4">
             <p className="mb-2 text-xs font-semibold text-ink-muted">Apariencia</p>
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Apariencia de la aplicación">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Apariencia de la aplicación">
               {(
                 [
                   { value: 'light', label: 'Claro' },
                   { value: 'dark', label: 'Oscuro' },
+                  { value: 'night', label: 'Nocturno (22h–7h)' },
                   { value: 'system', label: 'Sistema' },
                 ] as const
               ).map((option) => {

@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { UndoToast } from '@/components/ui/UndoToast';
 import { useRouter } from 'next/navigation';
 import {
   Plus,
@@ -128,6 +129,60 @@ export function CalendarView({
 }: CalendarViewProps) {
   const router = useRouter();
   const [shiftSwaps, setShiftSwaps] = useState<ShiftSwapRequestRow[]>(initialShiftSwaps);
+  const [undoDeletedEvent, setUndoDeletedEvent] = useState<EventRow | null>(null);
+  const [undoEventBusy, setUndoEventBusy] = useState(false);
+  const undoEventTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearUndoEvent = () => {
+    if (undoEventTimerRef.current) {
+      clearTimeout(undoEventTimerRef.current);
+      undoEventTimerRef.current = null;
+    }
+    setUndoDeletedEvent(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (undoEventTimerRef.current) clearTimeout(undoEventTimerRef.current);
+    };
+  }, []);
+
+  const handleEventDeleted = (deletedEvent: EventRow) => {
+    clearUndoEvent();
+    setUndoDeletedEvent(deletedEvent);
+    undoEventTimerRef.current = setTimeout(() => {
+      setUndoDeletedEvent(null);
+      undoEventTimerRef.current = null;
+    }, 5000);
+  };
+
+  const handleUndoDeleteEvent = async () => {
+    if (!undoDeletedEvent || undoEventBusy) return;
+    setUndoEventBusy(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from('events').insert({
+        user_id: undoDeletedEvent.user_id,
+        calendar_id: undoDeletedEvent.calendar_id,
+        organization_id: undoDeletedEvent.organization_id ?? null,
+        employee_id: undoDeletedEvent.employee_id ?? null,
+        department_id: undoDeletedEvent.department_id ?? null,
+        shift_type: undoDeletedEvent.shift_type ?? 'regular',
+        split_group_id: undoDeletedEvent.split_group_id ?? null,
+        title: undoDeletedEvent.title,
+        notes: undoDeletedEvent.notes ?? null,
+        start_time: undoDeletedEvent.start_time,
+        end_time: undoDeletedEvent.end_time,
+        break_minutes: undoDeletedEvent.break_minutes ?? 0,
+      });
+      if (!error) {
+        clearUndoEvent();
+        router.refresh();
+      }
+    } finally {
+      setUndoEventBusy(false);
+    }
+  };
   const [swapModal, setSwapModal] = useState<{
     eventId: string;
     dateStr: string;
@@ -1473,6 +1528,7 @@ export function CalendarView({
         initialTitle={eventModal.initialTitle}
         draftKey={eventModal.draftKey}
         editorNameByUserId={editorNameByUserId}
+        onEventDeleted={handleEventDeleted}
       />
 
       <CalendarManageModals
@@ -1537,6 +1593,14 @@ export function CalendarView({
           }
         }}
       />
+      {undoDeletedEvent ? (
+        <UndoToast
+          message="Turno eliminado"
+          onUndo={handleUndoDeleteEvent}
+          onDismiss={clearUndoEvent}
+          busy={undoEventBusy}
+        />
+      ) : null}
     </section>
   );
 }

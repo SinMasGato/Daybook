@@ -3,6 +3,7 @@ import {
   ANTI_FOUC_THEME_SCRIPT,
   THEME_PREFERENCE_SCHEMA,
   THEME_STORAGE_KEY,
+  isNightThemeHour,
   readStoredThemePreference,
   resolveEffectiveTheme,
 } from '@/lib/theme';
@@ -12,6 +13,7 @@ describe('theme utilities', () => {
     expect(THEME_PREFERENCE_SCHEMA.parse('system')).toBe('system');
     expect(THEME_PREFERENCE_SCHEMA.parse('light')).toBe('light');
     expect(THEME_PREFERENCE_SCHEMA.parse('dark')).toBe('dark');
+    expect(THEME_PREFERENCE_SCHEMA.parse('night')).toBe('night');
     expect(THEME_PREFERENCE_SCHEMA.safeParse('sepia').success).toBe(false);
     expect(THEME_PREFERENCE_SCHEMA.safeParse(null).success).toBe(false);
   });
@@ -23,6 +25,14 @@ describe('theme utilities', () => {
     expect(resolveEffectiveTheme('light', false)).toBe('light');
     expect(resolveEffectiveTheme('system', true)).toBe('dark');
     expect(resolveEffectiveTheme('system', false)).toBe('light');
+    expect(resolveEffectiveTheme('night', false, 21)).toBe('light');
+    expect(resolveEffectiveTheme('night', false, 22)).toBe('dark');
+    expect(resolveEffectiveTheme('night', false, 6)).toBe('dark');
+    expect(resolveEffectiveTheme('night', true, 7)).toBe('light');
+    expect(isNightThemeHour(21)).toBe(false);
+    expect(isNightThemeHour(22)).toBe(true);
+    expect(isNightThemeHour(6)).toBe(true);
+    expect(isNightThemeHour(7)).toBe(false);
   });
 
   it('lee la preferencia guardada en storage y hace fallback seguro a system ante valores inválidos', () => {
