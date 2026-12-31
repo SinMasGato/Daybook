@@ -30,6 +30,7 @@ import {
 import { getDailyFocusMessage } from '@/lib/daily-focus';
 import { type ClockShiftOption } from '@/components/TimeClockWidget';
 import { maskOtherUserEventNotes } from '@/lib/security/coworkerPrivacy';
+import { loadUserAbsenceEntriesInRange } from '@/lib/services/holidayBalanceService';
 import { PersonalDashboardView } from '@/components/dashboard/PersonalDashboardView';
 import { CompanyDashboardView } from '@/components/dashboard/CompanyDashboardView';
 import {
@@ -317,11 +318,22 @@ export default async function TodayPage() {
       endTime: ev.end_time,
     }));
 
+    const windowStartDate = getLocalDateParts(new Date(windowStart), timeZone).dateStr;
+    const windowEndDate = getLocalDateParts(new Date(windowEnd), timeZone).dateStr;
+    const absenceEntries = await loadUserAbsenceEntriesInRange(
+      supabase,
+      user.id,
+      windowStartDate,
+      windowEndDate,
+    );
+    const absenceDates = new Set(absenceEntries.map((a) => a.entry_date));
+
     const personalRestAlerts = computePersonalRestAlerts({
       ownWorkEvents: personalResolved.ownWorkEvents,
       userId: user.id,
       todayStr,
       timeZone,
+      absenceDates,
     });
 
     const myWorkWindowEvents = allWindowEvents.filter(
@@ -333,6 +345,7 @@ export default async function TodayPage() {
       myRosterName: rosterName,
       now,
       timeZone,
+      absenceDates,
     });
 
     const myTodayEvents = personalResolved.ownTodayEvents;

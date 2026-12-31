@@ -89,6 +89,30 @@ export function PlannedVsActualPayrollCard({ summary }: PlannedVsActualPayrollCa
           ) : null}
         </div>
       </div>
+
+      {summary.sickLeaveDays > 0 || summary.justifiedAbsenceDays > 0 ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg border border-border-subtle bg-surface-muted px-3.5 py-2 text-xs text-ink-muted">
+          {summary.effectiveContractMinutes !== null ? (
+            <span>
+              <strong className="font-semibold text-ink">Contrato efectivo:</strong>{' '}
+              {formatMinutesToHoursMinutes(summary.effectiveContractMinutes)}
+            </span>
+          ) : null}
+          {summary.sickLeaveDays > 0 ? (
+            <span>
+              <strong className="font-semibold text-ink">Bajas:</strong> {summary.sickLeaveDays} d ·{' '}
+              {formatMinutesToHoursMinutes(summary.sickLeaveMinutes)}
+            </span>
+          ) : null}
+          {summary.justifiedAbsenceDays > 0 ? (
+            <span>
+              <strong className="font-semibold text-ink">Ausencias justificadas:</strong>{' '}
+              {summary.justifiedAbsenceDays} d ·{' '}
+              {formatMinutesToHoursMinutes(summary.justifiedAbsenceMinutes)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

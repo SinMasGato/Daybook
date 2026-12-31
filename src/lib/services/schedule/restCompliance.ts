@@ -263,6 +263,7 @@ export function groupEmployeeDayShifts(
 export function evaluateRestCompliance(
   blocks: DayShiftBlock[],
   minRestMinutes = 720,
+  absenceDates?: ReadonlySet<string>,
 ): RestViolationAlert[] {
   const byEmployee = new Map<string, DayShiftBlock[]>();
   for (const block of blocks) {
@@ -278,6 +279,9 @@ export function evaluateRestCompliance(
     for (let i = 0; i < sorted.length - 1; i += 1) {
       const prev = sorted[i];
       const next = sorted[i + 1];
+      if (absenceDates && (absenceDates.has(prev.localDate) || absenceDates.has(next.localDate))) {
+        continue;
+      }
       const restMinutes = Math.floor((next.workdayStartMs - prev.workdayEndMs) / 60000);
       if (restMinutes < minRestMinutes) {
         alerts.push({

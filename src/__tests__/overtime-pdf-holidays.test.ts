@@ -73,6 +73,8 @@ function buildValidHolidayBalance(
       workedHolidayDays: 2,
       compensatedHolidayDays: 1,
       pendingHolidayCompensationDays: 1,
+      sickLeaveDays: 0,
+      justifiedAbsenceDays: 0,
     },
     entries: [
       {
@@ -82,6 +84,8 @@ function buildValidHolidayBalance(
         entry_type: 'vacation',
         days: 0.5,
         label: 'Media\njornada\tverano',
+        absence_hours: null,
+        range_group_id: null,
         created_at: '2026-08-01T10:00:00.000Z',
         updated_at: '2026-08-01T10:00:00.000Z',
       },
@@ -92,6 +96,8 @@ function buildValidHolidayBalance(
         entry_type: 'worked_holiday',
         days: 1,
         label: null,
+        absence_hours: null,
+        range_group_id: null,
         created_at: '2026-12-25T10:00:00.000Z',
         updated_at: '2026-12-25T10:00:00.000Z',
       },

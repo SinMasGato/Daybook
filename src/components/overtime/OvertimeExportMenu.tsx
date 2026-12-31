@@ -16,6 +16,10 @@ interface OvertimeExportMenuProps {
   canExportPdf: boolean;
   /** Indica si existen registros de horas extras. */
   hasEntries: boolean;
+  /** Indica si se incluye resumen neutro de bajas/ausencias en PDF. */
+  includeAbsencesSummary?: boolean;
+  /** Alterna la inclusión del resumen de bajas/ausencias en PDF. */
+  onToggleIncludeAbsences?: (checked: boolean) => void;
   /** Alterna la apertura del menú. */
   onToggle: () => void;
   /** Exporta el informe en PDF. */
@@ -36,6 +40,8 @@ export function OvertimeExportMenu({
   copiedSummary,
   canExportPdf,
   hasEntries,
+  includeAbsencesSummary = false,
+  onToggleIncludeAbsences,
   onToggle,
   onExportPdf,
   onExportCsv,
@@ -64,17 +70,30 @@ export function OvertimeExportMenu({
           role="menu"
           className="absolute right-0 z-20 mt-1.5 w-52 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-lg"
         >
-          {canExportPdf ? (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={onExportPdf}
-              className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-            >
-              <FileText className="h-4 w-4 text-[#1E3A8A]" />
-              Exportar PDF
-            </button>
-          ) : null}
+                  {canExportPdf ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={onExportPdf}
+                        className="flex min-h-10 w-full items-center gap-2.5 px-3.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                      >
+                        <FileText className="h-4 w-4 text-[#1E3A8A]" />
+                        Exportar PDF
+                      </button>
+                      {onToggleIncludeAbsences ? (
+                        <label className="flex cursor-pointer items-center gap-2 border-t border-[#E2E8F0] px-3.5 py-2 text-[11px] text-[#475569] hover:bg-[#F8FAFC]">
+                          <input
+                            type="checkbox"
+                            checked={includeAbsencesSummary}
+                            onChange={(e) => onToggleIncludeAbsences(e.target.checked)}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-[#1E3A8A]"
+                          />
+                          <span>Incluir resumen neutro de bajas y ausencias en PDF</span>
+                        </label>
+                      ) : null}
+                    </>
+                  ) : null}
           {hasEntries ? (
             <>
               <button

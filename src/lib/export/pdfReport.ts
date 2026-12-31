@@ -253,12 +253,50 @@ export function buildHolidayEntriesPdfRows(
   entries: Array<Pick<LeaveHolidayEntryRow, 'entry_date' | 'entry_type' | 'days' | 'label'>>,
 ): string[][] {
   return [...entries]
+    .filter(
+      (entry) =>
+        entry.entry_type === 'vacation' ||
+        entry.entry_type === 'worked_holiday' ||
+        entry.entry_type === 'compensated_holiday',
+    )
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date))
     .map((entry) => [
       sanitizePdfText(entry.entry_date),
       formatHolidayEntryTypeLabel(entry.entry_type),
       `${formatHolidayDaysPdf(entry.days)} d`,
       sanitizePdfText(entry.label),
+    ]);
+}
+
+/**
+ * Formatea el tipo de ausencia en etiqueta neutra sin datos clínicos.
+ */
+export function formatAbsenceEntryTypeLabel(entryType: string): string {
+  return entryType === 'sick_leave' ? 'Baja laboral / médica' : 'Ausencia justificada';
+}
+
+/**
+ * Construye filas neutras de bajas y ausencias justificadas para PDF,
+ * omitiendo el campo libre `label` por privacidad (RGPD Art. 9).
+ */
+export function buildAbsenceEntriesPdfRows(
+  entries: Array<
+    Pick<LeaveHolidayEntryRow, 'entry_date' | 'entry_type' | 'days'> & {
+      absence_hours?: number | null;
+    }
+  >,
+): string[][] {
+  return [...entries]
+    .filter(
+      (entry) =>
+        entry.entry_type === 'sick_leave' || entry.entry_type === 'justified_absence',
+    )
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+    .map((entry) => [
+      sanitizePdfText(entry.entry_date),
+      formatAbsenceEntryTypeLabel(entry.entry_type),
+      `${formatHolidayDaysPdf(entry.days)} d`,
+      entry.absence_hours != null ? `${Number(entry.absence_hours)} h` : 'Según jornada',
     ]);
 }
 
@@ -269,6 +307,7 @@ export async function exportOvertimePdf(params: {
   entries: OvertimePdfRow[];
   timeZone?: string;
   holidayBalance?: HolidayBalanceLoadResult | null;
+  includeAbsencesSummary?: boolean;
 }) {
   const { doc, autoTable } = await createEnterprisePdf(params.title, params.subtitle);
   const activeEntries = params.entries.filter((entry) => !entry.voided_at);
@@ -361,6 +400,32 @@ export async function exportOvertimePdf(params: {
       styles: { cellPadding: 2.5, overflow: 'linebreak' },
       margin: { left: 14, right: 14, bottom: 16 },
     });
+
+    if (params.includeAbsencesSummary) {
+      const absenceRows = buildAbsenceEntriesPdfRows(params.holidayBalance.entries);
+      if (absenceRows.length > 0) {
+        const lastTable = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable;
+        let absY = (lastTable?.finalY ?? 80) + 10;
+        if (absY > doc.internal.pageSize.getHeight() - 45) {
+          doc.addPage();
+          absY = 20;
+        }
+        doc.setFontSize(11);
+        doc.setTextColor(...SLATE_TEXT);
+        doc.text('Bajas y ausencias justificadas', 14, absY);
+        autoTable(doc, {
+          startY: absY + 4,
+          head: [['Fecha', 'Tipo', 'Días', 'Horas']],
+          body: absenceRows,
+          theme: 'striped',
+          headStyles: { fillColor: SLATE_TEXT, textColor: 255, fontSize: 9 },
+          bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+          alternateRowStyles: { fillColor: SURFACE_BG },
+          styles: { cellPadding: 2.5, overflow: 'linebreak' },
+          margin: { left: 14, right: 14, bottom: 16 },
+        });
+      }
+    }
   }
 
   addPdfFooters(doc);

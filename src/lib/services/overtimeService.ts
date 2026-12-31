@@ -935,6 +935,7 @@ export interface PeriodPlannedVsActualPayroll {
   periodEndDate: string;
   periodDays: number;
   contractMinutes: number | null;
+  effectiveContractMinutes: number | null;
   plannedMinutes: number;
   actualClockedMinutes: number;
   earnedApprovedMinutes: number;
@@ -944,6 +945,10 @@ export interface PeriodPlannedVsActualPayroll {
   netOvertimeMinutes: number;
   deltaActualVsPlannedMinutes: number;
   estimatedOvertimeGrossPayCents: number | null;
+  sickLeaveDays: number;
+  sickLeaveMinutes: number;
+  justifiedAbsenceDays: number;
+  justifiedAbsenceMinutes: number;
 }
 
 /**
@@ -973,6 +978,12 @@ export function computePeriodPlannedVsActualPayroll(params: {
     status?: string | null;
     voided_at?: string | null;
   }>;
+  absenceEntries?: ReadonlyArray<{
+    entry_date: string;
+    entry_type: string;
+    days: number;
+    absence_hours?: number | null;
+  }>;
 }): PeriodPlannedVsActualPayroll | null {
   const bounds = resolvePayrollPeriodBounds(params.todayDateStr, params.payrollCutoffDay);
   if (!bounds) return null;
@@ -984,16 +995,56 @@ export function computePeriodPlannedVsActualPayroll(params: {
       ? Math.round((params.weeklyContractHours * 60 * bounds.periodDays) / 7)
       : null;
 
-  let plannedMinutes = 0;
+  const plannedMinutesByDate = new Map<string, number>();
   for (const ev of params.workEvents) {
     const startDate = getLocalDateParts(new Date(ev.start_time), params.timeZone).dateStr;
     if (startDate < bounds.periodStartDate || startDate > bounds.periodEndDate) continue;
-    plannedMinutes += computeNetShiftMinutes(
-      ev.start_time,
-      ev.end_time,
-      ev.break_minutes,
-    );
+    const net = computeNetShiftMinutes(ev.start_time, ev.end_time, ev.break_minutes);
+    plannedMinutesByDate.set(startDate, (plannedMinutesByDate.get(startDate) ?? 0) + net);
   }
+
+  const absenceDates = new Set<string>();
+  let sickLeaveDays = 0;
+  let sickLeaveMinutes = 0;
+  let justifiedAbsenceDays = 0;
+  let justifiedAbsenceMinutes = 0;
+
+  for (const absence of params.absenceEntries ?? []) {
+    if (absence.entry_date < bounds.periodStartDate || absence.entry_date > bounds.periodEndDate) {
+      continue;
+    }
+    if (absence.entry_type !== 'sick_leave' && absence.entry_type !== 'justified_absence') {
+      continue;
+    }
+    absenceDates.add(absence.entry_date);
+
+    const dayPlanned = plannedMinutesByDate.get(absence.entry_date) ?? 0;
+    const resolvedMinutes =
+      absence.absence_hours != null && Number.isFinite(absence.absence_hours)
+        ? Math.round(absence.absence_hours * 60)
+        : dayPlanned > 0
+          ? dayPlanned
+          : Math.round(((params.weeklyContractHours ?? 40) / 5) * 60 * absence.days);
+
+    if (absence.entry_type === 'sick_leave') {
+      sickLeaveDays += absence.days;
+      sickLeaveMinutes += resolvedMinutes;
+    } else {
+      justifiedAbsenceDays += absence.days;
+      justifiedAbsenceMinutes += resolvedMinutes;
+    }
+  }
+
+  let plannedMinutes = 0;
+  for (const [dateStr, mins] of plannedMinutesByDate.entries()) {
+    if (absenceDates.has(dateStr)) continue;
+    plannedMinutes += mins;
+  }
+
+  const effectiveContractMinutes =
+    contractMinutes !== null
+      ? Math.max(0, contractMinutes - sickLeaveMinutes - justifiedAbsenceMinutes)
+      : null;
 
   let actualClockedMinutes = 0;
   for (const entry of params.clockEntries) {
@@ -1029,6 +1080,7 @@ export function computePeriodPlannedVsActualPayroll(params: {
   return {
     ...bounds,
     contractMinutes,
+    effectiveContractMinutes,
     plannedMinutes,
     actualClockedMinutes,
     earnedApprovedMinutes,
@@ -1041,5 +1093,9 @@ export function computePeriodPlannedVsActualPayroll(params: {
       earnedPaidMinutes,
       params.hourlyRateCents,
     ),
+    sickLeaveDays,
+    sickLeaveMinutes,
+    justifiedAbsenceDays,
+    justifiedAbsenceMinutes,
   };
 }

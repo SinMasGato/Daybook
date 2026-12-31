@@ -19,13 +19,13 @@ interface VacationHolidayCardProps {
   onDataChange?: (next: HolidayBalanceLoadResult) => void;
 }
 
-const ENTRY_TYPE_LABELS: Record<LeaveHolidayEntryType, string> = {
+const ENTRY_TYPE_LABELS: Partial<Record<LeaveHolidayEntryType, string>> = {
   vacation: 'Vacaciones',
   worked_holiday: 'Festivo trabajado',
   compensated_holiday: 'Festivo compensado',
 };
 
-const ENTRY_TYPE_STYLES: Record<LeaveHolidayEntryType, string> = {
+const ENTRY_TYPE_STYLES: Partial<Record<LeaveHolidayEntryType, string>> = {
   vacation: 'bg-blue-50 text-[#1E3A8A] border-blue-200',
   worked_holiday: 'bg-amber-50 text-amber-800 border-amber-200',
   compensated_holiday: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -400,9 +400,21 @@ export function VacationHolidayCard({
             </p>
           ) : null}
 
-          {data.entries.length > 0 ? (
+          {data.entries.filter(
+            (entry) =>
+              entry.entry_type === 'vacation' ||
+              entry.entry_type === 'worked_holiday' ||
+              entry.entry_type === 'compensated_holiday',
+          ).length > 0 ? (
             <ul className="space-y-1.5">
-              {data.entries.map((entry) => (
+              {data.entries
+                .filter(
+                  (entry) =>
+                    entry.entry_type === 'vacation' ||
+                    entry.entry_type === 'worked_holiday' ||
+                    entry.entry_type === 'compensated_holiday',
+                )
+                .map((entry) => (
                 <li
                   key={entry.id}
                   className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs"

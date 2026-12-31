@@ -150,6 +150,7 @@ export function OvertimeLedger({
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [includeAbsencesInPdf, setIncludeAbsencesInPdf] = useState(false);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [restoring, setRestoring] = useState(false);
   const [statusFilter, setStatusFilter] = useState<
@@ -807,6 +808,7 @@ export function OvertimeLedger({
           voided_at: entry.voided_at,
         })),
         holidayBalance,
+        includeAbsencesSummary: includeAbsencesInPdf,
       });
     } finally {
       setExportingPdf(false);
@@ -832,6 +834,8 @@ export function OvertimeLedger({
               copiedSummary={copiedSummary}
               canExportPdf={canExportPdf}
               hasEntries={entries.length > 0}
+              includeAbsencesSummary={includeAbsencesInPdf}
+              onToggleIncludeAbsences={setIncludeAbsencesInPdf}
               onToggle={() => setExportMenuOpen((prev) => !prev)}
               onExportPdf={handleExportPdf}
               onExportCsv={handleExportCsv}

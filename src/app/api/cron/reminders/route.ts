@@ -28,6 +28,7 @@ import {
   buildPayrollCutoffReminderPayload,
   shouldMaskPushContent,
   shouldSendMedicationReminders,
+  isUserOnAbsenceDate,
 } from '@/lib/cron/reminders';
 import {
   fetchWorkEventsForUser,
@@ -420,12 +421,30 @@ export async function GET(request: Request) {
         : Promise.resolve([]),
     ]);
 
+    const nextLocalDateStr = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    let absenceEntries: Array<{ entry_date: string; entry_type: string }> = [];
+    try {
+      const { data: absenceRows, error: absenceError } = await supabase
+        .from('leave_and_holiday_entries')
+        .select('entry_date, entry_type')
+        .eq('user_id', userId)
+        .in('entry_type', ['sick_leave', 'justified_absence'])
+        .gte('entry_date', localNow.dateStr)
+        .lte('entry_date', nextLocalDateStr);
+      if (!absenceError && absenceRows) {
+        absenceEntries = absenceRows;
+      }
+    } catch {
+      // Tolerar entornos pre-032 o sin tabla leave_and_holiday_entries
+    }
+
     // 2. Turnos de trabajo próximos en dos fases: 1h antes (46-75m) y 30m salida (15-45m)
     for (const ev of upcomingShifts) {
       const window = classifyShiftReminderWindow(ev.start_time, nowMs);
       if (!window) continue;
 
       const evLocal = getLocalDateParts(new Date(ev.start_time), timezone);
+      if (isUserOnAbsenceDate(absenceEntries, evLocal.dateStr)) continue;
       if (window === '1h' && shift1hEnabled) {
         await tryReserveAndSendNotification({
           notificationType: 'shift_upcoming_1h',
@@ -510,6 +529,7 @@ export async function GET(request: Request) {
     // 4. Recordatorio de horas extras (propios y asignados por empresa)
     for (const ev of finishedEvents) {
       const evLocal = getLocalDateParts(new Date(ev.end_time), timezone);
+      if (isUserOnAbsenceDate(absenceEntries, evLocal.dateStr)) continue;
       await tryReserveAndSendNotification({
         notificationType: 'overtime_check',
         referenceId: ev.id,

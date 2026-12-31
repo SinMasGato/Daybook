@@ -424,8 +424,16 @@ export function computePersonalRestAlerts(params: {
   todayStr: string;
   timeZone?: string;
   minRestMinutes?: number;
+  absenceDates?: ReadonlySet<string>;
 }): RestViolationAlert[] {
-  const { ownWorkEvents, userId, todayStr, timeZone = 'Europe/Madrid', minRestMinutes = 720 } = params;
+  const {
+    ownWorkEvents,
+    userId,
+    todayStr,
+    timeZone = 'Europe/Madrid',
+    minRestMinutes = 720,
+    absenceDates,
+  } = params;
   if (ownWorkEvents.length === 0) return [];
 
   const normalized: ScheduleEventItem[] = ownWorkEvents.map((ev) => ({
@@ -442,7 +450,7 @@ export function computePersonalRestAlerts(params: {
   }));
 
   const blocks = groupEmployeeDayShifts(normalized, timeZone);
-  return evaluateRestCompliance(blocks, minRestMinutes).filter(
+  return evaluateRestCompliance(blocks, minRestMinutes, absenceDates).filter(
     (alert) => alert.nextDate >= todayStr,
   );
 }
