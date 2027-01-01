@@ -387,3 +387,47 @@ export function buildPayrollCutoffReminderPayload(params: {
     url: '/overtime?cutoff=review',
   };
 }
+
+export const OPEN_CLOCK_GRACE_MS = 60 * 60_000;
+export const OPEN_CLOCK_FREE_SHIFT_MS = 13 * 60 * 60_000;
+
+/**
+ * Determina si un fichaje abierto ha superado el margen tras el fin teórico
+ * (+1h) o el límite de turno libre (13h desde la entrada).
+ */
+export function isOpenClockEntryOverdue(
+  entry: { clock_in: string; clock_out: string | null; planned_end?: string | null },
+  nowMs: number,
+): boolean {
+  if (entry.clock_out !== null) return false;
+  if (entry.planned_end) {
+    const plannedEndMs = Date.parse(entry.planned_end);
+    if (Number.isFinite(plannedEndMs)) {
+      return nowMs >= plannedEndMs + OPEN_CLOCK_GRACE_MS;
+    }
+  }
+  const clockInMs = Date.parse(entry.clock_in);
+  if (!Number.isFinite(clockInMs)) return false;
+  return nowMs >= clockInMs + OPEN_CLOCK_FREE_SHIFT_MS;
+}
+
+/**
+ * Construye el payload Push para recordar cerrar un fichaje abierto.
+ */
+export function buildOpenClockReminderPayload(params: {
+  clockInTimeStr: string;
+  discrete?: boolean;
+}): PushNotificationPayload {
+  if (params.discrete) {
+    return {
+      title: 'Daybook',
+      body: 'Tienes un fichaje pendiente de cerrar.',
+      url: '/',
+    };
+  }
+  return {
+    title: '¿Olvidaste fichar la salida?',
+    body: `Tu fichaje abierto desde las ${params.clockInTimeStr} sigue activo. Revísalo y ajústalo si ya terminaste.`,
+    url: '/',
+  };
+}

@@ -813,3 +813,162 @@ export function filterActiveBackupEvents<T extends { calendar_id: string; user_i
     return true;
   });
 }
+
+export interface TimesheetPdfEntry {
+  id: string;
+  clock_in: string;
+  clock_out: string | null;
+  worked_minutes: number | null;
+  break_minutes_accumulated?: number | null;
+  overtime_generated_minutes?: number | null;
+  status?: string;
+}
+
+export interface TimesheetPdfSummary {
+  totalDays: number;
+  totalWorkedMinutes: number;
+  totalBreakMinutes: number;
+  totalOvertimeMinutes: number;
+  openCount: number;
+}
+
+/**
+ * Resume totales de fichajes para la hoja mensual de registro horario.
+ */
+export function summarizeTimesheetEntries(
+  entries: TimesheetPdfEntry[],
+  timeZone = 'Europe/Madrid',
+): TimesheetPdfSummary {
+  const days = new Set<string>();
+  let totalWorkedMinutes = 0;
+  let totalBreakMinutes = 0;
+  let totalOvertimeMinutes = 0;
+  let openCount = 0;
+
+  for (const entry of entries) {
+    const localDate = getLocalDateParts(new Date(entry.clock_in), timeZone).dateStr;
+    days.add(localDate);
+    totalWorkedMinutes += entry.worked_minutes ?? 0;
+    totalBreakMinutes += entry.break_minutes_accumulated ?? 0;
+    totalOvertimeMinutes += entry.overtime_generated_minutes ?? 0;
+    if (entry.clock_out === null) openCount += 1;
+  }
+
+  return {
+    totalDays: days.size,
+    totalWorkedMinutes,
+    totalBreakMinutes,
+    totalOvertimeMinutes,
+    openCount,
+  };
+}
+
+/**
+ * Construye las filas tabulares del registro horario mensual ordenadas cronológicamente.
+ */
+export function buildMonthlyTimesheetPdfRows(params: {
+  entries: TimesheetPdfEntry[];
+  timeZone?: string;
+}): string[][] {
+  const timeZone = params.timeZone ?? 'Europe/Madrid';
+  const sorted = [...params.entries].sort(
+    (a, b) => new Date(a.clock_in).getTime() - new Date(b.clock_in).getTime(),
+  );
+
+  return sorted.map((entry) => {
+    const dateStr = getLocalDateParts(new Date(entry.clock_in), timeZone).dateStr;
+    const shortDate = formatShortDateEs(dateStr);
+    const inTime = formatTimeInZone(entry.clock_in, timeZone);
+    const outTime = entry.clock_out ? formatTimeInZone(entry.clock_out, timeZone) : 'Abierto';
+    const breakMin = entry.break_minutes_accumulated ?? 0;
+    const breakLabel = `${breakMin}m`;
+    const workedLabel =
+      entry.worked_minutes !== null && entry.worked_minutes !== undefined
+        ? formatMinutesToHoursMinutes(entry.worked_minutes)
+        : '-';
+    const extraMin = entry.overtime_generated_minutes ?? 0;
+    const extraSuffix = extraMin > 0 ? ` · +${extraMin}m` : '';
+    const statusLabel =
+      entry.clock_out === null
+        ? 'En curso'
+        : entry.status === 'adjusted'
+          ? `Ajustado${extraSuffix}`
+          : `Cerrado${extraSuffix}`;
+
+    return [
+      sanitizePdfText(shortDate),
+      sanitizePdfText(inTime),
+      sanitizePdfText(outTime),
+      sanitizePdfText(breakLabel),
+      sanitizePdfText(workedLabel),
+      sanitizePdfText(statusLabel),
+    ];
+  });
+}
+
+/**
+ * Exporta la hoja mensual de registro horario lista para firmar (art. 34.9 ET / RDL 8/2019).
+ */
+export async function exportMonthlyTimesheetPdf(params: {
+  title?: string;
+  organizationName?: string | null;
+  workerLabel: string;
+  periodLabel: string;
+  entries: TimesheetPdfEntry[];
+  timeZone?: string;
+  fileName: string;
+}): Promise<void> {
+  const timeZone = params.timeZone ?? 'Europe/Madrid';
+  const subtitleParts = [
+    'Registro diario de jornada (art. 34.9 ET / RDL 8/2019)',
+    params.organizationName ? sanitizePdfText(params.organizationName) : null,
+    sanitizePdfText(params.workerLabel),
+    sanitizePdfText(params.periodLabel),
+  ].filter(Boolean);
+  const { doc, autoTable } = await createEnterprisePdf(
+    params.title ?? 'Registro horario mensual',
+    subtitleParts.join(' · '),
+  );
+
+  const summary = summarizeTimesheetEntries(params.entries, timeZone);
+  let y = drawSummaryBox(doc, 46, [
+    { label: 'DÍAS FICHADOS', value: String(summary.totalDays) },
+    { label: 'TOTAL NETO', value: formatMinutesToHoursMinutes(summary.totalWorkedMinutes) },
+    { label: 'PAUSAS ACUM.', value: `${summary.totalBreakMinutes}m` },
+    { label: 'HORAS EXTRAS', value: formatMinutesToHoursMinutes(summary.totalOvertimeMinutes) },
+  ]);
+
+  const rows = buildMonthlyTimesheetPdfRows({ entries: params.entries, timeZone });
+  autoTable(doc, {
+    startY: y + 4,
+    head: [['Fecha', 'Entrada', 'Salida', 'Pausa', 'Total neto', 'Estado / Extra']],
+    body: rows.length > 0 ? rows : [['Sin fichajes en el periodo', '-', '-', '-', '-', '-']],
+    headStyles: { fillColor: BRAND_BLUE, textColor: 255, fontSize: 9 },
+    bodyStyles: { textColor: SLATE_TEXT, fontSize: 8.5 },
+    alternateRowStyles: { fillColor: SURFACE_BG },
+    styles: { cellPadding: 2.5, overflow: 'linebreak' },
+    margin: { left: 14, right: 14, bottom: 20 },
+  });
+
+  y = getLastTableEndY(doc, y + 20) + 12;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  if (y > pageHeight - 52) {
+    doc.addPage();
+    y = 24;
+  }
+
+  doc.setDrawColor(148, 163, 184);
+  doc.setFontSize(9);
+  doc.setTextColor(...SLATE_TEXT);
+  doc.text('Lugar y fecha: ___________________________________________', 14, y);
+
+  const boxY = y + 8;
+  doc.rect(14, boxY, 85, 28);
+  doc.text('Firma de la empresa / representante', 18, boxY + 6);
+
+  doc.rect(110, boxY, 85, 28);
+  doc.text('Firma del trabajador/a', 114, boxY + 6);
+
+  addPdfFooters(doc, 'Registro diario de jornada · Daybook');
+  doc.save(params.fileName);
+}

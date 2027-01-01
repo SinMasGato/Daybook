@@ -25,7 +25,9 @@ import {
   PAYROLL_CUTOFF_REMINDER_TIME,
   PAYROLL_CUTOFF_WINDOW_MINUTES,
   isPayrollCutoffDay,
+  buildOpenClockReminderPayload,
   buildPayrollCutoffReminderPayload,
+  isOpenClockEntryOverdue,
   shouldMaskPushContent,
   shouldSendMedicationReminders,
   isUserOnAbsenceDate,
@@ -218,7 +220,7 @@ export async function GET(request: Request) {
     );
 
     // Fase A: contexto laboral + (solo si medicación está activa) medicamentos y tomas del día + (en ventana 09:00) apuntes del día
-    const [workContext, medsRes, takenLogsRes, personalNotesRes] = await Promise.all([
+    const [workContext, medsRes, takenLogsRes, personalNotesRes, openClockRes] = await Promise.all([
       resolveUserWorkContext(supabase, {
         userId,
         rosterName: settings?.roster_name,
@@ -247,6 +249,14 @@ export async function GET(request: Request) {
             .in('category', [...PERSONAL_NOTE_REMINDER_CATEGORIES])
             .limit(50)
         : Promise.resolve({ data: null, error: null }),
+      (async () =>
+        supabase
+          .from('time_clock_entries')
+          .select('id, clock_in, clock_out, planned_end')
+          .eq('user_id', userId)
+          .is('clock_out', null)
+          .order('clock_in', { ascending: false })
+          .limit(1))().catch(() => ({ data: null, error: null })),
     ]);
 
     async function reserveAndSendWithType(params: {
@@ -584,6 +594,27 @@ export async function GET(request: Request) {
           });
         }
       }
+    }
+
+    const openClockEntry =
+      !openClockRes.error && Array.isArray(openClockRes.data) && openClockRes.data.length > 0
+        ? (openClockRes.data[0] as {
+            id: string;
+            clock_in: string;
+            clock_out: string | null;
+            planned_end?: string | null;
+          })
+        : null;
+
+    if (openClockEntry && isOpenClockEntryOverdue(openClockEntry, now.getTime())) {
+      const clockInTimeStr = getLocalDateParts(new Date(openClockEntry.clock_in), timezone).timeStr;
+      await tryReserveAndSendNotification({
+        notificationType: 'overtime_check',
+        referenceId: openClockEntry.id,
+        targetDate: localNow.dateStr,
+        targetTime: '#open_clock',
+        payload: buildOpenClockReminderPayload({ clockInTimeStr, discrete }),
+      });
     }
 
     return { sent: userSent, cleaned: userCleaned };
