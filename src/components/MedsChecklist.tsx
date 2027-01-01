@@ -25,8 +25,10 @@ import {
   isMedicationScheduledOnDate,
 } from '@/lib/time';
 import {
+  computeMedicationWeeklyStreak,
   findNextPendingMedicationSlot,
   formatMedicationDosageLabel,
+  type MedicationDayStripItem,
 } from '@/lib/services/medicationAdherenceService';
 import {
   mapMedLogErrorMessage,
@@ -50,6 +52,7 @@ interface MedsChecklistProps {
   initialLogs: MedicationLogRow[];
   focusNext?: boolean;
   initialNowTimeStr?: string;
+  weekStrip?: MedicationDayStripItem[];
 }
 
 interface SlotState {
@@ -118,6 +121,7 @@ export function MedsChecklist({
   initialLogs,
   focusNext = false,
   initialNowTimeStr,
+  weekStrip,
 }: MedsChecklistProps) {
   const router = useRouter();
   const effectiveToday = todayDateStr ?? logDate;
@@ -676,6 +680,10 @@ export function MedsChecklist({
 
   const showToday = sectionMode === 'all' || sectionMode === 'today';
   const showCatalog = sectionMode === 'all' || sectionMode === 'catalog';
+  const weeklyStreak = useMemo(
+    () => (weekStrip && weekStrip.length > 0 ? computeMedicationWeeklyStreak(weekStrip) : 0),
+    [weekStrip],
+  );
 
   return (
     <section className="space-y-5">
@@ -700,6 +708,62 @@ export function MedsChecklist({
               </button>
             ) : null}
           </div>
+
+      {/* Tira semanal interactiva de 7 días */}
+      {sectionMode === 'today' && weekStrip && weekStrip.length > 0 ? (
+        <div className="space-y-2 rounded-2xl border border-border-subtle bg-surface-card p-3 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+              Últimos 7 días
+            </span>
+            {weeklyStreak > 0 ? (
+              <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                Racha: {weeklyStreak} {weeklyStreak === 1 ? 'día' : 'días'}
+              </span>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {weekStrip.map((day) => {
+              const isSelected = day.dateStr === logDate;
+              const dotClass =
+                day.status === 'complete'
+                  ? 'bg-emerald-500'
+                  : day.status === 'partial'
+                    ? 'bg-amber-500'
+                    : day.status === 'missed'
+                      ? 'bg-rose-500'
+                      : day.status === 'pending'
+                        ? 'bg-blue-500 dark:bg-blue-400'
+                        : 'bg-border-subtle';
+
+              return (
+                <button
+                  key={day.dateStr}
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      day.dateStr === effectiveToday ? '/meds' : `/meds?date=${day.dateStr}`,
+                    )
+                  }
+                  aria-current={isSelected ? 'date' : undefined}
+                  aria-label={`${day.weekdayShort} ${day.dayNumber}: ${day.takenCount} de ${day.scheduledCount} tomas`}
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl border py-2 text-center transition ${
+                    isSelected
+                      ? 'border-[#2D6A4F] bg-[#2D6A4F]/10 text-ink ring-1 ring-[#2D6A4F]/40 dark:border-emerald-400 dark:bg-emerald-500/15'
+                      : 'border-border-subtle bg-surface-muted/60 text-ink-muted hover:bg-surface-muted hover:text-ink'
+                  }`}
+                >
+                  <span className="text-[10px] font-semibold uppercase text-ink-subtle">
+                    {day.weekdayShort}
+                  </span>
+                  <span className="text-xs font-bold tabular-nums">{day.dayNumber}</span>
+                  <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {/* Navegación rápida de fecha (hasta 14 días atrás) */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border-subtle bg-surface-card p-2.5 shadow-xs">

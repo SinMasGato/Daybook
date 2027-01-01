@@ -6,6 +6,7 @@ import { CalendarCheck2, NotebookPen, Pill } from 'lucide-react';
 import type { Database } from '@/types/database';
 import type {
   MedicationAdherenceSummary,
+  MedicationDayStripItem,
   MedsTab,
 } from '@/lib/services/medicationAdherenceService';
 import type { PersonalNoteRow } from '@/lib/services/personalNotesService';
@@ -26,6 +27,7 @@ export interface MedsWorkspaceProps {
   notesSchemaPending: boolean;
   notesLoadError: string | null;
   adherenceSummary: MedicationAdherenceSummary;
+  weekStrip?: MedicationDayStripItem[];
 }
 
 const TABS: Array<{ id: MedsTab; label: string; icon: typeof Pill }> = [
@@ -48,6 +50,7 @@ export function MedsWorkspace({
   notesSchemaPending,
   notesLoadError,
   adherenceSummary,
+  weekStrip,
 }: MedsWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<MedsTab>(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#personal-notes') {
@@ -119,6 +122,7 @@ export function MedsWorkspace({
           initialLogs={initialLogs}
           focusNext={focusNext}
           initialNowTimeStr={initialNowTimeStr}
+          weekStrip={weekStrip}
         />
       ) : null}
 
