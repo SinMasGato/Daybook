@@ -16,7 +16,11 @@ import { OvertimeCutoffReviewBanner } from '@/components/overtime/OvertimeCutoff
 import { OvertimePayrollSettingsModal } from '@/components/overtime/OvertimePayrollSettingsModal';
 import { OvertimeExportMenu } from '@/components/overtime/OvertimeExportMenu';
 import { OvertimeEntryList } from '@/components/overtime/OvertimeEntryList';
-import { exportOvertimePdf, formatLoggedTimestampEs } from '@/lib/export/pdfReport';
+import {
+  exportMonthlyTimesheetPdf,
+  exportOvertimePdf,
+  formatLoggedTimestampEs,
+} from '@/lib/export/pdfReport';
 import { voidOvertimeEntry, type TimeClockEntryRow } from '@/lib/services/timeClockService';
 import type { Database, OvertimeEntryType } from '@/types/database';
 import {
@@ -818,6 +822,32 @@ export function OvertimeLedger({
     }
   }
 
+  async function handleExportTimesheetPdf() {
+    if (clockEntries.length === 0) return;
+    setExportMenuOpen(false);
+    setExportingPdf(true);
+    try {
+      const targetMonth = monthFilter || activeCutoffPeriodKey || todayStr.slice(0, 7);
+      const monthClockEntries = clockEntries.filter((entry) => {
+        const localDate = getLocalDateParts(new Date(entry.clock_in), timeZone).dateStr;
+        const periodKey = resolvePayrollPeriodKey(localDate, payrollCutoffDay);
+        return periodKey === targetMonth || localDate.startsWith(targetMonth);
+      });
+      const activeOrg = resolveActiveOrganization(organizations, activeOrgId);
+      const [yearNum, monthNum] = targetMonth.split('-').map(Number);
+      await exportMonthlyTimesheetPdf({
+        organizationName: activeOrg?.name ?? null,
+        workerLabel: `Usuario (${userId.slice(0, 8)})`,
+        periodLabel: formatMonthYearEs(yearNum, monthNum - 1),
+        entries: monthClockEntries,
+        timeZone,
+        fileName: `registro-horario-${targetMonth}.pdf`,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
@@ -829,18 +859,20 @@ export function OvertimeLedger({
           <p className="text-xs text-ink-subtle">Registro de horas ganadas y compensadas</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {entries.length > 0 || hasValidHolidayBalance ? (
+          {entries.length > 0 || hasValidHolidayBalance || clockEntries.length > 0 ? (
             <OvertimeExportMenu
               menuRef={exportMenuRef}
               open={exportMenuOpen}
               exportingPdf={exportingPdf}
               copiedSummary={copiedSummary}
               canExportPdf={canExportPdf}
+              canExportTimesheetPdf={clockEntries.length > 0}
               hasEntries={entries.length > 0}
               includeAbsencesSummary={includeAbsencesInPdf}
               onToggleIncludeAbsences={setIncludeAbsencesInPdf}
               onToggle={() => setExportMenuOpen((prev) => !prev)}
               onExportPdf={handleExportPdf}
+              onExportTimesheetPdf={handleExportTimesheetPdf}
               onExportCsv={handleExportCsv}
               onCopySummary={handleCopyMonthSummary}
             />
