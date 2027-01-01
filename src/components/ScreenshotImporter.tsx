@@ -6,9 +6,11 @@ import { AlertTriangle, Check, Loader2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
 import type {
+  DocumentCalendarDraft,
   MedicationParsedItem,
   OvertimeParsedItem,
   ParseMode,
+  QuickCaptureNoteDraft,
   ScheduleParsedItem,
 } from '@/lib/ai/schemas';
 import type { Database } from '@/types/database';
@@ -38,6 +40,8 @@ import {
   parseTargetBucket,
   prepareImageForUpload,
   resolveInitialTargetBucket,
+  type EditableDocumentCalendarRow,
+  type EditableDocumentNoteRow,
   type EditableMedicationRow,
   type EditableOvertimeRow,
   type EditableScheduleRow,
@@ -72,6 +76,8 @@ export function ScreenshotImporter({
   const [scheduleRows, setScheduleRows] = useState<EditableScheduleRow[]>([]);
   const [medRows, setMedRows] = useState<EditableMedicationRow[]>([]);
   const [overtimeRows, setOvertimeRows] = useState<EditableOvertimeRow[]>([]);
+  const [documentCalendarRows, setDocumentCalendarRows] = useState<EditableDocumentCalendarRow[]>([]);
+  const [documentNoteRows, setDocumentNoteRows] = useState<EditableDocumentNoteRow[]>([]);
   const [existingScheduleCount, setExistingScheduleCount] = useState(0);
   const [scheduleSaveStrategy, setScheduleSaveStrategy] = useState<ScheduleSaveStrategy>('apply_diff');
   const [deleteRemovedCandidates, setDeleteRemovedCandidates] = useState(false);
@@ -111,6 +117,8 @@ export function ScreenshotImporter({
     setScheduleRows([]);
     setMedRows([]);
     setOvertimeRows([]);
+    setDocumentCalendarRows([]);
+    setDocumentNoteRows([]);
     setExistingScheduleCount(0);
     setExistingScheduleEvents([]);
     setScheduleSaveStrategy('apply_diff');
@@ -228,6 +236,8 @@ export function ScreenshotImporter({
     try {
       const referenceDate = getLocalDateParts(new Date(), timezone).dateStr;
       const combinedItems: Array<ScheduleParsedItem | MedicationParsedItem | OvertimeParsedItem> = [];
+      const combinedDocEvents: DocumentCalendarDraft[] = [];
+      const combinedDocNotes: Array<Omit<QuickCaptureNoteDraft, 'category'>> = [];
       const combinedWarnings: string[] = [];
       let succeededCount = 0;
 
@@ -236,7 +246,12 @@ export function ScreenshotImporter({
         setProgressLabel(`Analizando ${i + 1} de ${files.length}...`);
 
         try {
-          const preparedFile = await prepareImageForUpload(currentFile);
+          const isPdf =
+            currentFile.type === 'application/pdf' ||
+            currentFile.name.toLowerCase().endsWith('.pdf');
+          const preparedFile = isPdf
+            ? currentFile
+            : await prepareImageForUpload(currentFile);
           const formData = new FormData();
           formData.append('mode', mode);
           formData.append('referenceDate', referenceDate);
@@ -250,6 +265,8 @@ export function ScreenshotImporter({
           const payload = (await response.json()) as {
             error?: string;
             items?: ScheduleParsedItem[] | MedicationParsedItem[] | OvertimeParsedItem[];
+            calendarEvents?: DocumentCalendarDraft[];
+            personalNotes?: Array<Omit<QuickCaptureNoteDraft, 'category'>>;
             warnings?: string[];
           };
 
@@ -261,7 +278,14 @@ export function ScreenshotImporter({
           }
 
           succeededCount += 1;
-          if (payload.items && payload.items.length > 0) {
+          if (mode === 'document') {
+            if (Array.isArray(payload.calendarEvents)) {
+              combinedDocEvents.push(...payload.calendarEvents);
+            }
+            if (Array.isArray(payload.personalNotes)) {
+              combinedDocNotes.push(...payload.personalNotes);
+            }
+          } else if (payload.items && payload.items.length > 0) {
             combinedItems.push(...payload.items);
           }
           if (payload.warnings && payload.warnings.length > 0) {
@@ -307,6 +331,21 @@ export function ScreenshotImporter({
           setExistingScheduleCount(0);
           setDeleteRemovedCandidates(false);
         }
+      } else if (mode === 'document') {
+        setDocumentCalendarRows(
+          combinedDocEvents.map((item, idx) => ({
+            ...item,
+            id: `${Date.now()}-doc-ev-${idx}`,
+            selected: true,
+          })),
+        );
+        setDocumentNoteRows(
+          combinedDocNotes.map((item, idx) => ({
+            ...item,
+            id: `${Date.now()}-doc-note-${idx}`,
+            selected: true,
+          })),
+        );
       } else if (mode === 'overtime') {
         const items = combinedItems as OvertimeParsedItem[];
         const duplicateKeys = new Set<string>();
@@ -688,6 +727,58 @@ export function ScreenshotImporter({
             return;
           }
         }
+      } else if (mode === 'document') {
+        const selectedEvents = documentCalendarRows.filter((row) => row.selected);
+        const selectedNotes = documentNoteRows.filter((row) => row.selected);
+
+        if (selectedEvents.length > 0) {
+          const personalCalendar = getCompatibleCalendarsForBucket(calendars, 'own_personal')[0];
+          const workCalendar =
+            compatibleCalendars[0] ?? getCompatibleCalendarsForBucket(calendars, 'own_work')[0];
+
+          const eventInserts = selectedEvents.map((row) => {
+            const targetCalendar =
+              row.category === 'personal' ? personalCalendar : workCalendar;
+
+            if (!targetCalendar) {
+              throw new Error(
+                row.category === 'personal'
+                  ? 'No tienes un calendario personal disponible para guardar eventos privados.'
+                  : 'No tienes un calendario de trabajo disponible para guardar este evento.',
+              );
+            }
+
+            const isAllDay = !row.startTime || !row.endTime;
+            const startTime = row.startTime ?? '09:00';
+            const endTime = row.endTime ?? '10:00';
+            const endDate =
+              !isAllDay && endTime <= startTime ? addDaysToIsoDate(row.date, 1) : row.date;
+
+            return {
+              calendar_id: targetCalendar.id,
+              created_by: user.id,
+              title: row.title,
+              start_at: buildIsoWithLocalOffset(row.date, startTime, timezone),
+              end_at: buildIsoWithLocalOffset(endDate, endTime, timezone),
+              all_day: isAllDay,
+              event_type: row.category === 'work' ? 'shift' : 'personal',
+            };
+          });
+          const { error: evErr } = await supabase.from('events').insert(eventInserts);
+          if (evErr) throw new Error(evErr.message);
+        }
+
+        if (selectedNotes.length > 0) {
+          const noteInserts = selectedNotes.map((row) => ({
+            user_id: user.id,
+            title: row.title,
+            content: row.content,
+            category: 'general' as const,
+            is_pinned: false,
+          }));
+          const { error: noteErr } = await supabase.from('personal_notes').insert(noteInserts);
+          if (noteErr) throw new Error(noteErr.message);
+        }
       } else if (mode === 'overtime') {
         const selectedRows = overtimeRows.filter((row) => row.selected);
         if (selectedRows.length === 0) {
@@ -791,7 +882,9 @@ export function ScreenshotImporter({
       ? selectedScheduleRows.length > 0
       : mode === 'overtime'
         ? selectedOvertimeRows.length > 0
-        : medRows.length > 0;
+        : mode === 'document'
+          ? documentCalendarRows.some((r) => r.selected) || documentNoteRows.some((r) => r.selected)
+          : medRows.length > 0;
 
   return (
     <div
@@ -880,6 +973,17 @@ export function ScreenshotImporter({
               >
                 Horas Extras
               </button>
+              <button
+                type="button"
+                onClick={() => setMode('document')}
+                className={`min-h-11 rounded-lg border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
+                  mode === 'document'
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-border-subtle bg-surface-card text-ink hover:bg-surface-muted'
+                }`}
+              >
+                Documento / PDF
+              </button>
             </div>
 
             <label className="flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border-subtle bg-surface-muted px-4 py-8 text-center transition active:scale-[0.98] hover:border-[#1E3A8A]/50">
@@ -892,11 +996,11 @@ export function ScreenshotImporter({
                     : `${files.length} imágenes seleccionadas (toca para añadir más)`}
               </span>
               <span className="mt-1 text-xs text-ink-subtle">
-                JPG, PNG, WebP o HEIC · Hasta {MAX_FILES_PER_BATCH} imágenes por lote
+                JPG, PNG, WebP, HEIC o PDF (en memoria) · Hasta {MAX_FILES_PER_BATCH} archivos por lote
               </span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf,.pdf"
                 multiple
                 className="sr-only"
                 onChange={(e) => {
@@ -981,6 +1085,10 @@ export function ScreenshotImporter({
               duplicateCount={duplicateCount}
               medRows={medRows}
               setMedRows={setMedRows}
+              documentCalendarRows={documentCalendarRows}
+              setDocumentCalendarRows={setDocumentCalendarRows}
+              documentNoteRows={documentNoteRows}
+              setDocumentNoteRows={setDocumentNoteRows}
             />
 
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

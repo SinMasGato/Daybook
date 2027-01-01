@@ -37,7 +37,7 @@ export function getShiftDurationMinutes(startTime: string, endTime: string): num
   return endTotal <= startTotal ? endTotal + 1440 - startTotal : endTotal - startTotal;
 }
 
-export const parseModeSchema = z.enum(['schedule', 'medication', 'overtime']);
+export const parseModeSchema = z.enum(['schedule', 'medication', 'overtime', 'document']);
 export type ParseMode = z.infer<typeof parseModeSchema>;
 
 export const referenceDateSchema = z
@@ -102,3 +102,60 @@ export const overtimeParseResponseSchema = z.object({
   warnings: warningsSchema,
 });
 export type OvertimeParseResponse = z.infer<typeof overtimeParseResponseSchema>;
+
+export const quickCaptureRequestSchema = z.object({
+  text: z.string().trim().min(3, 'Escribe o dicta al menos 3 caracteres.').max(800),
+  referenceDate: referenceDateSchema,
+});
+export type QuickCaptureRequest = z.infer<typeof quickCaptureRequestSchema>;
+
+export const quickCaptureNoteDraftSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  content: z.string().trim().min(1).max(1000),
+  category: z.enum(['general', 'work', 'health']).default('general'),
+  confidence: z.enum(['high', 'medium', 'low']),
+});
+export type QuickCaptureNoteDraft = z.infer<typeof quickCaptureNoteDraftSchema>;
+
+export const quickCaptureSwapHintSchema = z.object({
+  targetDate: isoDateSchema,
+  coworkerName: z.string().trim().max(80).nullable().optional(),
+  summary: z.string().trim().min(1).max(200),
+  confidence: z.enum(['high', 'medium', 'low']),
+});
+export type QuickCaptureSwapHint = z.infer<typeof quickCaptureSwapHintSchema>;
+
+export const quickCaptureResponseSchema = z.object({
+  overtimeDrafts: z.array(overtimeItemSchema).max(15),
+  noteDrafts: z.array(quickCaptureNoteDraftSchema).max(10),
+  swapHints: z.array(quickCaptureSwapHintSchema).max(5),
+  warnings: warningsSchema,
+});
+export type QuickCaptureResponse = z.infer<typeof quickCaptureResponseSchema>;
+
+export const documentCalendarDraftSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    date: isoDateSchema,
+    startTime: z.string().regex(TIME_24H_REGEX).nullable().optional(),
+    endTime: z.string().regex(TIME_24H_REGEX).nullable().optional(),
+    category: z.enum(['work', 'personal']).default('personal'),
+    confidence: z.enum(['high', 'medium', 'low']),
+  })
+  .refine(
+    (item) => {
+      if (!item.startTime || !item.endTime) return true;
+      return getShiftDurationMinutes(item.startTime, item.endTime) <= MAX_DURATION_MINUTES;
+    },
+    {
+      message: 'Un evento individual no puede superar 16 horas.',
+    },
+  );
+export type DocumentCalendarDraft = z.infer<typeof documentCalendarDraftSchema>;
+
+export const documentParseResponseSchema = z.object({
+  calendarEvents: z.array(documentCalendarDraftSchema).max(15),
+  personalNotes: z.array(quickCaptureNoteDraftSchema.omit({ category: true })).max(10),
+  warnings: warningsSchema,
+});
+export type DocumentParseResponse = z.infer<typeof documentParseResponseSchema>;

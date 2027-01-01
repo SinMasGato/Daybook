@@ -1,6 +1,8 @@
 import type {
+  DocumentCalendarDraft,
   MedicationParsedItem,
   OvertimeParsedItem,
+  QuickCaptureNoteDraft,
   ScheduleParsedItem,
 } from '@/lib/ai/schemas';
 import type { OrganizationWithRole } from '@/lib/services/organizationService';
@@ -25,6 +27,16 @@ export interface EditableOvertimeRow extends OvertimeParsedItem {
   hours: number;
   mins: number;
   isDuplicate: boolean;
+  selected: boolean;
+}
+
+export interface EditableDocumentCalendarRow extends DocumentCalendarDraft {
+  id: string;
+  selected: boolean;
+}
+
+export interface EditableDocumentNoteRow extends Omit<QuickCaptureNoteDraft, 'category'> {
+  id: string;
   selected: boolean;
 }
 

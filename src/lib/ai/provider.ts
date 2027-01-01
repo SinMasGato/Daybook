@@ -10,6 +10,26 @@ export interface ExtractJsonFromImageParams {
   base64Data: string;
 }
 
+export interface ExtractJsonFromTextParams {
+  apiKey: string;
+  systemInstruction: string;
+  prompt: string;
+  responseSchema: Schema;
+}
+
+interface RunGeminiJsonGenerationParams {
+  apiKey: string;
+  systemInstruction: string;
+  responseSchema: Schema;
+  contents: Array<{
+    role: 'user';
+    parts: Array<
+      | { text: string }
+      | { inlineData: { mimeType: string; data: string } }
+    >;
+  }>;
+}
+
 export interface AiProviderErrorInfo {
   status?: number;
   message: string;
@@ -94,11 +114,11 @@ async function discoverLiveGeminiModels(
 }
 
 /**
- * Adaptador de proveedor IA para análisis multimodal estructurado.
- * Centraliza la integración con Gemini, el fallback sin schema y el autodescubrimiento ante 404.
+ * Ejecuta la generación JSON estructurada contra Gemini con fallback sin schema,
+ * autodescubrimiento de modelos ante 404 y reintento breve ante 503.
  */
-export async function extractStructuredJsonFromImage(
-  params: ExtractJsonFromImageParams,
+async function runGeminiJsonGeneration(
+  params: RunGeminiJsonGenerationParams,
 ): Promise<
   | { ok: true; rawText: string }
   | { ok: false; error: AiProviderErrorInfo }
@@ -116,21 +136,7 @@ export async function extractStructuredJsonFromImage(
   let sawNotFound = false;
   let first503Model: string | null = null;
   const triedModels = new Set<string>();
-
-  const contents = [
-    {
-      role: 'user',
-      parts: [
-        { text: params.prompt },
-        {
-          inlineData: {
-            mimeType: params.mimeType,
-            data: params.base64Data,
-          },
-        },
-      ],
-    },
-  ];
+  const { contents } = params;
 
   async function tryCandidateList(candidates: string[]): Promise<string | null> {
     for (let i = 0; i < candidates.length; i += 1) {
@@ -256,4 +262,56 @@ export async function extractStructuredJsonFromImage(
       message: getSafeErrorMessage(lastError),
     },
   };
+}
+
+/**
+ * Adaptador de proveedor IA para análisis multimodal estructurado (imágenes y PDF en memoria).
+ */
+export async function extractStructuredJsonFromImage(
+  params: ExtractJsonFromImageParams,
+): Promise<
+  | { ok: true; rawText: string }
+  | { ok: false; error: AiProviderErrorInfo }
+> {
+  return runGeminiJsonGeneration({
+    apiKey: params.apiKey,
+    systemInstruction: params.systemInstruction,
+    responseSchema: params.responseSchema,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: params.prompt },
+          {
+            inlineData: {
+              mimeType: params.mimeType,
+              data: params.base64Data,
+            },
+          },
+        ],
+      },
+    ],
+  });
+}
+
+/**
+ * Adaptador de proveedor IA para extracción JSON estructurada a partir de texto natural o dictado.
+ */
+export async function extractStructuredJsonFromText(
+  params: ExtractJsonFromTextParams,
+): Promise<
+  | { ok: true; rawText: string }
+  | { ok: false; error: AiProviderErrorInfo }
+> {
+  return runGeminiJsonGeneration({
+    apiKey: params.apiKey,
+    systemInstruction: params.systemInstruction,
+    responseSchema: params.responseSchema,
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: params.prompt }],
+      },
+    ],
+  });
 }
