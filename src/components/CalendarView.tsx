@@ -3,6 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { UndoToast } from '@/components/ui/UndoToast';
 import { detectHorizontalSwipe } from '@/lib/touchGestures';
+import {
+  findWorkedShiftsOnHolidays,
+  getSpainHolidaysForYear,
+  readStoredHolidayRegion,
+} from '@/lib/holidays/spainHolidays';
 import { useRouter } from 'next/navigation';
 import {
   Plus,
@@ -891,6 +896,19 @@ export function CalendarView({
         )
       : (eventsByDate.get(selectedDate) ?? []).map((event) => ({ dateStr: selectedDate, event }));
 
+  const visibleHolidayWorkMatches = useMemo(() => {
+    const region = readStoredHolidayRegion();
+    const anchorYear = Number(anchorDate.slice(0, 4)) || new Date().getFullYear();
+    const holidays = getSpainHolidaysForYear(anchorYear, region);
+    const ownWorkEvents = filteredEvents.filter((ev) => ownWorkCalIds.has(ev.calendar_id));
+    return findWorkedShiftsOnHolidays({
+      events: ownWorkEvents,
+      holidays,
+      timeZone,
+      alreadyRecordedHolidayDates: new Set(),
+    });
+  }, [anchorDate, filteredEvents, ownWorkCalIds, timeZone]);
+
   return (
     <section
       className="space-y-4"
@@ -1042,6 +1060,32 @@ export function CalendarView({
           )}
         </div>
       </div>
+
+      {visibleHolidayWorkMatches.length > 0 ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <span>
+            Tienes {visibleHolidayWorkMatches.length}{' '}
+            {visibleHolidayWorkMatches.length === 1
+              ? 'turno laboral en festivo'
+              : 'turnos laborales en festivo'}{' '}
+            en este periodo ({visibleHolidayWorkMatches[0].dateStr} ·{' '}
+            {visibleHolidayWorkMatches[0].holidayName}
+            {visibleHolidayWorkMatches.length > 1
+              ? ` y ${visibleHolidayWorkMatches.length - 1} más`
+              : ''}
+            ).
+          </span>
+          <a
+            href="/overtime"
+            className="font-semibold underline underline-offset-2 hover:opacity-80"
+          >
+            Gestionar en Horas extras
+          </a>
+        </div>
+      ) : null}
 
       <CalendarToolbarAndFilters
         scope={scope}
