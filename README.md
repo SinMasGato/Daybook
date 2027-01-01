@@ -62,6 +62,16 @@ Daybook se adapta a tres escenarios desde la misma base de código:
 - **Validación CI de migraciones:** comprobación automática de orden e integridad de migraciones (`src/lib/validation/migrations.ts` y `src/__tests__/migrations-order.test.ts`).
 - **Respaldo y cuenta (`/settings`):** exportación de copia de seguridad JSON y gestión de zona horaria, MFA y privacidad.
 
+### Novedades de los Bloques 1, 2 y 3 (PRs #81–#88)
+- **PR #81 (Panel en vivo y caducidad de horas extras):** indicador «En vivo» con barra de progreso en el panel de empresa, equivalencia en jornadas y alertas de caducidad en `/overtime`.
+- **PR #82 (Espacio privado, tema nocturno y UX):** distintivo «Espacio privado · Solo tú» en `/meds` y `/notes`, opción «Solo mi espacio personal», tema nocturno automático (`night`, 22:00–07:00 anti-FOUC), `UndoToast` (5 s) y estados vacíos accionables.
+- **PR #83 (Matriz semanal y exportación):** cobertura diaria M/N y progreso de contrato en la matriz semanal, exportación a PDF apaisado y PNG 2× nativo.
+- **PR #84 (Parte mensual RDL 8/2019 y fichaje abierto):** parte mensual PDF de jornada (RDL 8/2019 con bloques de firma) y recordatorio push `#open_clock` para fichajes abiertos sin SQL adicional.
+- **PR #85 (Gestos PWA y adherencia):** tira semanal y racha en `/meds`, navegación por swipe en `/calendar` y `PullToRefresh` en la PWA.
+- **PR #86 (Festivos de España por CCAA):** precarga de festivos de España (nacionales + 17 CCAA + Ceuta y Melilla, con nota sobre festivos locales y traslados del BOE) y registro en 1 clic de `worked_holiday`.
+- **PR #87 (Enlace y QR para empleados sin cuenta):** `034_employee_public_schedule_tokens.sql` con enlace y QR de solo lectura (`token_hash` SHA-256 hex, `GET /api/schedule/public`, `POST/DELETE /api/employees/[employeeId]/share-token`, `Cache-Control: no-store, private`, `X-Robots-Tag: noindex, nofollow`, dependencia `qrcode`).
+- **PR #88 (Captura rápida IA y PDF en memoria):** captura rápida por texto o dictado con IA (`POST /api/ai/quick-capture`, `QuickCaptureBar` en `/overtime` con confirmación humana obligatoria) y soporte PDF en memoria en `POST /api/ai/parse-screenshot` (modo `document`, cabecera `%PDF-` hasta 5 MB, aviso RGPD Art. 9 y enrutado de eventos privados al calendario personal).
+
 ---
 
 ## Arquitectura del sistema
@@ -125,12 +135,14 @@ flowchart LR
 │   ├── app/
 │   │   ├── (protected)/              # calendar/, meds/, overtime/, settings/, team/, page.tsx
 │   │   ├── api/
-│   │   │   ├── ai/parse-screenshot/
+│   │   │   ├── ai/                   # parse-screenshot, quick-capture
 │   │   │   ├── calendar/ics/
 │   │   │   ├── cron/reminders/
+│   │   │   ├── employees/            # [employeeId]/share-token
 │   │   │   ├── health/
 │   │   │   ├── integrations/square/  # connect, callback, status, sync, disconnect
 │   │   │   ├── push/                 # subscribe, diagnostic, test
+│   │   │   ├── schedule/public/
 │   │   │   └── webhooks/square/
 │   │   ├── auth/update-password/
 │   │   ├── login/, mfa-verify/, settings/mfa-setup/
@@ -161,10 +173,10 @@ flowchart LR
 └── supabase/migrations/
     ├── 001_initial_schema.sql
     ├── ...
-    └── 033_event_last_editor.sql
+    └── 034_employee_public_schedule_tokens.sql
 ```
 
-### Migraciones de base de datos (`001` a `033`)
+### Migraciones de base de datos (`001` a `034`)
 
 - `001_initial_schema.sql` — Esquema base, índices y RLS inicial.
 - `002_organizations_and_roles.sql` — Organizaciones y roles.
@@ -199,6 +211,7 @@ flowchart LR
 - `031_time_clock_breaks_and_adjustments.sql` — Pausas reales (`break_started_at`, `break_minutes_accumulated`) y ajuste auditable de salidas olvidadas en `time_clock_entries`.
 - `032_sick_leave_and_absences.sql` — Bajas médicas/laborales (`sick_leave`) y ausencias justificadas (`justified_absence`) privadas sobre `leave_and_holiday_entries` (`absence_hours`, `range_group_id`, RLS y MFA).
 - `033_event_last_editor.sql` — Registro en servidor del último editor (`updated_at`, `updated_by`) en `public.events` mediante trigger anti-suplantación (`auth.uid()`).
+- `034_employee_public_schedule_tokens.sql` — Tokens de enlace y QR de solo lectura para empleados sin cuenta (`token_hash` SHA-256 hex, RLS con `public.check_mfa_aal()`).
 
 ---
 
@@ -211,7 +224,7 @@ flowchart LR
 2. **Configurar variables de entorno:**
    Copia `.env.example` a `.env.local` y completa las claves de Supabase, Gemini, VAPID (`npx web-push generate-vapid-keys`), `CRON_SECRET` y, si corresponde, el bloque opcional de **Square POS**. No subas secretos reales al repositorio.
 3. **Aplicar migraciones SQL:**
-   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `033_event_last_editor.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+   Ejecuta en orden las migraciones `001_initial_schema.sql` hasta `034_employee_public_schedule_tokens.sql` en tu proyecto Supabase. Para operación y despliegue, consulta [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 4. **Comandos principales:**
    ```bash
    npm run dev        # Servidor de desarrollo local
