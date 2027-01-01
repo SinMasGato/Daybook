@@ -1,10 +1,19 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { CalendarDays, Loader2, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { CalendarDays, ChevronDown, Loader2, Plus, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { LeaveHolidayEntryType } from '@/types/database';
-import { computeLeaveExpiryAlerts } from '@/lib/services/overtimeService';
+import { computeLeaveExpiryAlerts, type WorkEventOption } from '@/lib/services/overtimeService';
+import {
+  SPAIN_REGIONS,
+  findWorkedShiftsOnHolidays,
+  getSpainHolidaysForYear,
+  readStoredHolidayRegion,
+  writeStoredHolidayRegion,
+  type SpainRegionCode,
+  type WorkedHolidayMatch,
+} from '@/lib/holidays/spainHolidays';
 import {
   annualAllowanceInputSchema,
   leaveHolidayEntryInputSchema,
@@ -18,6 +27,8 @@ interface VacationHolidayCardProps {
   initialYear: number;
   initialData: HolidayBalanceLoadResult;
   todayDateStr?: string;
+  timeZone?: string;
+  workEvents?: WorkEventOption[];
   onDataChange?: (next: HolidayBalanceLoadResult) => void;
 }
 
@@ -46,6 +57,8 @@ export function VacationHolidayCard({
   initialYear,
   initialData,
   todayDateStr,
+  timeZone = 'Europe/Madrid',
+  workEvents = [],
   onDataChange,
 }: VacationHolidayCardProps) {
   const effectiveTodayStr = todayDateStr ?? new Date().toISOString().slice(0, 10);
@@ -66,6 +79,75 @@ export function VacationHolidayCard({
   const [entryType, setEntryType] = useState<LeaveHolidayEntryType>('vacation');
   const [entryDays, setEntryDays] = useState<0.5 | 1>(1);
   const [entryLabel, setEntryLabel] = useState('');
+  const [region, setRegion] = useState<SpainRegionCode>(() => readStoredHolidayRegion());
+  const [showPreloadedHolidays, setShowPreloadedHolidays] = useState(false);
+  const [quickSavingDate, setQuickSavingDate] = useState<string | null>(null);
+
+  const preloadedHolidays = useMemo(
+    () => getSpainHolidaysForYear(year, region),
+    [year, region],
+  );
+
+  const alreadyRecordedHolidayDates = useMemo(
+    () =>
+      new Set(
+        data.entries
+          .filter((entry) => entry.entry_type === 'worked_holiday')
+          .map((entry) => entry.entry_date),
+      ),
+    [data.entries],
+  );
+
+  const workedHolidayMatches = useMemo(
+    () =>
+      findWorkedShiftsOnHolidays({
+        events: workEvents,
+        holidays: preloadedHolidays,
+        timeZone,
+        alreadyRecordedHolidayDates,
+      }),
+    [workEvents, preloadedHolidays, timeZone, alreadyRecordedHolidayDates],
+  );
+
+  function handleRegionChange(nextRegion: SpainRegionCode) {
+    setRegion(nextRegion);
+    writeStoredHolidayRegion(nextRegion);
+  }
+
+  async function handleQuickRecordWorkedHoliday(match: WorkedHolidayMatch) {
+    setQuickSavingDate(match.dateStr);
+    setFeedback(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from('leave_and_holiday_entries').insert({
+        user_id: userId,
+        entry_date: match.dateStr,
+        entry_type: 'worked_holiday',
+        days: 1,
+        label: match.holidayName,
+      });
+
+      if (error) {
+        if (error.code === '23505') {
+          setFeedback({
+            type: 'error',
+            text: `Ya existe un festivo trabajado registrado el ${match.dateStr}.`,
+          });
+        } else {
+          setFeedback({ type: 'error', text: 'No se pudo registrar el festivo trabajado.' });
+        }
+        return;
+      }
+
+      setFeedback({
+        type: 'success',
+        text: `Festivo trabajado registrado (${match.dateStr} · ${match.holidayName}).`,
+      });
+      await reloadYear(year);
+    } finally {
+      setQuickSavingDate(null);
+    }
+  }
 
   async function reloadYear(targetYear: number) {
     setLoadingYear(true);
@@ -484,6 +566,96 @@ export function VacationHolidayCard({
           ) : (
             <p className="text-xs text-ink-subtle">No hay registros guardados en {year}.</p>
           )}
+
+          {/* Festivos precargados de España por CCAA y detección automática */}
+          <div className="space-y-3 rounded-xl border border-border-subtle bg-surface-muted/50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink">
+                <span>Calendario laboral (CCAA):</span>
+                <select
+                  value={region}
+                  onChange={(e) => handleRegionChange(e.target.value as SpainRegionCode)}
+                  aria-label="Comunidad Autónoma para festivos"
+                  className="min-h-8 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-brand-primary"
+                >
+                  {SPAIN_REGIONS.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => setShowPreloadedHolidays((prev) => !prev)}
+                aria-expanded={showPreloadedHolidays}
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-[11px] font-semibold text-ink-muted transition hover:bg-surface-muted hover:text-ink"
+              >
+                <span>Ver festivos precargados ({year})</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${showPreloadedHolidays ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
+            <p className="text-[11px] text-ink-subtle">
+              Incluye festivos nacionales y autonómicos base. Los 2 festivos locales/municipales y
+              traslados por domingo deben contrastarse con el BOE / boletín oficial anual.
+              {region === 'ES-CE' || region === 'ES-ML'
+                ? ' En Ceuta y Melilla, consulta además el calendario oficial autonómico anual.'
+                : ''}
+            </p>
+
+            {workedHolidayMatches.length > 0 ? (
+              <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5">
+                <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                  Turnos en festivo detectados ({workedHolidayMatches.length})
+                </p>
+                <ul className="space-y-1.5">
+                  {workedHolidayMatches.map((match) => (
+                    <li
+                      key={`${match.dateStr}-${match.eventId}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-semibold tabular-nums text-ink">
+                          {match.dateStr}
+                        </span>{' '}
+                        <span className="text-ink-muted">· {match.holidayName}</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={quickSavingDate === match.dateStr}
+                        onClick={() => void handleQuickRecordWorkedHoliday(match)}
+                        className="inline-flex min-h-7 items-center gap-1 rounded-md bg-amber-600 px-2.5 text-[11px] font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+                      >
+                        {quickSavingDate === match.dateStr ? (
+                          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                        ) : null}
+                        Registrar festivo trabajado
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {showPreloadedHolidays ? (
+              <ul className="grid grid-cols-1 gap-1.5 pt-1 sm:grid-cols-2">
+                {preloadedHolidays.map((holiday) => (
+                  <li
+                    key={holiday.dateStr}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1.5 text-[11px]"
+                  >
+                    <span className="font-semibold tabular-nums text-ink">{holiday.dateStr}</span>
+                    <span className="truncate text-ink-muted">{holiday.name}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </div>
       )}
     </section>

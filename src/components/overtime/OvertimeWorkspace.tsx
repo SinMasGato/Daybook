@@ -108,6 +108,8 @@ export function OvertimeWorkspace({
         initialYear={initialYear}
         initialData={initialHolidayBalance}
         todayDateStr={todayStr}
+        timeZone={timeZone}
+        workEvents={workEvents}
         onDataChange={setHolidayBalance}
       />
       <AbsencesCard
