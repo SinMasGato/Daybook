@@ -408,3 +408,102 @@ export function computeMedicationStockAlerts(
 
   return alerts;
 }
+
+export type MedicationDayStripStatus = 'complete' | 'partial' | 'missed' | 'pending' | 'none';
+
+export interface MedicationDayStripItem {
+  dateStr: string;
+  weekdayShort: string;
+  dayNumber: number;
+  scheduledCount: number;
+  takenCount: number;
+  status: MedicationDayStripStatus;
+}
+
+const WEEKDAY_SHORT_ES = ['D', 'L', 'M', 'X', 'J', 'V', 'S'] as const;
+
+/**
+ * Calcula la tira semanal de los últimos 7 días (`[todayDateStr - 6 .. todayDateStr]`)
+ * con el estado de adherencia diario (excluyendo medicación PRN).
+ */
+export function computeMedicationWeekStrip(params: {
+  medications: MedicationAdherenceInputMed[];
+  logs: MedicationAdherenceInputLog[];
+  todayDateStr: string;
+}): MedicationDayStripItem[] {
+  const { medications, logs, todayDateStr } = params;
+  const activeScheduledMeds = medications.filter((med) => med.active && med.is_prn !== true);
+
+  const takenByDate = new Map<string, number>();
+  for (const log of logs) {
+    if (log.taken) {
+      takenByDate.set(log.log_date, (takenByDate.get(log.log_date) ?? 0) + 1);
+    }
+  }
+
+  const items: MedicationDayStripItem[] = [];
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const dateStr = addDaysToIsoDate(todayDateStr, offset);
+    const utcDay = new Date(`${dateStr}T12:00:00Z`).getUTCDay();
+    const weekdayShort = WEEKDAY_SHORT_ES[utcDay] ?? '';
+    const dayNumber = Number(dateStr.slice(8, 10));
+
+    let scheduledCount = 0;
+    for (const med of activeScheduledMeds) {
+      if (isMedicationScheduledOnDate(med.days_of_week, dateStr)) {
+        scheduledCount += med.schedule_times.length;
+      }
+    }
+
+    const takenCount = takenByDate.get(dateStr) ?? 0;
+
+    let status: MedicationDayStripStatus;
+    if (scheduledCount === 0) {
+      status = 'none';
+    } else if (takenCount >= scheduledCount) {
+      status = 'complete';
+    } else if (takenCount > 0) {
+      status = 'partial';
+    } else if (dateStr < todayDateStr) {
+      status = 'missed';
+    } else {
+      status = 'pending';
+    }
+
+    items.push({
+      dateStr,
+      weekdayShort,
+      dayNumber,
+      scheduledCount,
+      takenCount,
+      status,
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Cuenta los días `'complete'` consecutivos desde el final de la tira,
+ * saltando el último día si está `'pending'` o `'none'`, y saltando días `'none'`.
+ */
+export function computeMedicationWeeklyStreak(
+  strip: readonly MedicationDayStripItem[],
+): number {
+  let streak = 0;
+  for (let i = strip.length - 1; i >= 0; i -= 1) {
+    const item = strip[i];
+    if (i === strip.length - 1 && (item.status === 'pending' || item.status === 'none')) {
+      continue;
+    }
+    if (item.status === 'none') {
+      continue;
+    }
+    if (item.status === 'complete') {
+      streak += 1;
+      continue;
+    }
+    break;
+  }
+  return streak;
+}

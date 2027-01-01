@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { UndoToast } from '@/components/ui/UndoToast';
+import { detectHorizontalSwipe } from '@/lib/touchGestures';
 import { useRouter } from 'next/navigation';
 import {
   Plus,
@@ -731,6 +732,42 @@ export function CalendarView({
     syncWindowIfNeeded(nextMonthDate);
   }
 
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  function handleCalendarTouchStart(event: ReactTouchEvent<HTMLDivElement>) {
+    if (event.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest('.overflow-x-auto, input, select, textarea, button, [role="dialog"]')
+    ) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = {
+      x: event.touches[0].clientX,
+      y: event.touches[0].clientY,
+    };
+  }
+
+  function handleCalendarTouchEnd(event: ReactTouchEvent<HTMLDivElement>) {
+    if (!swipeStartRef.current || event.changedTouches.length !== 1) return;
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    const touch = event.changedTouches[0];
+    const dir = detectHorizontalSwipe({
+      startX: start.x,
+      startY: start.y,
+      endX: touch.clientX,
+      endY: touch.clientY,
+    });
+    if (dir) {
+      shiftRange(dir === 'prev' ? -1 : 1);
+    }
+  }
+
   function openNewEventModal(
     defaultDate = selectedDate,
     overrides?: {
@@ -855,7 +892,11 @@ export function CalendarView({
       : (eventsByDate.get(selectedDate) ?? []).map((event) => ({ dateStr: selectedDate, event }));
 
   return (
-    <section className="space-y-4">
+    <section
+      className="space-y-4"
+      onTouchStart={handleCalendarTouchStart}
+      onTouchEnd={handleCalendarTouchEnd}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-5 shadow-xs">
         <div>
           <p className="text-[11px] font-bold tracking-wider text-brand-primary uppercase">

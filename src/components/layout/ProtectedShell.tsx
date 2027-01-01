@@ -19,6 +19,7 @@ import {
 import { PushAutoSync } from '@/components/PushAutoSync';
 import { ThemeQuickToggle } from '@/components/ThemeSync';
 import { SwUpdateBanner } from '@/components/SwUpdateBanner';
+import { PullToRefresh } from '@/components/layout/PullToRefresh';
 import { TimezoneNotice } from '@/components/TimezoneNotice';
 import { OfflineQueueSyncBanner } from '@/components/OfflineQueueSyncBanner';
 import type { Database } from '@/types/database';
@@ -250,7 +251,7 @@ export function ProtectedShell({
           <SwUpdateBanner />
           <OfflineQueueSyncBanner userId={userId} />
           <TimezoneNotice savedTimezone={timezone} />
-          {children}
+          <PullToRefresh>{children}</PullToRefresh>
         </main>
       </div>
 

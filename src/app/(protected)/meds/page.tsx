@@ -8,6 +8,7 @@ import {
 import { addDaysToIsoDate, getLocalDateParts } from '@/lib/time';
 import {
   computeMedicationAdherenceSummary,
+  computeMedicationWeekStrip,
   parseMedsFocusParam,
   parseMedsTabParam,
   resolveMedsLogDate,
@@ -181,6 +182,11 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
     timeZone,
     windowDays: 7,
   });
+  const weekStrip = computeMedicationWeekStrip({
+    medications: meds ?? [],
+    logs: logs ?? [],
+    todayDateStr: logDateToday,
+  });
 
   return (
     <section className="mx-auto max-w-3xl space-y-5">
@@ -215,6 +221,7 @@ export default async function MedsPage({ searchParams }: MedsPageProps) {
         notesSchemaPending={personalNotesResult.schemaPending}
         notesLoadError={personalNotesResult.error}
         adherenceSummary={adherenceSummary}
+        weekStrip={weekStrip}
       />
     </section>
   );
