@@ -80,8 +80,8 @@ export function ImporterPreviewLists({
                   <span
                     className={`inline-flex items-center rounded-full px-2.5 py-1 font-semibold ${
                       parsedTarget.kind === 'own_personal'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-blue-50 text-brand-primary'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+                        : 'bg-blue-50 text-brand-primary dark:bg-blue-500/10'
                     }`}
                   >
                     Destino: {targetDestinationLabel}
@@ -94,23 +94,23 @@ export function ImporterPreviewLists({
                 </div>
                 {scheduleRows.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-emerald-800">
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                       +{scheduleDiff.counts.added} nuevos
                     </span>
-                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-amber-800">
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                       ~{scheduleDiff.counts.changed} cambios
                     </span>
                     <span className="rounded-full border border-border-subtle bg-slate-100 px-2.5 py-0.5 text-slate-700">
                       ={scheduleDiff.counts.unchanged} iguales
                     </span>
-                    <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-rose-700">
+                    <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                       -{scheduleDiff.counts.removed} posibles bajas
                     </span>
                   </div>
                 ) : null}
 
                 {existingScheduleCount > 0 ? (
-                  <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     <p className="font-semibold">
                       Ya hay {existingScheduleCount}{' '}
                       {existingScheduleCount === 1 ? 'turno' : 'turnos'} en estas fechas: elige
@@ -155,7 +155,7 @@ export function ImporterPreviewLists({
                 ) : null}
 
                 {scheduleSaveStrategy === 'apply_diff' && scheduleDiff.removedCandidates.length > 0 ? (
-                  <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs text-rose-900">
+                  <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                     <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
                       <input
                         type="checkbox"
@@ -235,7 +235,7 @@ export function ImporterPreviewLists({
                         !row.selected
                           ? 'border-border-subtle bg-slate-100/60 opacity-60'
                           : row.confidence !== 'high'
-                            ? 'border-amber-200 bg-amber-50/70'
+                            ? 'border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10'
                             : 'border-border-subtle bg-surface-muted'
                       }`}
                     >
@@ -267,9 +267,9 @@ export function ImporterPreviewLists({
                             <span
                               className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                 diffEntry.status === 'added'
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200'
                                   : diffEntry.status === 'changed'
-                                    ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                    ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
                                     : 'border-border-subtle bg-slate-100 text-slate-600'
                               }`}
                             >
@@ -281,12 +281,12 @@ export function ImporterPreviewLists({
                             </span>
                           ) : null}
                           {row.personName ? (
-                            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-brand-primary">
+                            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-brand-primary dark:border-blue-500/30 dark:bg-blue-500/10">
                               {row.personName}
                             </span>
                           ) : null}
                           {isOvernight ? (
-                            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300">
                               Cruza medianoche (+1d)
                             </span>
                           ) : null}
@@ -297,7 +297,7 @@ export function ImporterPreviewLists({
                             setScheduleRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -394,7 +394,7 @@ export function ImporterPreviewLists({
               </div>
             ) : mode === 'overtime' ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-sm text-emerald-900">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                   <span className="font-semibold tabular-nums">
                     Total a guardar: {selectedOvertimeNetMinutes > 0 ? '+' : ''}
                     {formatMinutesToHoursMinutes(selectedOvertimeNetMinutes)} (
@@ -407,7 +407,7 @@ export function ImporterPreviewLists({
                       onClick={() =>
                         setOvertimeRows((prev) => prev.filter((item) => !item.isDuplicate))
                       }
-                      className="rounded-lg border border-amber-300 bg-surface-card px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                      className="rounded-lg border border-amber-300 bg-surface-card px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-500/20"
                     >
                       Quitar duplicados ({duplicateCount})
                     </button>
@@ -421,7 +421,7 @@ export function ImporterPreviewLists({
                       key={row.id}
                       className={`space-y-2 rounded-xl border p-3 transition ${
                         row.isDuplicate && !row.selected
-                          ? 'border-amber-200 bg-amber-50/40 opacity-80'
+                          ? 'border-amber-200 bg-amber-50/40 opacity-80 dark:border-amber-500/30 dark:bg-amber-500/10'
                           : 'border-border-subtle bg-surface-muted'
                       }`}
                     >
@@ -461,7 +461,7 @@ export function ImporterPreviewLists({
                             setOvertimeRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -658,7 +658,7 @@ export function ImporterPreviewLists({
                             setMedRows((prev) => prev.filter((item) => item.id !== row.id))
                           }
                           aria-label="Eliminar fila"
-                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-ink-subtle hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

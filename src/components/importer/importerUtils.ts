@@ -50,9 +50,9 @@ export const WORK_COLOR_PALETTE = ['#1E3A8A', '#2563EB', '#0891B2', '#4F46E5'] a
 export const PERSONAL_COLOR_PALETTE = ['#0D9488', '#D97706', '#059669', '#E11D48'] as const;
 
 export const CONFIDENCE_LABELS: Record<'high' | 'medium' | 'low', { label: string; className: string }> = {
-  high: { label: 'Alta', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  medium: { label: 'Media', className: 'bg-amber-50 text-amber-800 border-amber-200' },
-  low: { label: 'Baja', className: 'bg-rose-50 text-rose-700 border-rose-200' },
+  high: { label: 'Alta', className: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30' },
+  medium: { label: 'Media', className: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:border-amber-500/30' },
+  low: { label: 'Baja', className: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30' },
 };
 
 export const MAX_DIMENSION_PX = 1600;
