@@ -82,6 +82,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     shiftTemplatesResult,
     shiftSwapsResult,
     membersResult,
+    contractHoursResult,
   ] =
     await Promise.all([
       getCurrentUserCalendars(),
@@ -112,6 +113,12 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
             error: '',
           }))
         : Promise.resolve({ ok: false as const, error: '' }),
+      activeOrgId
+        ? supabase
+            .from('memberships')
+            .select('user_id, weekly_contract_hours')
+            .eq('organization_id', activeOrgId)
+        : Promise.resolve({ data: [], error: null }),
     ]);
 
   let rawEventsData = initialEventsResult.data ?? [];
@@ -178,6 +185,13 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
     }
   }
 
+  const contractHoursByUserId: Record<string, number> = {};
+  for (const row of contractHoursResult.data ?? []) {
+    if (typeof row.weekly_contract_hours === 'number' && row.weekly_contract_hours > 0) {
+      contractHoursByUserId[row.user_id] = row.weekly_contract_hours;
+    }
+  }
+
   return (
     <CalendarView
       userId={user.id}
@@ -185,6 +199,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       calendars={calendars}
       events={safeEvents}
       editorNameByUserId={editorNameByUserId}
+      contractHoursByUserId={contractHoursByUserId}
       organizations={organizations}
       activeOrgId={activeOrgId}
       canManage={canManage}
