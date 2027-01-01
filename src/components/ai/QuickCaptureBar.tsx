@@ -159,7 +159,7 @@ export function QuickCaptureBar({
       className="rounded-2xl border border-border-subtle bg-surface-card p-3.5 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary">
+        <div className="flex items-center gap-2 text-xs font-semibold text-ink">
           <Sparkles className="h-4 w-4 text-brand-primary" aria-hidden="true" />
           <span>{title}</span>
         </div>
@@ -174,13 +174,13 @@ export function QuickCaptureBar({
           rows={2}
           maxLength={800}
           placeholder="Ej: Hoy salí 45 minutos tarde, recuerda pedir cambio a Laura el viernes..."
-          className="w-full resize-none rounded-xl border border-border-subtle bg-surface-muted px-3 py-2 text-sm text-ink-primary placeholder:text-ink-subtle focus:border-brand-primary focus:outline-none"
+          className="w-full resize-none rounded-xl border border-border-subtle bg-surface-muted px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-primary focus:outline-none"
         />
         <button
           type="button"
           onClick={handleAnalyze}
           disabled={loading || text.trim().length < 3}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-primary px-4 py-2 text-sm font-semibold text-white dark:text-slate-950 transition hover:opacity-90 disabled:opacity-50"
         >
           {loading ? (
             <>
@@ -194,7 +194,7 @@ export function QuickCaptureBar({
       </div>
 
       {error ? (
-        <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
+        <p className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300">
           {error}
         </p>
       ) : null}
@@ -202,7 +202,7 @@ export function QuickCaptureBar({
       {drafts ? (
         <div className="mt-3 space-y-2.5 border-t border-border-subtle pt-3">
           {drafts.warnings.length > 0 ? (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
               {drafts.warnings.join(' · ')}
             </div>
           ) : null}
@@ -215,7 +215,7 @@ export function QuickCaptureBar({
                 key={key}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted px-3 py-2 text-xs"
               >
-                <div className="flex items-center gap-2 text-ink-primary">
+                <div className="flex items-center gap-2 text-ink">
                   <CalendarClock className="h-4 w-4 text-brand-primary" aria-hidden="true" />
                   <span>
                     <strong>{item.entryDate}</strong> ·{' '}
@@ -228,7 +228,7 @@ export function QuickCaptureBar({
                   type="button"
                   disabled={applied || savingKey === key}
                   onClick={() => applyOvertimeDraft(item, idx)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1 font-semibold text-ink-primary hover:border-brand-primary disabled:opacity-60"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1 font-semibold text-ink hover:border-brand-primary disabled:opacity-60"
                 >
                   {applied ? (
                     <>
@@ -251,7 +251,7 @@ export function QuickCaptureBar({
                 key={key}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted px-3 py-2 text-xs"
               >
-                <div className="flex items-center gap-2 text-ink-primary">
+                <div className="flex items-center gap-2 text-ink">
                   <StickyNote className="h-4 w-4 text-amber-400" aria-hidden="true" />
                   <span>
                     <strong>{note.title}</strong>: {note.content}
@@ -261,7 +261,7 @@ export function QuickCaptureBar({
                   type="button"
                   disabled={applied || savingKey === key}
                   onClick={() => applyNoteDraft(note, idx)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1 font-semibold text-ink-primary hover:border-brand-primary disabled:opacity-60"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1 font-semibold text-ink hover:border-brand-primary disabled:opacity-60"
                 >
                   {applied ? (
                     <>
@@ -281,7 +281,7 @@ export function QuickCaptureBar({
               key={`swap-${idx}`}
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted px-3 py-2 text-xs"
             >
-              <span className="text-ink-primary">
+              <span className="text-ink">
                 <strong>Cambio ({hint.targetDate})</strong>
                 {hint.coworkerName ? ` con ${hint.coworkerName}` : ''}: {hint.summary}
               </span>

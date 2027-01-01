@@ -732,24 +732,40 @@ export function ScreenshotImporter({
         const selectedNotes = documentNoteRows.filter((row) => row.selected);
 
         if (selectedEvents.length > 0) {
-          const fallbackCalendar = compatibleCalendars[0] ?? calendars[0];
-          if (fallbackCalendar) {
-            const eventInserts = selectedEvents.map((row) => {
-              const startTime = row.startTime ?? '09:00';
-              const endTime = row.endTime ?? '10:00';
-              return {
-                calendar_id: fallbackCalendar.id,
-                created_by: user.id,
-                title: row.title,
-                start_at: buildIsoWithLocalOffset(row.date, startTime, timezone),
-                end_at: buildIsoWithLocalOffset(row.date, endTime, timezone),
-                all_day: !row.startTime || !row.endTime,
-                event_type: row.category === 'work' ? 'shift' : 'personal',
-              };
-            });
-            const { error: evErr } = await supabase.from('events').insert(eventInserts);
-            if (evErr) throw new Error(evErr.message);
-          }
+          const personalCalendar = getCompatibleCalendarsForBucket(calendars, 'own_personal')[0];
+          const workCalendar =
+            compatibleCalendars[0] ?? getCompatibleCalendarsForBucket(calendars, 'own_work')[0];
+
+          const eventInserts = selectedEvents.map((row) => {
+            const targetCalendar =
+              row.category === 'personal' ? personalCalendar : workCalendar;
+
+            if (!targetCalendar) {
+              throw new Error(
+                row.category === 'personal'
+                  ? 'No tienes un calendario personal disponible para guardar eventos privados.'
+                  : 'No tienes un calendario de trabajo disponible para guardar este evento.',
+              );
+            }
+
+            const isAllDay = !row.startTime || !row.endTime;
+            const startTime = row.startTime ?? '09:00';
+            const endTime = row.endTime ?? '10:00';
+            const endDate =
+              !isAllDay && endTime <= startTime ? addDaysToIsoDate(row.date, 1) : row.date;
+
+            return {
+              calendar_id: targetCalendar.id,
+              created_by: user.id,
+              title: row.title,
+              start_at: buildIsoWithLocalOffset(row.date, startTime, timezone),
+              end_at: buildIsoWithLocalOffset(endDate, endTime, timezone),
+              all_day: isAllDay,
+              event_type: row.category === 'work' ? 'shift' : 'personal',
+            };
+          });
+          const { error: evErr } = await supabase.from('events').insert(eventInserts);
+          if (evErr) throw new Error(evErr.message);
         }
 
         if (selectedNotes.length > 0) {

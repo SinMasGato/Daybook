@@ -565,7 +565,7 @@ export function ImporterPreviewLists({
               </div>
             ) : mode === 'document' ? (
               <div className="space-y-3">
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200">
                   <strong>Privacidad (RGPD Art. 9):</strong> El archivo original nunca se almacena en el servidor. Revisa los borradores antes de guardar y evita incluir datos médicos sensibles en calendarios compartidos (usa notas privadas o ausencias privadas).
                 </div>
 
@@ -575,7 +575,7 @@ export function ImporterPreviewLists({
                     {documentCalendarRows.map((row) => (
                       <label
                         key={row.id}
-                        className="flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface-muted p-3 text-xs text-ink-primary"
+                        className="flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface-muted p-3 text-xs text-ink"
                       >
                         <input
                           type="checkbox"
@@ -608,7 +608,7 @@ export function ImporterPreviewLists({
                     {documentNoteRows.map((row) => (
                       <label
                         key={row.id}
-                        className="flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface-muted p-3 text-xs text-ink-primary"
+                        className="flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface-muted p-3 text-xs text-ink"
                       >
                         <input
                           type="checkbox"
