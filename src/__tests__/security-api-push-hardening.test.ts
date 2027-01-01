@@ -41,6 +41,7 @@ import { isMissingColumnError } from '@/lib/cron/reminders';
 import { isMissingSchemaError } from '@/lib/services/organizationService';
 import {
   checkAdminUserRateLimit,
+  checkUserRateLimit,
   checkInMemoryIpRateLimit,
   resetInMemoryRateLimitStoreForTests,
 } from '@/lib/security/rate-limit';
@@ -222,6 +223,81 @@ describe('A1: Endurecimiento de seguridad en API, Push, Rate Limit y SW', () => 
           { userId: 'u1', endpoint: 'calendar_ics', maxRequests: 60, windowSeconds: 300 },
         ),
       ).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('checkUserRateLimit aplica allowed, exceeded, degradación pre-003 y fail-closed', async () => {
+    const okClient = { rpc: async () => ({ data: true, error: null }) };
+    expect(
+      await checkUserRateLimit(
+        okClient as unknown as Parameters<typeof checkUserRateLimit>[0],
+        { endpoint: 'ai_quick_capture', maxRequests: 20, windowSeconds: 300 },
+      ),
+    ).toBe('allowed');
+
+    const exceededClient = { rpc: async () => ({ data: false, error: null }) };
+    expect(
+      await checkUserRateLimit(
+        exceededClient as unknown as Parameters<typeof checkUserRateLimit>[0],
+        { endpoint: 'ai_quick_capture', maxRequests: 20, windowSeconds: 300 },
+      ),
+    ).toBe('exceeded');
+
+    const missingPgrst202 = {
+      rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'does not exist' } }),
+    };
+    expect(
+      await checkUserRateLimit(
+        missingPgrst202 as unknown as Parameters<typeof checkUserRateLimit>[0],
+        { endpoint: 'ai_quick_capture', maxRequests: 20, windowSeconds: 300 },
+      ),
+    ).toBe('allowed');
+
+    const missing42883 = {
+      rpc: async () => ({ data: null, error: { code: '42883', message: 'function check_rate_limit does not exist' } }),
+    };
+    expect(
+      await checkUserRateLimit(
+        missing42883 as unknown as Parameters<typeof checkUserRateLimit>[0],
+        { endpoint: 'ai_quick_capture', maxRequests: 20, windowSeconds: 300 },
+      ),
+    ).toBe('allowed');
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const dbErrorClient = {
+        rpc: async () => ({ data: null, error: { message: 'connection timeout' } }),
+      };
+      expect(
+        await checkUserRateLimit(
+          dbErrorClient as unknown as Parameters<typeof checkUserRateLimit>[0],
+          { endpoint: 'ai_quick_capture', maxRequests: 20, windowSeconds: 300 },
+        ),
+      ).toBe('unavailable');
+
+      const nonBooleanClient = {
+        rpc: async () => ({ data: null, error: null }),
+      };
+      expect(
+        await checkUserRateLimit(
+          nonBooleanClient as unknown as Parameters<typeof checkUserRateLimit>[0],
+          { endpoint: 'ai_quick_capture', maxRequests: 20, windowSeconds: 300 },
+        ),
+      ).toBe('unavailable');
+
+      const throwingClient = {
+        rpc: async () => {
+          throw new Error('network failure');
+        },
+      };
+      expect(
+        await checkUserRateLimit(
+          throwingClient as unknown as Parameters<typeof checkUserRateLimit>[0],
+          { endpoint: 'ai_quick_capture', maxRequests: 20, windowSeconds: 300 },
+        ),
+      ).toBe('unavailable');
     } finally {
       warnSpy.mockRestore();
     }

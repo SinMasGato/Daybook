@@ -11,6 +11,7 @@ import {
   type ParseMode,
 } from '@/lib/ai/schemas';
 import { extractStructuredJsonFromImage } from '@/lib/ai/provider';
+import { checkUserRateLimit } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -269,24 +270,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
   }
 
-  // Rate limiting distribuido en Supabase (fail-open si la migración 003 aún no está aplicada).
-  try {
-    const { data: allowed, error: rateLimitError } = await supabase.rpc('check_rate_limit', {
-      p_endpoint: 'ai_parse_screenshot',
-      p_max_requests: 15,
-      p_window_seconds: 300,
-    });
-    if (!rateLimitError && allowed === false) {
-      return NextResponse.json(
-        {
-          error:
-            'Has superado el límite temporal de análisis (15 cada 5 minutos). Espera un poco.',
-        },
-        { status: 429 },
-      );
-    }
-  } catch {
-    // Fail-open: no bloquear el servicio si la RPC aún no existe.
+  const rateLimitResult = await checkUserRateLimit(supabase, {
+    endpoint: 'ai_parse_screenshot',
+    maxRequests: 15,
+    windowSeconds: 300,
+  });
+
+  if (rateLimitResult === 'exceeded') {
+    return NextResponse.json(
+      {
+        error:
+          'Has superado el límite temporal de análisis (15 cada 5 minutos). Espera un poco.',
+      },
+      { status: 429 },
+    );
+  }
+
+  if (rateLimitResult === 'unavailable') {
+    return NextResponse.json(
+      {
+        error:
+          'El control temporal de peticiones no está disponible ahora mismo. Inténtalo de nuevo en unos segundos.',
+      },
+      { status: 503 },
+    );
   }
 
   let formData: FormData;

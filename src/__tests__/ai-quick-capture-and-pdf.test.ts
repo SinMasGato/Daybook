@@ -232,6 +232,28 @@ describe('POST /api/ai/quick-capture', () => {
     const json = (await res.json()) as { data: { overtimeDrafts: Array<{ minutes: number }> } };
     expect(json.data.overtimeDrafts[0]?.minutes).toBe(45);
   });
+
+  it('devuelve 503 sin llamar a Gemini si check_rate_limit falla operativamente', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'database unavailable' },
+      });
+
+      const req = new Request('http://localhost/api/ai/quick-capture', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Hoy hice 45 min extra cerrando caja', referenceDate: '2026-05-10' }),
+      });
+
+      const res = await quickCapturePost(req);
+      expect(res.status).toBe(503);
+      expect(mockExtractStructuredJsonFromText).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });
 
 describe('POST /api/ai/parse-screenshot con PDF y modo document', () => {
@@ -292,5 +314,32 @@ describe('POST /api/ai/parse-screenshot con PDF y modo document', () => {
 
     const res = await parseScreenshotPost(req);
     expect(res.status).toBe(400);
+  });
+
+  it('devuelve 503 sin llamar a Gemini si check_rate_limit falla operativamente', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockRpc.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'database unavailable' },
+      });
+
+      const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF', 'ascii');
+      const formData = new FormData();
+      formData.append('mode', 'document');
+      formData.append('referenceDate', '2026-05-10');
+      formData.append('file', new File([pdfBytes], 'justificante.pdf', { type: 'application/pdf' }));
+
+      const req = new Request('http://localhost/api/ai/parse-screenshot', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const res = await parseScreenshotPost(req);
+      expect(res.status).toBe(503);
+      expect(mockExtractStructuredJsonFromImage).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });

@@ -98,3 +98,56 @@ export async function checkAdminUserRateLimit(
 export function resetInMemoryRateLimitStoreForTests(): void {
   inMemoryRateLimitStore.clear();
 }
+
+export type UserRateLimitResult = 'allowed' | 'exceeded' | 'unavailable';
+
+/**
+ * Limita peticiones por usuario mediante la RPC atómica `check_rate_limit` (migración 003)
+ * usando el cliente autenticado del usuario (sin elevar privilegios a `service_role`).
+ * Solo degrada a `'allowed'` si la migración aún no existe (`isMissingSchemaError`);
+ * ante cualquier otro error operativo de BD, respuesta inesperada o excepción devuelve
+ * `'unavailable'` (fail-closed) para impedir consumo ilimitado de cuota de Gemini.
+ */
+export async function checkUserRateLimit(
+  supabase: SupabaseClient<Database>,
+  params: {
+    endpoint: string;
+    maxRequests: number;
+    windowSeconds: number;
+  },
+): Promise<UserRateLimitResult> {
+  const { endpoint, maxRequests, windowSeconds } = params;
+
+  try {
+    const { data, error } = await supabase.rpc('check_rate_limit', {
+      p_endpoint: endpoint,
+      p_max_requests: maxRequests,
+      p_window_seconds: windowSeconds,
+    });
+
+    if (error) {
+      if (isMissingSchemaError(error)) {
+        return 'allowed';
+      }
+      console.warn('Error en check_rate_limit; aplicando fail-closed.', {
+        endpoint,
+      });
+      return 'unavailable';
+    }
+
+    if (data === true) {
+      return 'allowed';
+    }
+
+    if (data === false) {
+      return 'exceeded';
+    }
+
+    return 'unavailable';
+  } catch {
+    console.warn('Excepción en check_rate_limit; aplicando fail-closed.', {
+      endpoint,
+    });
+    return 'unavailable';
+  }
+}
