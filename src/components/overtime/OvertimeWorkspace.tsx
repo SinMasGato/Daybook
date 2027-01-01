@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { OvertimeLedger } from '@/components/OvertimeLedger';
+import { QuickCaptureBar } from '@/components/ai/QuickCaptureBar';
 import { PlannedVsActualPayrollCard } from '@/components/overtime/PlannedVsActualPayrollCard';
 import type { PeriodPlannedVsActualPayroll } from '@/lib/services/overtimeService';
 import { VacationHolidayCard } from '@/components/overtime/VacationHolidayCard';
@@ -72,12 +74,14 @@ export function OvertimeWorkspace({
   periodPayrollSummary = null,
   weeklyContractHours = null,
 }: OvertimeWorkspaceProps) {
+  const router = useRouter();
   const [holidayBalance, setHolidayBalance] =
     useState<HolidayBalanceLoadResult>(initialHolidayBalance);
   const todayStr = getLocalDateParts(new Date(), timeZone).dateStr;
 
   return (
     <div className="space-y-6">
+      <QuickCaptureBar onApplied={() => router.refresh()} />
       <PlannedVsActualPayrollCard
         summary={periodPayrollSummary}
         weeklyContractHours={weeklyContractHours}

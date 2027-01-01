@@ -7,6 +7,8 @@ import type { ParseMode } from '@/lib/ai/schemas';
 import type { Database } from '@/types/database';
 import {
   CONFIDENCE_LABELS,
+  type EditableDocumentCalendarRow,
+  type EditableDocumentNoteRow,
   type EditableMedicationRow,
   type EditableOvertimeRow,
   type EditableScheduleRow,
@@ -38,6 +40,10 @@ export interface ImporterPreviewListsProps {
   duplicateCount: number;
   medRows: EditableMedicationRow[];
   setMedRows: Dispatch<SetStateAction<EditableMedicationRow[]>>;
+  documentCalendarRows?: EditableDocumentCalendarRow[];
+  setDocumentCalendarRows?: Dispatch<SetStateAction<EditableDocumentCalendarRow[]>>;
+  documentNoteRows?: EditableDocumentNoteRow[];
+  setDocumentNoteRows?: Dispatch<SetStateAction<EditableDocumentNoteRow[]>>;
 }
 
 export function ImporterPreviewLists({
@@ -61,6 +67,10 @@ export function ImporterPreviewLists({
   duplicateCount,
   medRows,
   setMedRows,
+  documentCalendarRows = [],
+  setDocumentCalendarRows,
+  documentNoteRows = [],
+  setDocumentNoteRows,
 }: ImporterPreviewListsProps) {
   return (
     <>
@@ -550,6 +560,80 @@ export function ImporterPreviewLists({
                 {overtimeRows.length === 0 ? (
                   <p className="py-4 text-center text-sm text-ink-subtle">
                     No se detectaron horas extras. Vuelve atrás para probar otra imagen.
+                  </p>
+                ) : null}
+              </div>
+            ) : mode === 'document' ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
+                  <strong>Privacidad (RGPD Art. 9):</strong> El archivo original nunca se almacena en el servidor. Revisa los borradores antes de guardar y evita incluir datos médicos sensibles en calendarios compartidos (usa notas privadas o ausencias privadas).
+                </div>
+
+                {documentCalendarRows.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-ink-subtle">Eventos de calendario detectados</p>
+                    {documentCalendarRows.map((row) => (
+                      <label
+                        key={row.id}
+                        className="flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface-muted p-3 text-xs text-ink-primary"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={row.selected}
+                          onChange={(e) =>
+                            setDocumentCalendarRows?.((prev) =>
+                              prev.map((item) =>
+                                item.id === row.id ? { ...item, selected: e.target.checked } : item,
+                              ),
+                            )
+                          }
+                          className="mt-0.5 h-4 w-4 rounded border-border-subtle"
+                        />
+                        <div className="flex-1 space-y-0.5">
+                          <div className="font-semibold">{row.title}</div>
+                          <div className="text-ink-subtle">
+                            {row.date}
+                            {row.startTime && row.endTime ? ` · ${row.startTime} - ${row.endTime}` : ''}
+                            {` · ${row.category === 'work' ? 'Trabajo' : 'Personal'}`}
+                          </div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
+
+                {documentNoteRows.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-ink-subtle">Apuntes privados detectados</p>
+                    {documentNoteRows.map((row) => (
+                      <label
+                        key={row.id}
+                        className="flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface-muted p-3 text-xs text-ink-primary"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={row.selected}
+                          onChange={(e) =>
+                            setDocumentNoteRows?.((prev) =>
+                              prev.map((item) =>
+                                item.id === row.id ? { ...item, selected: e.target.checked } : item,
+                              ),
+                            )
+                          }
+                          className="mt-0.5 h-4 w-4 rounded border-border-subtle"
+                        />
+                        <div className="flex-1 space-y-0.5">
+                          <div className="font-semibold">{row.title}</div>
+                          <div className="text-ink-subtle">{row.content}</div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
+
+                {documentCalendarRows.length === 0 && documentNoteRows.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-ink-subtle">
+                    No se detectaron eventos ni apuntes en el documento.
                   </p>
                 ) : null}
               </div>
