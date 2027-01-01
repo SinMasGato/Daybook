@@ -910,14 +910,14 @@ export function ScreenshotImporter({
         </div>
 
         {error ? (
-          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
             {error}
           </div>
         ) : null}
 
         {step === 'upload' ? (
           <form onSubmit={handleAnalyze} className="space-y-4">
-            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900">
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <p>
                 <strong>Privacidad IA:</strong> sube solo recortes del cuadrante o tus horas. Con
@@ -1051,7 +1051,7 @@ export function ScreenshotImporter({
         ) : (
           <div className="space-y-4">
             {warnings.length > 0 ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                 <div className="mb-1 flex items-center gap-1.5 font-semibold">
                   <AlertTriangle className="h-4 w-4" />
                   Avisos de lectura
