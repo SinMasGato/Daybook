@@ -61,8 +61,8 @@ Para no romper sesiones abiertas ni despliegues en curso:
 
 ## 5. Checklist post-despliegue (Vercel y Supabase)
 
-### A. Migraciones SQL acumuladas (`001` a `031`)
-Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Editor**. Migraciones recientes clave:
+### A. Migraciones SQL acumuladas (`001` a `034`)
+Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Editor** (especialmente `030`–`034` si aún están pendientes en algún entorno). Todas las tablas nuevas mantienen políticas RLS restrictivas con `public.check_mfa_aal()`. Migraciones recientes clave:
 1. `014_coworker_group_and_preferences.sql` (`coworker_group` y preferencias).
 2. `017_mfa_medications_hardening.sql` (endurecimiento MFA en medicación).
 3. `018_personal_notes.sql` (tabla `personal_notes`).
@@ -81,9 +81,10 @@ Ejecuta las migraciones pendientes en orden estricto en **Supabase → SQL Edito
 16. `031_time_clock_breaks_and_adjustments.sql` (pausas reales `break_started_at`/`break_minutes_accumulated` y ajuste auditable de salidas olvidadas en `time_clock_entries`).
 17. `032_sick_leave_and_absences.sql` (bajas médicas/laborales `sick_leave` y ausencias justificadas `justified_absence` privadas sobre `leave_and_holiday_entries` con `absence_hours` y `range_group_id`).
 18. `033_event_last_editor.sql` (registro en servidor del último editor `updated_at`/`updated_by` en `public.events` mediante trigger anti-suplantación con `auth.uid()`).
+19. `034_employee_public_schedule_tokens.sql` (tokens `token_hash` SHA-256 hex para enlace y QR de solo lectura de empleados sin cuenta, con RLS y `public.check_mfa_aal()`).
 
 #### Notas operativas de verificación y cliente
-- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`033` antes de desplegar.
+- **Validación CI de migraciones:** `npx vitest run src/__tests__/migrations-order.test.ts` verifica la secuencia correlativa `001`–`034` antes de desplegar.
 - **Privacidad RGPD Art. 9:** Las bajas médicas y ausencias justificadas son estrictamente privadas del propietario; en `coworker_group` se enmascaran `email`/`phone` en `/team` y `notes` ajenas en `/calendar` y `/`.
 - **Cola offline IndexedDB (medicación, horas extras, apuntes privados y fichajes):** las mutaciones pendientes en `offlineMutationQueue.ts` (tomas de medicación, registros `overtime_entry`, apuntes privados `personal_note` y fichajes `time_clock` con `clientTimestamp` / `p_recorded_at`) se reintentan automáticamente al recuperar conectividad y muestran estado en `OfflineQueueSyncBanner.tsx`.
 - **Service Worker (`public/sw.js`) y ruta pública `/offline`:** el caché estático (`daybook-static-v3`) no almacena HTML de rutas autenticadas; ante pérdida de red en navegación devuelve `/offline` (`OfflineFallbackClient.tsx`) y al cerrar sesión se limpia `localStorage`.
