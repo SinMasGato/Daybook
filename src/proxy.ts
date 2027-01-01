@@ -16,6 +16,8 @@ const SESSIONLESS_PUBLIC_PATHS = [
   '/api/cron/reminders',
   '/api/calendar/ics',
   '/api/webhooks/square',
+  '/api/schedule/public',
+  '/schedule/share',
   '/manifest.webmanifest',
   '/sw.js',
   '/favicon.ico',
