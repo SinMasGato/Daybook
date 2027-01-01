@@ -239,6 +239,39 @@ export interface Database {
           },
         ];
       };
+      employee_schedule_tokens: {
+        Row: {
+          id: string;
+          organization_id: string;
+          employee_id: string;
+          token_hash: string;
+          created_by: string;
+          expires_at: string | null;
+          revoked_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          employee_id: string;
+          token_hash: string;
+          created_by: string;
+          expires_at?: string | null;
+          revoked_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          employee_id?: string;
+          token_hash?: string;
+          created_by?: string;
+          expires_at?: string | null;
+          revoked_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       employees: {
         Row: {
           id: string;

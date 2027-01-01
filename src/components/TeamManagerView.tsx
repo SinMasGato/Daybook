@@ -14,6 +14,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  QrCode,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -22,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { EmployeeShareLinkModal } from '@/components/team/EmployeeShareLinkModal';
 import { exportOvertimePdf, exportPayrollMonthlyPdf } from '@/lib/export/pdfReport';
 import {
   buildMonthlyPayrollReport,
@@ -207,6 +209,10 @@ export function TeamManagerView({
   const [editingRosterEmpColor, setEditingRosterEmpColor] = useState('#1E3A8A');
   const [editingRosterEmpDeptId, setEditingRosterEmpDeptId] = useState('');
   const [busyRosterEmp, setBusyRosterEmp] = useState(false);
+  const [shareModalEmployee, setShareModalEmployee] = useState<{
+    id: string;
+    full_name: string;
+  } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -840,6 +846,16 @@ export function TeamManagerView({
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShareModalEmployee({ id: emp.id, full_name: emp.full_name })
+                          }
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border-subtle bg-surface-card px-2.5 text-xs font-semibold text-ink hover:bg-surface-muted"
+                        >
+                          <QrCode className="h-3.5 w-3.5" />
+                          Enlace / QR
+                        </button>
                         <button
                           type="button"
                           disabled={busyRosterEmp}
@@ -1646,6 +1662,12 @@ export function TeamManagerView({
           overtimeThresholdMinutes={overtimeThresholdDefault}
           mfaEnabled={mfaStatusByUserId[selectedMember.user_id] ?? null}
           onNotice={(msg) => setNotice(msg)}
+        />
+      ) : null}
+      {shareModalEmployee ? (
+        <EmployeeShareLinkModal
+          employee={shareModalEmployee}
+          onClose={() => setShareModalEmployee(null)}
         />
       ) : null}
     </section>
